@@ -89,6 +89,9 @@ func ExecuteSQLContent(ctx context.Context, d gdb.DB, content string) error {
 			continue
 		}
 		if _, err := d.Exec(ctx, stmt); err != nil {
+			if isIgnorableInstallSQLError(stmt, err) {
+				continue
+			}
 			failed++
 			if len(failures) < 5 {
 				preview := stmt
@@ -103,6 +106,32 @@ func ExecuteSQLContent(ctx context.Context, d gdb.DB, content string) error {
 		return fmt.Errorf("%d 条 SQL 执行失败: %s", failed, strings.Join(failures, "; "))
 	}
 	return nil
+}
+
+func isIgnorableInstallSQLError(stmt string, err error) bool {
+	msg := strings.ToLower(err.Error())
+	upper := strings.ToUpper(strings.TrimSpace(stmt))
+	// Re-install/partial install: table/index/column already exists.
+	if strings.Contains(msg, "error 1050") || strings.Contains(msg, "already exists") {
+		if strings.HasPrefix(upper, "CREATE TABLE") || strings.HasPrefix(upper, "CREATE INDEX") || strings.HasPrefix(upper, "ALTER TABLE") {
+			return true
+		}
+	}
+	if strings.Contains(msg, "error 1061") || strings.Contains(msg, "duplicate key name") {
+		return true
+	}
+	if strings.Contains(msg, "error 1060") || strings.Contains(msg, "duplicate column name") {
+		return true
+	}
+	// INSERTs may hit duplicate keys when rerunning install.
+	if strings.HasPrefix(upper, "INSERT") && (strings.Contains(msg, "error 1062") || strings.Contains(msg, "duplicate entry")) {
+		return true
+	}
+	// DROP TABLE IF EXISTS should generally not fail, but ignore missing-table on drop.
+	if strings.HasPrefix(upper, "DROP TABLE") && (strings.Contains(msg, "error 1051") || strings.Contains(msg, "unknown table")) {
+		return true
+	}
+	return false
 }
 
 func splitSQL(sql string) []string {
