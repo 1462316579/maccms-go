@@ -1,38 +1,108 @@
-<!DOCTYPE html>
-<html lang="en">
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="cont-Card">
+        <div class="cont-Card-body">
+            <div class="cont-Card-Header">
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">系统更新</h3>
+                </div>
+            </div>
+            <div class="cont-Card-Content">
+                <table class="layui-table" lay-size="sm">
+                    <tbody>
+                        <tr>
+                            <td style="width:140px;">当前版本</td>
+                            <td>{{.current_version}}</td>
+                        </tr>
+                        <tr>
+                            <td>最新版本</td>
+                            <td>
+                                {{if .github_update.Error}}
+                                    <span style="color:#FF5722;">检查失败：{{.github_update.Error}}</span>
+                                {{else if .github_update.Latest}}
+                                    {{if .github_update.HasUpdate}}
+                                        <span style="color:#FF5722;font-weight:bold;">v{{.github_update.Latest}}（有新版本）</span>
+                                    {{else}}
+                                        <span style="color:#16b777;">v{{.github_update.Latest}}（已是最新）</span>
+                                    {{end}}
+                                {{else}}
+                                    <span style="color:#999;">未获取到版本信息</span>
+                                {{end}}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Release</td>
+                            <td>
+                                {{if .github_update.ReleaseURL}}
+                                    <a href="{{.github_update.ReleaseURL}}" target="_blank">{{.github_update.ReleaseURL}}</a>
+                                {{else}}
+                                    <a href="https://github.com/1462316579/maccms-go/releases" target="_blank">https://github.com/1462316579/maccms-go/releases</a>
+                                {{end}}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>下载地址</td>
+                            <td>
+                                {{if .github_update.DownloadURL}}
+                                    <a href="{{.github_update.DownloadURL}}" target="_blank">{{.github_update.DownloadURL}}</a>
+                                {{else}}-{{end}}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>检查时间</td>
+                            <td>{{.github_update.CheckedAt}}</td>
+                        </tr>
+                    </tbody>
+                </table>
 
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Document</title>
-  <link rel="stylesheet" href="/static/layui/css/layui.css?v=1024">
-  <link rel="stylesheet" href="/static/css/update.css?v10">
-</head>
+                {{if .github_update.Body}}
+                <div style="margin-top:15px;">
+                    <div style="font-weight:600;margin-bottom:8px;">更新说明</div>
+                    <pre style="white-space:pre-wrap;background:#f8f8f8;border:1px solid #eee;padding:12px;border-radius:4px;max-height:320px;overflow:auto;">{{.github_update.Body}}</pre>
+                </div>
+                {{end}}
 
-<body>
-  <div class="updae_from">
-    <img class="update_bg" src="/static/images/upgrade_pop_rocket_bg@2x.png" alt="" srcset="">
-    <div class="update_content">
-      <div class="update_title">
-        <p>{{lang "admin/index/index/update_notice"}}</p>
-        <p>${new_v}>>></p>
-      </div>
-      <div class="flex-col flex my-[20px] gap-1">
-        <a class="j-iframe text-[#53D19C]" title="{{lang "admin/index/index/download_linux"}}"
-          href="${downloadURL}">
-          【{{lang "admin/index/index/download_linux"}}】
-        </a>
-        <a href="${releaseURL}" target="_blank">
-          【{{lang "admin/index/index/view_release"}}】
-        </a>
-      </div>
-      <div class="update_list">
-        ${update_content}
-      </div>
-      
+                <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;">
+                    <button type="button" class="layui-btn" id="btn-check-update" style="background:#40CC92;">检查更新/执行数据库迁移</button>
+                    <button type="button" class="layui-btn layui-btn-normal" id="btn-full-update">执行完整升级</button>
+                </div>
+                <div style="margin-top:12px;color:#888;font-size:12px;line-height:1.8;">
+                    “检查更新/执行数据库迁移”会调用后端检查 GitHub Release 并执行未应用的数据库迁移。<br>
+                    “执行完整升级”会执行数据库迁移；如已在 <code>updates/pending/</code> 放置新二进制，也会按热更新流程应用并重启。
+                </div>
+                <div id="update-result" style="margin-top:12px;"></div>
+            </div>
+        </div>
     </div>
-  </div>
-  <script type="text/javascript" src="/static/layui/layui.js"></script>
-</body>
-
-</html>
+</div>
+<script>
+layui.use(['layer','jquery'], function(){
+    var layer = layui.layer, $ = layui.jquery;
+    $('#btn-check-update').on('click', function(){
+        var idx = layer.load();
+        $.get('{{url "update/status"}}', function(res){
+            layer.close(idx);
+            if(res.code === 1){
+                var gh = res.github_update || {};
+                var msg = '当前版本: ' + (res.current_version||'') + '<br>最新版本: ' + (gh.latest||'未知');
+                if(gh.has_update){ msg += '<br><span style="color:#FF5722;">检测到新版本，请到 GitHub Releases 下载对应平台包。</span>'; }
+                if(gh.release_url){ msg += '<br><a href="'+gh.release_url+'" target="_blank">打开 Release</a>'; }
+                $('#update-result').html('<div class="layui-alert" style="padding:10px;background:#f6ffed;border:1px solid #b7eb8f;">'+msg+'</div>');
+            } else {
+                $('#update-result').html('<div style="padding:10px;background:#fff2f0;border:1px solid #ffccc7;">'+(res.msg||'检查失败')+'</div>');
+            }
+        }).fail(function(){ layer.close(idx); layer.msg('请求失败'); });
+    });
+    $('#btn-full-update').on('click', function(){
+        layer.confirm('将执行数据库迁移并尝试应用待更新包，确认继续？', function(i){
+            layer.close(i);
+            var idx = layer.load();
+            $.post('{{url "update/full"}}', function(res){
+                layer.close(idx);
+                layer.msg(res.msg || (res.code===1?'成功':'失败'));
+            }).fail(function(){ layer.close(idx); layer.msg('请求失败'); });
+        });
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

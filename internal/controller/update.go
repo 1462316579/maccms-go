@@ -7,6 +7,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 
+	"maccms-go/internal/consts"
 	"maccms-go/internal/service"
 )
 
@@ -36,6 +37,7 @@ func NewUpdateController() *UpdateController {
 // Index renders the admin update page, passing the current hot update status.
 func (c *UpdateController) Index(r *ghttp.Request) {
 	status := service.GetHotUpdateManager().GetStatus()
+	gh := service.CheckGitHubUpdate(consts.AppVersion)
 	RenderAdminTpl(r, "admin/index/update.html", g.Map{
 		"title": "系统升级",
 		"hotupdate": g.Map{
@@ -45,18 +47,30 @@ func (c *UpdateController) Index(r *ghttp.Request) {
 			"last_error":     status.LastError,
 		},
 		"cmd_start_time": cmdStartTime,
+		"github_update":  gh,
+		"current_version": consts.AppVersion,
 	})
 }
 
-// CheckStatus returns the JSON status of the hot update manager.
-// The full schema is shipped in install.sql, so no runtime migration is needed.
+// CheckStatus returns hot update status and runs pending DB migrations.
 func (c *UpdateController) CheckStatus(r *ghttp.Request) {
+	if err := service.RunMigrations(r.Context()); err != nil {
+		r.Response.WriteJson(g.Map{
+			"code": 0,
+			"msg":  "数据库迁移失败: " + err.Error(),
+		})
+		return
+	}
 	status := service.GetHotUpdateManager().GetStatus()
+	gh := service.CheckGitHubUpdate(consts.AppVersion)
 	r.Response.WriteJson(g.Map{
 		"code":              1,
 		"hotupdate_enabled": status.Enabled,
 		"watcher_status":    status.WatcherStatus,
 		"pending_update":    status.PendingUpdate,
+		"migrations":        "ok",
+		"current_version":   consts.AppVersion,
+		"github_update":     gh,
 	})
 }
 
@@ -94,10 +108,13 @@ func (c *UpdateController) TriggerRestart(r *ghttp.Request) {
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "重启中"})
 }
 
-// FullUpdate runs the complete update flow: optionally stage an uploaded
-// binary, replace the executable, then trigger a graceful restart. The database
-// schema is already embedded in install.sql, so no runtime migration is needed.
+// FullUpdate runs the complete update flow: apply pending DB migrations,
+// optionally stage an uploaded binary, replace the executable, then restart.
 func (c *UpdateController) FullUpdate(r *ghttp.Request) {
+	if err := service.RunMigrations(r.Context()); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库迁移失败: " + err.Error()})
+		return
+	}
 	if file := r.GetUploadFile("file"); file != nil {
 		file.Filename = "maccms-go.exe"
 		pendingDir := service.PendingDir()
@@ -118,7 +135,6 @@ func (c *UpdateController) FullUpdate(r *ghttp.Request) {
 		return
 	}
 
-	// No file uploaded — restart with the schema already embedded in install.sql.
 	if err := service.GetHotUpdateManager().TriggerRestart(); err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "重启失败: " + err.Error()})
 		return

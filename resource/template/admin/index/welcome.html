@@ -72,6 +72,27 @@
     </div>
     {{end}}
 
+    {{if .github_update}}
+    {{if .github_update.HasUpdate}}
+    <div class="cont-Card mt10">
+        <div class="cont-Card-body" style="border-left:4px solid #FF5722;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div>
+                    <div style="font-size:16px;font-weight:600;color:#333;">发现新版本：v{{.github_update.Latest}}</div>
+                    <div style="color:#666;margin-top:6px;">当前版本：{{.current_version}}。可前往系统更新页面执行数据库迁移并下载发布包。</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                    <a class="layui-btn layui-btn-sm" style="background:#40CC92;" href="{{url "index/update"}}">系统更新</a>
+                    {{if .github_update.ReleaseURL}}<a class="layui-btn layui-btn-sm layui-btn-primary" href="{{.github_update.ReleaseURL}}" target="_blank">查看 Release</a>{{end}}
+                </div>
+            </div>
+        </div>
+    </div>
+    {{else if .github_update.Error}}
+    <!-- update check error ignored on welcome -->
+    {{end}}
+    {{end}}
+
     <div class="cont-Card mt10">
         <div class="cont-Card-body">
             <div class="cont-Card-Header">

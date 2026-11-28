@@ -79,9 +79,13 @@ var (
 			}
 
 			// One-time, idempotent migration of legacy APP favorite/like/comment
-			// rows into the PHP-compatible ulog/comment tables.
+			// rows into the PHP-compatible ulog/comment tables, then run DB
+			// migrations so upgrades apply schema changes automatically.
 			if utils.IsInstalled() {
 				service.MigrateAppUserTables(ctx)
+				if err := service.RunMigrations(ctx); err != nil {
+					g.Log().Warningf(ctx, "[Migration] failed: %v", err)
+				}
 			}
 
 			s := g.Server()

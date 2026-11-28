@@ -9,7 +9,7 @@ import (
 
 const (
 	AppName     = "MacCMS"
-	AppVersion  = "1.0.1"
+	AppVersion  = "1.0.0"
 	DefaultPort = 9290
 
 	InstallLockFile = "install.lock"
@@ -153,6 +153,7 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--站群导入", "controller": "domain", "action": "import"},
 			{"show": 1, "name": "API 文档", "controller": "api_doc", "action": "index"},
 			{"show": 0, "name": "--OpenAPI 规范", "controller": "api_doc", "action": "openapi"},
+			{"show": 1, "name": "系统更新", "controller": "index", "action": "update"},
 		},
 	},
 	{

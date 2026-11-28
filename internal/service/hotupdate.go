@@ -589,7 +589,14 @@ func (m *HotUpdateManager) ApplyPendingUpdate() error {
 	// replace + restart AGAIN, creating an infinite restart loop.
 	_ = os.Remove(stagedPath)
 
-	// The complete schema is embedded in install.sql; no runtime migration is needed.
+	// Apply DB migrations after replacing the executable and before restart.
+	// This ensures upgraded binaries can bring schema changes.
+	if err := RunMigrations(gctx.New()); err != nil {
+		m.mu.Lock()
+		m.status.LastError = "migration: " + err.Error()
+		m.mu.Unlock()
+		return fmt.Errorf("run migrations: %v", err)
+	}
 
 	m.mu.Lock()
 	m.status.PendingUpdate = false
