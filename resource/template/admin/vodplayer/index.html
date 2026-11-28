@@ -1,0 +1,65 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "info"}}" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
+            <a data-href="{{url "index/select"}}?tab=vod&col=status&tpl=select_state&url=vodplayer/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status"}}</a>
+            <a data-href="{{url "index/select"}}?tab=vod&col=ps&tpl=select_state&url=vodplayer/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status_parse"}}</a>
+        </div>
+
+    </div>
+
+    <form class="layui-form " method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th width="60">{{lang "sort"}}</th>
+                <th width="60">{{lang "code"}}</th>
+                <th width="130">{{lang "name"}}</th>
+                <th width="60">{{lang "status"}}</th>
+                <th width="80">{{lang "status_parse"}}</th>
+                <th width="80">{{lang "target"}}</th>
+                <th width="130">{{lang "admin/vodplayer/alone_api_url"}}</th>
+                <th width="130">{{lang "remarks"}}</th>
+                <th >{{lang "tip"}}</th>
+                <th width="200">{{lang "opt"}}</th>
+            </tr>
+            </thead>
+
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "from"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "sort"}}</td>
+                <td>{{index $vo "from"}}</td>
+                <td>{{index $vo "show"}}</td>
+                <td>{{if eq $vo.status "1"}}<span class="layui-badge layui-bg-green">{{lang "enable"}}</span>{{else}}<span class="layui-badge">{{lang "disable"}}</span>{{end}} </td>
+                <td>{{if eq $vo.ps "1"}}<span class="layui-badge layui-bg-green">{{lang "enable"}}</span>{{else}}<span class="layui-badge">{{lang "disable"}}</span>{{end}} </td>
+                <td>{{if ne $vo.target "_blank"}}<span class="layui-badge layui-bg-green">{{lang "current"}}</span>{{else}}<span class="layui-badge">{{lang "blank"}}</span>{{end}} </td>
+                <td>{{index $vo "parse"}}</td>
+                <td>{{index $vo "des"}}</td>
+                <td>{{index $vo "tip"}}</td>
+                <td>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "info"}}?id={{index $vo "from"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{index $vo "from"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    layui.use(['form','laypage', 'layer'], function() {
+        var form = layui.form
+                , layer = layui.layer
+                , $ = layui.jquery;
+
+    });
+</script>
+</body>
+</html>

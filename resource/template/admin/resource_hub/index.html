@@ -1,0 +1,90 @@
+{{template "admin/public/head.html" .}}
+
+<style>
+.resource-zone { margin-bottom: 20px; background: #fff; border-radius: 8px; padding: 15px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.resource-zone h3 { font-size: 16px; color: #333; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 2px solid #1E9FFF; display: inline-block; }
+.resource-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.resource-card { border: 1px solid #e6e6e6; border-radius: 6px; padding: 12px; transition: all .2s; }
+.resource-card:hover { border-color: #1E9FFF; box-shadow: 0 2px 8px rgba(30,159,255,.15); }
+.resource-card .name { font-weight: bold; font-size: 14px; color: #333; margin-bottom: 4px; }
+.resource-card .url { font-size: 12px; color: #999; word-break: break-all; margin-bottom: 8px; }
+.resource-card .desc { font-size: 12px; color: #666; margin-bottom: 8px; }
+.resource-card .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.resource-card .actions .layui-btn { height: 28px; line-height: 28px; padding: 0 10px; font-size: 12px; }
+.add-site-box { border: 2px dashed #ddd; border-radius: 6px; padding: 20px; text-align: center; cursor: pointer; transition: all .2s; min-height: 120px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.add-site-box:hover { border-color: #1E9FFF; background: #f8fcff; }
+.toolbar-top { margin-bottom: 15px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.status-dot.online { background: #5FB878; }
+.status-dot.offline { background: #FF5722; }
+.status-dot.unknown { background: #FFB800; }
+.tip-box { background:#FFF3E0;border:1px solid #FFB74D;border-radius:6px;padding:12px 18px;margin-bottom:15px;color:#E65100; }
+.empty-box { background:#f8f8f8;border:1px dashed #ddd;border-radius:6px;padding:40px;text-align:center;color:#999; }
+.empty-box i { font-size:48px;color:#ccc;margin-bottom:10px;display:block; }
+</style>
+
+<div class="page-container p10">
+
+    {{if .cloud_error}}
+    <div class="tip-box">
+        <i class="layui-icon" style="font-size:18px;">&#xe60b;</i>
+        <span style="margin-left:6px;">{{lang "admin/resourcehub/cloud_fetch_fail"}}</span>
+    </div>
+    {{end}}
+
+    <div class="toolbar-top">
+        <div class="layui-btn-group">
+            <a href="{{url "resource_hub/poster"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe60d;</i> {{lang "admin/resourcehub/btn_poster"}}</a>
+            <a href="{{url "resource_hub/multi_collect"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe857;</i> {{lang "admin/resourcehub/btn_multi_collect"}}</a>
+            <button type="button" class="layui-btn layui-btn-warm" id="btnCleanDupTypes"><i class="layui-icon">&#xe640;</i> {{lang "admin/resourcehub/btn_clean_dup_types"}}</button>
+        </div>
+    </div>
+
+    {{range $zone_key, $zone := .sites}}
+    <div class="resource-zone">
+        <h3>{{index $zone "title"}}</h3>
+        <div class="resource-grid">
+            {{range $site_idx, $site := index $zone "sites"}}
+            <div class="resource-card" data-url="{{index $site "url"}}" data-type="{{index $site "type"}}" data-mid="{{index $site "mid"}}" data-name="{{index $site "name"}}">
+                <div class="name">
+                    <span class="status-dot unknown"></span>
+                    {{index $site "name"}}
+                </div>
+                <div class="url">{{index $site "url"}}</div>
+                <div class="desc">{{index $site "desc"}}</div>
+                <div class="actions">
+                    <a href="{{url "collect/index"}}?cjurl={{index $site "url"}}&t=collect_list" class="layui-btn layui-btn-xs layui-btn-normal">{{lang "admin/resourcehub/btn_enter"}}</a>
+                    <a href="{{url "collect/index"}}?cjurl={{index $site "url"}}&t=collect_add" class="layui-btn layui-btn-xs layui-btn-primary">{{lang "admin/resourcehub/btn_add_collect"}}</a>
+                </div>
+            </div>
+            {{end}}
+            {{if eq $zone_key "custom"}}
+            <div class="add-site-box" onclick="layer.msg('请前往 采集&rarrow;采集管理 添加自定义采集源')">
+                <i class="layui-icon" style="font-size:30px;color:#999;">&#xe654;</i>
+                <p style="color:#999;margin-top:5px;">{{lang "admin/resourcehub/btn_add_custom"}}</p>
+            </div>
+            {{end}}
+        </div>
+    </div>
+    {{else}}
+    <div class="empty-box">
+        <i class="layui-icon">&#xe63a;</i>
+        <p>暂无资源站数据</p>
+        <p style="font-size:12px;margin-top:8px;">您可以前往 <a href="{{url "collect/index"}}">采集管理</a> 添加自定义采集源</p>
+    </div>
+    {{end}}
+
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+layui.use(['jquery','layer'], function(){
+    var $ = layui.jquery, layer = layui.layer;
+
+    $('#btnCleanDupTypes').on('click', function(){
+        layer.msg('该功能正在实现中', {icon: 0});
+    });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+{{template "admin/public/head.html" .}}
+<div class="layui-form layui-form-pane" style="padding: 20px 30px 30px 30px; background-color: white">
+    <form class="layui-form" method="post" action="save_version_form">
+        <input type="hidden" name="id" value="{{.info.id}}">
+        <div class="layui-form-item">
+            <label class="layui-form-label">版本号</label>
+            <div class="layui-input-inline" style="width:100px">
+                <input type="text" name="version_code" lay-verify="required" value="{{.info.version_code}}" class="layui-input" placeholder="主版本">
+            </div>
+            <div class="layui-input-inline" style="width:100px">
+                <input type="text" name="version_code2" lay-verify="required" value="{{.info.version_code2}}" class="layui-input" placeholder="次版本">
+            </div>
+            <div class="layui-input-inline" style="width:100px">
+                <input type="text" name="version_code3" lay-verify="required" value="{{.info.version_code3}}" class="layui-input" placeholder="修订号">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">下载地址</label>
+            <div class="layui-input-inline">
+                <input type="text" name="download_url" lay-verify="required" value="{{.info.download_url}}" class="layui-input" style="width:500px">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">更新描述</label>
+            <div class="layui-input-inline">
+                <textarea name="description" class="layui-textarea" style="width:500px">{{.info.description}}</textarea>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">强制更新</label>
+            <div class="layui-input-inline" style="width:auto;display:inline-flex">
+                <input name="is_force" type="radio" value="0" title="否" {{if eq (toint .info.is_force) 0}}checked{{end}}>
+                <input name="is_force" type="radio" value="1" title="是" {{if eq (toint .info.is_force) 1}}checked{{end}}>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">更新平台</label>
+            <div class="layui-input-inline" style="width:auto;display:inline-flex">
+                <input name="update_platform" type="radio" value="0" title="全部" {{if eq (toint .info.update_platform) 0}}checked{{end}}>
+                <input name="update_platform" type="radio" value="1" title="安卓" {{if eq (toint .info.update_platform) 1}}checked{{end}}>
+                <input name="update_platform" type="radio" value="2" title="苹果" {{if eq (toint .info.update_platform) 2}}checked{{end}}>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <div class="layui-input-block" style="margin-left:0;text-align:center">
+                <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+layui.use(['form'], function () {
+    var form = layui.form, $ = layui.$;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        $.ajax({ url: 'save_version_form', type: 'post', data: data.field,
+            success: function (res) {
+                layer.msg(res.msg);
+                if (res.code == 0) { setTimeout(function(){ parent.location.reload(); }, 1000); }
+            }
+        });
+        return false;
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

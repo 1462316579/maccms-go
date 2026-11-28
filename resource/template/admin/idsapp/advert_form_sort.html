@@ -1,0 +1,37 @@
+{{template "admin/public/head.html" .}}
+<div class="layui-form layui-form-pane" lay-filter="layuiadmin-form-advert-banner"
+     id="layuiadmin-form-advert-banner" style="padding: 20px 30px 30px 30px;">
+    <input type="text" name="id" style="display: none;" value="{{.info.id}}">
+    <div class="layui-form-item">
+        <label class="layui-form-label">排序</label>
+        <div class="layui-input-inline">
+            <input type="number" name="sort" value="{{.info.sort}}" placeholder="请输入顺序" autocomplete="off" class="layui-input">
+        </div>
+    </div>
+    <div class="layui-form-item layui-hide">
+        <label class="layui-form-label"></label>
+        <div class="layui-input-inline">
+            <input type="button" lay-submit lay-filter="layuiadmin-app-form-submit" id="layuiadmin-app-form-submit" value="确认" class="layui-btn">
+        </div>
+    </div>
+</div>
+
+<script>
+layui.use(['form'], function () {
+    var $ = layui.$, form = layui.form;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        var field = data.field;
+        var index = parent.layer.getFrameIndex(window.name);
+        $.ajax({
+            url: "advert_form_save_sort", type: 'post', data: field,
+            success: function (res) {
+                layer.msg(res.msg || "成功");
+                parent.layui.table.reload('LAY-advert-banner-list');
+                parent.layer.close(index);
+            },
+            error: function (e) { layer.msg("失败"); }
+        });
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

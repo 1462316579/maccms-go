@@ -1,0 +1,2242 @@
+package controller
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/util/gconv"
+
+	"maccms-go/internal/config"
+	"maccms-go/internal/service"
+	"maccms-go/internal/utils"
+)
+
+// IdsappController 对齐 PHP addons/idsapp Idsapp 控制器，管理 APP 打包、版本、广告、公告等。
+type IdsappController struct{}
+
+func NewIdsappController() *IdsappController {
+	return &IdsappController{}
+}
+
+// idsappDB 返回数据库连接
+func idsappDB() (gdb.DB, error) {
+	return service.GetDB()
+}
+
+// idsappConfigMap 读取 idsapp_config 表，返回 param_name => value 的映射
+func idsappConfigMap() map[string]string {
+	result := make(map[string]string)
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		return result
+	}
+	records, _ := db.Model("idsapp_config").All()
+	for _, r := range records {
+		result[r["param_name"].String()] = r["value"].String()
+	}
+	return result
+}
+
+// idsappConfigValue 读取单个配置值
+func idsappConfigValue(name string) string {
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		return ""
+	}
+	record, _ := db.Model("idsapp_config").Where("param_name", name).One()
+	if record == nil {
+		return ""
+	}
+	return record["value"].String()
+}
+
+// setappConfigValue 设置单个配置值（不存在则插入）
+func setappConfigValue(name, value string) {
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		return
+	}
+	// 先尝试更新
+	result, err := db.Model("idsapp_config").Where("param_name", name).Update(g.Map{"value": value})
+	if err == nil && result != nil {
+		if n, _ := result.RowsAffected(); n > 0 {
+			return // 更新成功
+		}
+	}
+	// 更新失败或记录不存在，尝试插入
+	db.Model("idsapp_config").Insert(g.Map{
+		"name":       name,
+		"desc":       "",
+		"param_name": name,
+		"value":      value,
+	})
+}
+
+// ─── 视图页面方法 ──────────────────────────────────────────────
+
+// ViewWelcomeForm 欢迎/引导表单页（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewWelcomeForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	RenderAdminTpl(r, "admin/idsapp/welcome_form.html", g.Map{
+		"title":  "启动页设置",
+		"config": cfg,
+	})
+}
+
+// ViewAppBuildForm 应用打包表单页（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewAppBuildForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	RenderAdminTpl(r, "admin/idsapp/app_build_form.html", g.Map{
+		"title":  "应用打包",
+		"config": cfg,
+	})
+}
+
+// ViewAppPageSetting 前端页面配置（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewAppPageSetting(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	RenderAdminTpl(r, "admin/idsapp/app_page_setting.html", g.Map{
+		"title":  "页面设置",
+		"config": cfg,
+	})
+}
+
+// ViewPlayerParse 解析规则列表（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewPlayerParse(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/player_parse_list.html", g.Map{
+		"title": "解析规则",
+	})
+}
+
+// ViewDanmuList 弹幕列表（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewDanmuList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/danmu_list.html", g.Map{
+		"title": "弹幕管理",
+	})
+}
+
+// ViewPlayerParseForm 解析规则编辑表单（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewPlayerParseForm(r *ghttp.Request) {
+	info := g.Map{"id": 0, "name": "", "url": "", "sort": 0, "status": 0}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			rec, _ := db.Model("idsapp_player_parse").Where("id", id).One()
+			if rec != nil {
+				for k, v := range rec {
+					info[k] = v
+				}
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/player_parse_form.html", g.Map{
+		"title": "解析规则",
+		"info":  info,
+	})
+}
+
+// ViewDanmuListJson 弹幕列表JSON（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewDanmuListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	if page < 1 {
+		page = 1
+	}
+	limit := r.Get("limit").Int()
+	if limit < 1 {
+		limit = 20
+	}
+	out := g.Map{"code": 0, "msg": "", "count": 0, "data": g.Slice{}}
+	db, err := idsappDB()
+	if err == nil && db != nil {
+		m := db.Model("idsapp_danmu")
+		total, _ := m.Count()
+		rows, _ := m.Page(page, limit).All()
+		out["count"] = total
+		out["data"] = rows
+	}
+	r.Response.WriteJson(out)
+}
+
+// ViewPlayerParseListJson 解析规则列表JSON（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) ViewPlayerParseListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	if page < 1 {
+		page = 1
+	}
+	limit := r.Get("limit").Int()
+	if limit < 1 {
+		limit = 20
+	}
+	out := g.Map{"code": 0, "msg": "", "count": 0, "data": g.Slice{}}
+	db, err := idsappDB()
+	if err == nil && db != nil {
+		m := db.Model("idsapp_player_parse")
+		total, _ := m.Count()
+		rows, _ := m.Page(page, limit).All()
+		out["count"] = total
+		out["data"] = rows
+	}
+	r.Response.WriteJson(out)
+}
+
+// SaveWelcomeForm 保存欢迎页设置（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) SaveWelcomeForm(r *ghttp.Request) {
+	c.saveIdsappFormByPrefix(r, "welcome_")
+}
+
+// SaveAppPageSettingForm 保存页面设置（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) SaveAppPageSettingForm(r *ghttp.Request) {
+	c.saveIdsappFormByPrefix(r, "page_")
+}
+
+// saveIdsappFormByPrefix 按参数前缀批量保存 idsapp_config
+func (c *IdsappController) saveIdsappFormByPrefix(r *ghttp.Request, prefix string) {
+	form := r.GetMapStrStr()
+	for k, v := range form {
+		if prefix == "" || strings.HasPrefix(k, prefix) {
+			setappConfigValue(k, v)
+		}
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok"})
+}
+
+// SaveAppBuildForm 保存 APP 打包配置。
+func (c *IdsappController) SaveAppBuildForm(r *ghttp.Request) {
+	c.saveIdsappFormByPrefix(r, "build_")
+}
+
+// PlayerParseFormSave 新增/编辑解析规则。
+func (c *IdsappController) PlayerParseFormSave(r *ghttp.Request) {
+	name := strings.TrimSpace(r.Get("name").String())
+	url := strings.TrimSpace(r.Get("url").String())
+	if name == "" || url == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "名称和规则地址不能为空"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+	data := g.Map{
+		"name":   name,
+		"url":    url,
+		"sort":   r.Get("sort").Int(),
+		"status": r.Get("status").Int(),
+	}
+	id := r.Get("id").Int()
+	if id > 0 {
+		_, err = db.Model("idsapp_player_parse").Where("id", id).Data(data).Update()
+	} else {
+		_, err = db.Model("idsapp_player_parse").Data(data).Insert()
+	}
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+}
+
+// PlayerParseFormDelete 删除解析规则。
+func (c *IdsappController) PlayerParseFormDelete(r *ghttp.Request) {
+	ids := strings.Trim(r.Get("ids").String(), ",")
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少 ids"})
+		return
+	}
+	db, err := idsappDB()
+	if err == nil && db != nil {
+		_, _ = db.Model("idsapp_player_parse").Where("id IN (?)", strings.Split(ids, ",")).Delete()
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
+}
+
+// PlayerParseFormStatus 修改解析规则状态。
+func (c *IdsappController) PlayerParseFormStatus(r *ghttp.Request) {
+	ids := strings.Trim(r.Get("ids").String(), ",")
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少 ids"})
+		return
+	}
+	db, err := idsappDB()
+	if err == nil && db != nil {
+		_, _ = db.Model("idsapp_player_parse").Where("id IN (?)", strings.Split(ids, ",")).
+			Data(g.Map{"status": r.Get("status").Int()}).Update()
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "操作成功"})
+}
+
+// Upload 处理 APP 后台模板通用图片上传（upload?flag=app）。
+func (c *IdsappController) Upload(r *ghttp.Request) {
+	file := r.GetUploadFile("file")
+	if file == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "未选择文件"})
+		return
+	}
+	name := filepath.Base(file.Filename)
+	name = strings.ReplaceAll(name, " ", "_")
+	day := time.Now().Format("20060102")
+	relDir := filepath.ToSlash(filepath.Join("upload", "app", day))
+	absDir := filepath.Join("public", "static", relDir)
+	if err := os.MkdirAll(absDir, 0755); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "创建目录失败: " + err.Error()})
+		return
+	}
+	absPath := filepath.Join(absDir, fmt.Sprintf("%d_%s", time.Now().Unix(), name))
+	src, err := file.Open()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+		return
+	}
+	defer src.Close()
+	out, err := os.Create(absPath)
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+		return
+	}
+	defer out.Close()
+	if _, err = io.Copy(out, src); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+		return
+	}
+	url := "/static/" + relDir + "/" + filepath.Base(absPath)
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "上传成功", "data": g.Map{"file": url}, "url": url})
+}
+
+// DanmuFormDelete 删除弹幕（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) DanmuFormDelete(r *ghttp.Request) {
+	ids := r.GetForm("ids").String()
+	out := g.Map{"code": 1, "msg": "ok"}
+	if ids == "" {
+		out["code"] = 0
+		out["msg"] = "缺少 ids"
+		r.Response.WriteJson(out)
+		return
+	}
+	db, err := idsappDB()
+	if err == nil && db != nil {
+		idList := strings.Split(strings.Trim(ids, ","), ",")
+		_, _ = db.Model("idsapp_danmu").Where("id IN (?)", idList).Delete()
+	}
+	r.Response.WriteJson(out)
+}
+
+// DanmuFormStatus 批量切换弹幕状态（缺失方法占位，保证编译与路由匹配）
+func (c *IdsappController) DanmuFormStatus(r *ghttp.Request) {
+	ids := r.GetForm("ids").String()
+	status := r.GetForm("status").Int()
+	out := g.Map{"code": 1, "msg": "ok"}
+	if ids == "" {
+		out["code"] = 0
+		out["msg"] = "缺少 ids"
+		r.Response.WriteJson(out)
+		return
+	}
+	db, err := idsappDB()
+	if err == nil && db != nil {
+		idList := strings.Split(strings.Trim(ids, ","), ",")
+		_, _ = db.Model("idsapp_danmu").Where("id IN (?)", idList).Update(g.Map{"status": status})
+	}
+	r.Response.WriteJson(out)
+}
+
+// ViewVersion 版本管理列表页面
+func (c *IdsappController) ViewVersion(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/version_list.html", g.Map{
+		"title": "版本管理",
+	})
+}
+
+// ViewVersionForm 版本表单页面（添加/编辑）
+func (c *IdsappController) ViewVersionForm(r *ghttp.Request) {
+	info := g.Map{
+		"id":              0,
+		"version_name":    "",
+		"version_code":    "",
+		"version_code2":   "",
+		"version_code3":   "",
+		"download_url":    "",
+		"description":     "",
+		"is_force":        0,
+		"update_platform": 1,
+	}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_update").Where("id", id).One()
+			if record != nil {
+				versionName := record["version_name"].String()
+				parts := strings.Split(versionName, ".")
+				info["id"] = record["id"].Int()
+				info["version_name"] = versionName
+				info["download_url"] = record["download_url"].String()
+				info["description"] = record["description"].String()
+				info["is_force"] = record["is_force"].Int()
+				info["update_platform"] = record["update_platform"].Int()
+				if len(parts) >= 3 {
+					info["version_code"] = parts[0]
+					info["version_code2"] = parts[1]
+					info["version_code3"] = parts[2]
+				}
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/version_form.html", g.Map{
+		"title": "版本管理",
+		"info":  info,
+	})
+}
+
+// ViewSystemForm 系统配置
+func (c *IdsappController) ViewSystemForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	// 确保模块状态有默认值（非视频模块默认关闭）
+	moduleDefaults := map[string]string{
+		"system_vod_status":   "1",
+		"system_drama_status": "0",
+		"system_live_status":  "0",
+		"system_novel_status": "0",
+		"system_manga_status": "0",
+	}
+	for k, defaultVal := range moduleDefaults {
+		if cfg[k] == "" {
+			cfg[k] = defaultVal
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/system_form.html", g.Map{
+		"title":  "系统配置",
+		"config": cfg,
+	})
+}
+
+// ViewAdvertConfigForm 广告配置
+func (c *IdsappController) ViewAdvertConfigForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	// Load SDK ad config from idsapp_config table
+	db, err := idsappDB()
+	sdkCfg := map[string]string{}
+	if err == nil && db != nil {
+		records, _ := db.Model("idsapp_config").Where("param_name LIKE ?", "advert_third_%").All()
+		for _, r := range records {
+			sdkCfg[r["param_name"].String()] = r["value"].String()
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/advert_config.html", g.Map{
+		"title":   "广告配置",
+		"config":  cfg,
+		"sdk_cfg": sdkCfg,
+	})
+}
+
+// ViewAdvertListBanner 自定义广告
+func (c *IdsappController) ViewAdvertListBanner(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/advert_list_banner.html", g.Map{
+		"title": "自定义广告",
+	})
+}
+
+// ViewNoticeList 公告管理
+func (c *IdsappController) ViewNoticeList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/notice_list.html", g.Map{
+		"title": "公告管理",
+	})
+}
+
+// ViewNoticeForm 公告表单（添加/编辑）
+func (c *IdsappController) ViewNoticeForm(r *ghttp.Request) {
+	info := g.Map{
+		"id":       0,
+		"title":    "",
+		"intro":    "",
+		"content":  "",
+		"is_top":   0,
+		"sort":     0,
+		"status":   0,
+		"is_force": 0,
+	}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_notice").Where("id", id).One()
+			if record != nil {
+				info["id"] = record["id"].Int()
+				info["title"] = record["title"].String()
+				info["intro"] = record["intro"].String()
+				info["content"] = record["content"].String()
+				info["is_top"] = record["is_top"].Int()
+				info["sort"] = record["sort"].Int()
+				info["status"] = record["status"].Int()
+				info["is_force"] = record["is_force"].Int()
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/notice_form.html", g.Map{
+		"title": "公告管理",
+		"info":  info,
+	})
+}
+
+// ViewPieceList 求片找片
+func (c *IdsappController) ViewPieceList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/piece_list.html", g.Map{
+		"title": "求片找片",
+	})
+}
+
+// ViewFeedbackList 意见反馈
+func (c *IdsappController) ViewFeedbackList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/feedback_list.html", g.Map{
+		"title": "意见反馈",
+	})
+}
+
+// ViewUpdateList 催更列表
+func (c *IdsappController) ViewUpdateList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/update_list.html", g.Map{
+		"title": "催更列表",
+	})
+}
+
+// ViewUserList APP用户列表
+func (c *IdsappController) ViewUserList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/user_list.html", g.Map{
+		"title": "APP用户",
+	})
+}
+
+// ViewCommentList 评论审核
+func (c *IdsappController) ViewCommentList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/comment_list.html", g.Map{
+		"title": "评论审核",
+	})
+}
+
+// ViewAdvertForm 广告详情表单（添加/编辑）
+func (c *IdsappController) ViewAdvertForm(r *ghttp.Request) {
+	info := g.Map{
+		"id":          0,
+		"status":      1,
+		"ui_mode":     0,
+		"position":    0,
+		"name":        "",
+		"content":     "",
+		"req_content": "",
+		"start_time":  "",
+		"end_time":    "",
+		"sort":        0,
+	}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_advert").Where("id", id).One()
+			if record != nil {
+				info["id"] = record["id"].Int()
+				info["status"] = record["status"].Int()
+				info["ui_mode"] = record["ui_mode"].Int()
+				info["position"] = record["position"].Int()
+				info["name"] = record["name"].String()
+				info["content"] = record["content"].String()
+				info["req_content"] = record["req_content"].String()
+				info["sort"] = record["sort"].Int()
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/advert_form_banner.html", g.Map{
+		"title": "广告详情",
+		"info":  info,
+	})
+}
+
+// ViewAdvertFormSort 广告排序表单
+func (c *IdsappController) ViewAdvertFormSort(r *ghttp.Request) {
+	info := g.Map{
+		"id":   0,
+		"sort": 0,
+	}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_advert").Where("id", id).One()
+			if record != nil {
+				info["id"] = record["id"].Int()
+				info["sort"] = record["sort"].Int()
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/advert_form_sort.html", g.Map{
+		"title": "广告排序",
+		"info":  info,
+	})
+}
+
+// ViewAdvertListStart 开屏广告列表
+func (c *IdsappController) ViewAdvertListStart(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/advert_list_start.html", g.Map{
+		"title": "开屏广告",
+	})
+}
+
+// ViewAdvertThird 第三方广告配置
+func (c *IdsappController) ViewAdvertThird(r *ghttp.Request) {
+	db, err := idsappDB()
+	saved := map[string]string{}
+	if err == nil && db != nil {
+		records, _ := db.Model("idsapp_config").Where("param_name LIKE ?", "advert_third_%").All()
+		for _, r := range records {
+			saved[r["param_name"].String()] = r["value"].String()
+		}
+	}
+	adList := []interface{}{
+		g.Map{"sdkId": "1", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
+			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+		g.Map{"sdkId": "2", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
+			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+		g.Map{"sdkId": "3", "adOpen": "1", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
+			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+		g.Map{"sdkId": "4", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
+			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+	}
+	for i, ad := range adList {
+		m := ad.(g.Map)
+		sid := m["sdkId"].(string)
+		m["adOpen"] = saved["advert_third_adOpen"+sid]
+		m["appId"] = saved["advert_third_appId"+sid]
+		m["appKey"] = saved["advert_third_appKey"+sid]
+		m["detailId"] = saved["advert_third_detailId"+sid]
+		m["videoId"] = saved["advert_third_videoId"+sid]
+		m["splashId"] = saved["advert_third_splashId"+sid]
+		m["bannerId"] = saved["advert_third_bannerId"+sid]
+		m["nativeId"] = saved["advert_third_nativeId"+sid]
+		m["interstitialId"] = saved["advert_third_interstitialId"+sid]
+		m["interstitialId2"] = saved["advert_third_interstitialId2"+sid]
+		m["rewardId"] = saved["advert_third_rewardId"+sid]
+		m["drawId"] = saved["advert_third_drawId"+sid]
+		m["patchId"] = saved["advert_third_patchId"+sid]
+		m["ksContentId"] = saved["advert_third_ksContentId"+sid]
+		m["readRewardId"] = saved["advert_third_readRewardId"+sid]
+		adList[i] = m
+	}
+	RenderAdminTpl(r, "admin/idsapp/advert_third.html", g.Map{
+		"title":   "第三方广告",
+		"ad_list": adList,
+	})
+}
+
+// ViewFeedbackForm 意见反馈表单
+func (c *IdsappController) ViewFeedbackForm(r *ghttp.Request) {
+	info := g.Map{
+		"id":            0,
+		"user_name":     "",
+		"content":       "",
+		"reply_content": "",
+		"reply_link":    "",
+	}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_user_suggest").Where("id", id).One()
+			if record != nil {
+				info["id"] = record["id"].Int()
+				info["user_name"] = record["user_name"].String()
+				info["content"] = record["content"].String()
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/feedback_form.html", g.Map{
+		"title": "意见反馈",
+		"info":  info,
+	})
+}
+
+// ViewPieceForm 求片找片表单
+func (c *IdsappController) ViewPieceForm(r *ghttp.Request) {
+	info := g.Map{
+		"id":            0,
+		"user_name":     "",
+		"name":          "",
+		"remark":        "",
+		"reply_content": "",
+		"reply_link":    "",
+	}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_user_find").Where("id", id).One()
+			if record != nil {
+				info["id"] = record["id"].Int()
+				info["user_name"] = record["user_name"].String()
+				info["name"] = record["name"].String()
+				info["remark"] = record["remark"].String()
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/piece_form.html", g.Map{
+		"title": "求片找片",
+		"info":  info,
+	})
+}
+
+// ViewRankForm 排行榜配置
+func (c *IdsappController) ViewRankForm(r *ghttp.Request) {
+	var typeList []interface{}
+	db, err := idsappDB()
+	if err == nil && db != nil {
+		cfg := config.GetInstance()
+		typeTable := cfg.Database.Prefix + "type"
+		records, _ := db.Model(typeTable).OrderAsc("type_sort").All()
+		for _, record := range records {
+			typeList = append(typeList, g.Map{
+				"type_id":   record["type_id"].String(),
+				"type_name": record["type_name"].String(),
+			})
+		}
+	}
+	if typeList == nil {
+		typeList = []interface{}{}
+	}
+	RenderAdminTpl(r, "admin/idsapp/rank_form.html", g.Map{
+		"title":     "排行榜配置",
+		"type_list": typeList,
+	})
+}
+
+// ViewRegForm 注册配置
+func (c *IdsappController) ViewRegForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	info := g.Map{
+		"reg_status":  gconv.Int(cfg["reg_status"]),
+		"reg_type":    gconv.Int(cfg["reg_type"]),
+		"reg_points":  cfg["reg_points"],
+		"reg_vip_day": cfg["reg_vip_day"],
+	}
+	RenderAdminTpl(r, "admin/idsapp/reg_form.html", g.Map{
+		"title": "注册配置",
+		"info":  info,
+	})
+}
+
+// ViewSecretForm 加密接口配置
+func (c *IdsappController) ViewSecretForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	apiList := []interface{}{
+		g.Map{"key": "search", "name": "搜索", "checked": cfg["app_api_list_config[search]"]},
+		g.Map{"key": "index_video", "name": "首页推荐", "checked": cfg["app_api_list_config[index_video]"]},
+		g.Map{"key": "nav", "name": "顶部导航", "checked": cfg["app_api_list_config[nav]"]},
+		g.Map{"key": "video", "name": "视频列表", "checked": cfg["app_api_list_config[video]"]},
+		g.Map{"key": "video_detail", "name": "视频详情", "checked": cfg["app_api_list_config[video_detail]"]},
+		g.Map{"key": "register", "name": "注册", "checked": cfg["app_api_list_config[register]"]},
+		g.Map{"key": "login", "name": "登录", "checked": cfg["app_api_list_config[login]"]},
+		g.Map{"key": "logout", "name": "注销", "checked": cfg["app_api_list_config[logout]"]},
+		g.Map{"key": "user_info", "name": "用户详情", "checked": cfg["app_api_list_config[user_info]"]},
+		g.Map{"key": "recharge", "name": "充值卡充值", "checked": cfg["app_api_list_config[recharge]"]},
+		g.Map{"key": "advert", "name": "广告", "checked": cfg["app_api_list_config[advert]"]},
+		g.Map{"key": "notice", "name": "公告消息列表", "checked": cfg["app_api_list_config[notice]"]},
+	}
+	configMap := g.Map{
+		"secret_key": cfg["secret_key"],
+	}
+	RenderAdminTpl(r, "admin/idsapp/secret_form.html", g.Map{
+		"title":    "加密接口",
+		"config":   configMap,
+		"api_list": apiList,
+	})
+}
+
+// ViewShareForm 分享配置
+func (c *IdsappController) ViewShareForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	info := g.Map{
+		"share_domain":       cfg["share_domain"],
+		"app_share_img":      cfg["app_share_img"],
+		"dowload_url":        cfg["dowload_url"],
+		"video_url_template": cfg["video_url_template"],
+		"video_share_mode":   gconv.Int(cfg["video_share_mode"]),
+	}
+	RenderAdminTpl(r, "admin/idsapp/share_form.html", g.Map{
+		"title": "分享配置",
+		"info":  info,
+	})
+}
+
+// ViewVipPointsForm 积分配置
+func (c *IdsappController) ViewVipPointsForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	info := g.Map{
+		"user_reg_points":            cfg["user_reg_points"],
+		"user_reg_num":               cfg["user_reg_num"],
+		"user_invite_install_points": cfg["user_invite_install_points"],
+		"user_invite_install_num":    cfg["user_invite_install_num"],
+		"user_invite_reg_points":     cfg["user_invite_reg_points"],
+		"user_invite_reg_num":        cfg["user_invite_reg_num"],
+	}
+	RenderAdminTpl(r, "admin/idsapp/vip_points_form.html", g.Map{
+		"title": "积分配置",
+		"info":  info,
+	})
+}
+
+// ViewNavbarForm 导航栏配置
+func (c *IdsappController) ViewNavbarForm(r *ghttp.Request) {
+	cfg := idsappConfigMap()
+	bannerList := []interface{}{
+		g.Map{"name": "1-首页", "check": "true"},
+		g.Map{"name": "2-排行榜", "check": "true"},
+		g.Map{"name": "3-发现/专题", "check": "true"},
+		g.Map{"name": "4-我的", "check": "true"},
+	}
+	configMap := g.Map{
+		"discovery_url": cfg["discovery_url"],
+	}
+	RenderAdminTpl(r, "admin/idsapp/navbar_form.html", g.Map{
+		"title":       "导航栏配置",
+		"config":      configMap,
+		"banner_list": bannerList,
+	})
+}
+
+// ─── JSON 数据接口 ──────────────────────────────────────────────
+
+// ViewVersionListJson 版本列表数据
+func (c *IdsappController) ViewVersionListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_update")
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":              record["id"].Int(),
+			"version_name":    record["version_name"].String(),
+			"version_code":    record["version_code"].Int(),
+			"download_url":    record["download_url"].String(),
+			"app_size":        record["app_size"].Float64(),
+			"description":     record["description"].String(),
+			"is_force":        record["is_force"].Int(),
+			"update_platform": record["update_platform"].Int(),
+			"create_time":     record["create_time"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewNoticeListJson 公告列表数据
+func (c *IdsappController) ViewNoticeListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_notice")
+	title := r.Get("title").String()
+	isTop := r.Get("is_top").String()
+	status := r.Get("status").String()
+	if title != "" {
+		model = model.WhereLike("title", "%"+title+"%")
+	}
+	if isTop != "" {
+		model = model.Where("is_top", isTop)
+	}
+	if status != "" {
+		model = model.Where("status", status)
+	}
+
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"title":       record["title"].String(),
+			"intro":       record["intro"].String(),
+			"content":     record["content"].String(),
+			"create_time": record["create_time"].Int(),
+			"is_top":      record["is_top"].Int(),
+			"sort":        record["sort"].Int(),
+			"status":      record["status"].Int(),
+			"is_force":    record["is_force"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewAdvertListJson 广告列表数据
+func (c *IdsappController) ViewAdvertListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_advert")
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"name":        record["name"].String(),
+			"position":    record["position"].Int(),
+			"content":     record["content"].String(),
+			"req_type":    record["req_type"].Int(),
+			"req_content": record["req_content"].String(),
+			"start_time":  record["start_time"].Int(),
+			"end_time":    record["end_time"].Int(),
+			"status":      record["status"].Int(),
+			"sort":        record["sort"].Int(),
+			"ui_mode":     record["ui_mode"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewPieceListJson 求片找片列表数据
+func (c *IdsappController) ViewPieceListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_user_find")
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"user_id":     record["user_id"].Int(),
+			"name":        record["name"].String(),
+			"remark":      record["remark"].String(),
+			"create_time": record["create_time"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewFeedbackListJson 意见反馈列表数据
+func (c *IdsappController) ViewFeedbackListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_user_suggest")
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"user_id":     record["user_id"].Int(),
+			"content":     record["content"].String(),
+			"create_time": record["create_time"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewUpdateListJson 催更列表数据
+func (c *IdsappController) ViewUpdateListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_request_update")
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"vod_id":      record["vod_id"].Int(),
+			"user_id":     record["user_id"].Int(),
+			"update_time": record["update_time"].Int(),
+			"times":       record["times"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewUserListJson APP用户列表数据
+func (c *IdsappController) ViewUserListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_user")
+	wd := r.Get("wd").String()
+	if wd != "" {
+		model = model.WhereLike("user_name", "%"+wd+"%")
+	}
+	status := r.Get("status").String()
+	if status != "" {
+		model = model.Where("status", status)
+	}
+
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"status":      record["status"].Int(),
+			"user_name":   record["user_name"].String(),
+			"user_avatar": record["user_avatar"].String(),
+			"create_time": record["create_time"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewCommentListJson 评论列表数据
+func (c *IdsappController) ViewCommentListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_vod_comment")
+	status := r.Get("status").String()
+	if status != "" {
+		model = model.Where("status", status)
+	}
+
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"status":      record["status"].Int(),
+			"user_id":     record["user_id"].Int(),
+			"vod_id":      record["vod_id"].Int(),
+			"comment":     record["comment"].String(),
+			"create_time": record["create_time"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ─── 保存方法 ──────────────────────────────────────────────
+
+// SaveSystemForm 保存系统配置
+func (c *IdsappController) SaveSystemForm(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	params := r.GetMap()
+	for k, v := range params {
+		if k == "__token__" {
+			continue
+		}
+		setappConfigValue(k, gconv.String(v))
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "保存成功"})
+}
+
+// SaveAdvertConfigForm 保存广告配置
+func (c *IdsappController) SaveAdvertConfigForm(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+	params := r.GetMap()
+	for k, v := range params {
+		if k == "__token__" {
+			continue
+		}
+		setappConfigValue(k, gconv.String(v))
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+}
+
+// SaveVersionForm 保存版本
+func (c *IdsappController) SaveVersionForm(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	vc1 := r.Get("version_code").String()
+	vc2 := r.Get("version_code2").String()
+	vc3 := r.Get("version_code3").String()
+	versionName := fmt.Sprintf("%s.%s.%s", vc1, vc2, vc3)
+	versionCode := gconv.Int(vc1)
+
+	data := g.Map{
+		"version_name":    versionName,
+		"version_code":    versionCode,
+		"download_url":    r.Get("download_url").String(),
+		"description":     r.Get("description").String(),
+		"is_force":        r.Get("is_force").Int(),
+		"update_platform": r.Get("update_platform").Int(),
+		"create_time":     time.Now().Unix(),
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+
+	if id > 0 {
+		_, err = db.Model("idsapp_update").Where("id", id).Update(data)
+	} else {
+		_, err = db.Model("idsapp_update").Insert(data)
+	}
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "保存成功"})
+}
+
+// SaveNoticeForm 保存公告
+func (c *IdsappController) SaveNoticeForm(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	data := g.Map{
+		"title":       r.Get("title").String(),
+		"intro":       r.Get("intro").String(),
+		"content":     r.Get("content").String(),
+		"is_top":      r.Get("is_top").Int(),
+		"sort":        r.Get("sort").Int(),
+		"status":      r.Get("status").Int(),
+		"is_force":    r.Get("is_force").Int(),
+		"create_time": time.Now().Unix(),
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+
+	if id > 0 {
+		_, err = db.Model("idsapp_notice").Where("id", id).Update(data)
+	} else {
+		_, err = db.Model("idsapp_notice").Insert(data)
+	}
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "保存成功"})
+}
+
+// ─── 删除方法 ──────────────────────────────────────────────
+
+// VersionFormDelete 删除版本
+func (c *IdsappController) VersionFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "请选择数据"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_update").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "删除成功"})
+}
+
+// NoticeFormDelete 删除公告
+func (c *IdsappController) NoticeFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "请选择数据"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_notice").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "删除成功"})
+}
+
+// NoticeFormStatusDisable 禁用公告
+func (c *IdsappController) NoticeFormStatusDisable(r *ghttp.Request) {
+	c.noticeFormStatus(r, 0)
+}
+
+// NoticeFormStatusEnable 启用公告
+func (c *IdsappController) NoticeFormStatusEnable(r *ghttp.Request) {
+	c.noticeFormStatus(r, 1)
+}
+
+func (c *IdsappController) noticeFormStatus(r *ghttp.Request, status int) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "请选择数据"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_notice").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "操作成功"})
+}
+
+// ViewCustomMenuList 自定义菜单列表页面
+func (c *IdsappController) ViewCustomMenuList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/custom_menu_list.html", g.Map{
+		"title": "自定义菜单管理",
+	})
+}
+
+// ViewCustomMenuListJson 自定义菜单列表数据
+func (c *IdsappController) ViewCustomMenuListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_custom_menu")
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderAsc("sort").OrderDesc("id").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		list = append(list, g.Map{
+			"id":          record["id"].Int(),
+			"name":        record["name"].String(),
+			"icon":        record["icon"].String(),
+			"url":         record["url"].String(),
+			"sort":        record["sort"].Int(),
+			"status":      record["status"].Int(),
+			"create_time": record["create_time"].Int(),
+		})
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "", "count": total, "data": list})
+}
+
+// ViewCustomMenuForm 自定义菜单表单页面
+func (c *IdsappController) ViewCustomMenuForm(r *ghttp.Request) {
+	id := r.Get("id").Int()
+	info := g.Map{"id": 0, "name": "", "icon": "", "url": "", "sort": 0, "status": 1}
+
+	if id > 0 {
+		db, _ := idsappDB()
+		if db != nil {
+			record, _ := db.Model("idsapp_custom_menu").Where("id", id).One()
+			if record != nil {
+				info = g.Map{
+					"id":     record["id"].Int(),
+					"name":   record["name"].String(),
+					"icon":   record["icon"].String(),
+					"url":    record["url"].String(),
+					"sort":   record["sort"].Int(),
+					"status": record["status"].Int(),
+				}
+			}
+		}
+	}
+
+	RenderAdminTpl(r, "admin/idsapp/custom_menu_form.html", g.Map{
+		"title": "自定义菜单",
+		"info":  info,
+	})
+}
+
+// SaveCustomMenuForm 保存自定义菜单表单
+func (c *IdsappController) SaveCustomMenuForm(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+
+	id := r.Get("id").Int()
+	name := r.Get("name").String()
+	icon := r.Get("icon").String()
+	url := r.Get("url").String()
+	sort := r.Get("sort").Int()
+	status := r.Get("status").Int()
+
+	if name == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "菜单名称不能为空"})
+		return
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	data := g.Map{
+		"name":   name,
+		"icon":   icon,
+		"url":    url,
+		"sort":   sort,
+		"status": status,
+	}
+
+	if id > 0 {
+		_, err = db.Model("idsapp_custom_menu").Where("id", id).Data(data).Update()
+	} else {
+		data["create_time"] = time.Now().Unix()
+		_, err = db.Model("idsapp_custom_menu").Data(data).Insert()
+	}
+
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "保存成功"})
+}
+
+// CustomMenuDelete 删除自定义菜单
+func (c *IdsappController) CustomMenuDelete(r *ghttp.Request) {
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_custom_menu").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败"})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "删除成功"})
+}
+
+// CustomMenuStatus 更新自定义菜单状态
+func (c *IdsappController) CustomMenuStatus(r *ghttp.Request) {
+	ids := r.Get("ids").String()
+	status := r.Get("status").Int()
+
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_custom_menu").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "操作失败"})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "操作成功"})
+}
+
+// UpdateFormDelete 删除催更记录
+func (c *IdsappController) UpdateFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "请选择数据"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_request_update").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "删除成功"})
+}
+
+// CheckUpdate 检查idsapp插件更新
+func (c *IdsappController) CheckUpdate(r *ghttp.Request) {
+	r.Response.WriteJson(g.Map{
+		"code": 1,
+		"msg":  "已是最新版本",
+		"data": g.Map{
+			"is_update":   0,
+			"new_version": "1.0.0",
+		},
+	})
+}
+
+// Update 执行idsapp插件更新
+func (c *IdsappController) Update(r *ghttp.Request) {
+	r.Response.WriteJson(g.Map{
+		"code": 0,
+		"msg":  "更新成功",
+	})
+}
+
+// ─── 公告排序/置顶 ──────────────────────────────────────────
+
+// ViewNoticeSort 公告排序页面
+func (c *IdsappController) ViewNoticeSort(r *ghttp.Request) {
+	info := g.Map{"id": 0, "sort": 0}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_notice").Where("id", id).One()
+			if record != nil {
+				info["id"] = record["id"].Int()
+				info["sort"] = record["sort"].Int()
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/notice_form_sort.html", g.Map{
+		"title": "排序",
+		"info":  info,
+	})
+}
+
+// ViewNoticeTop 公告置顶页面
+func (c *IdsappController) ViewNoticeTop(r *ghttp.Request) {
+	info := g.Map{"id": 0, "is_top": 0}
+	id := r.Get("id").Int()
+	if id > 0 {
+		db, err := idsappDB()
+		if err == nil && db != nil {
+			record, _ := db.Model("idsapp_notice").Where("id", id).One()
+			if record != nil {
+				info["id"] = record["id"].Int()
+				info["is_top"] = record["is_top"].Int()
+			}
+		}
+	}
+	RenderAdminTpl(r, "admin/idsapp/notice_form_top.html", g.Map{
+		"title": "置顶",
+		"info":  info,
+	})
+}
+
+// NoticeFormSaveSort 保存公告排序
+func (c *IdsappController) NoticeFormSaveSort(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	if id <= 0 {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	_, err = db.Model("idsapp_notice").Where("id", id).Update(g.Map{"sort": r.Get("sort").Int()})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// NoticeFormSaveTop 保存公告置顶
+func (c *IdsappController) NoticeFormSaveTop(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	if id <= 0 {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	_, err = db.Model("idsapp_notice").Where("id", id).Update(g.Map{"is_top": r.Get("is_top").Int()})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// ─── 广告保存/删除/状态 ──────────────────────────────────────
+
+// AdvertFormSave 保存广告
+func (c *IdsappController) AdvertFormSave(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	data := g.Map{
+		"name":       r.Get("name").String(),
+		"position":   r.Get("position").Int(),
+		"ui_mode":    r.Get("ui_mode").Int(),
+		"pic":        r.Get("pic").String(),
+		"pic_dark":   r.Get("pic_dark").String(),
+		"url":        r.Get("url").String(),
+		"sort":       r.Get("sort").Int(),
+		"status":     r.Get("status").Int(),
+		"time":       r.Get("time").Int(),
+		"skip_time":  r.Get("skip_time").Int(),
+		"start_time": r.Get("start_time").Int64(),
+		"end_time":   r.Get("end_time").Int64(),
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	if id > 0 {
+		_, err = db.Model("idsapp_advert").Where("id", id).Update(data)
+	} else {
+		_, err = db.Model("idsapp_advert").Insert(data)
+	}
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// AdvertFormSaveSort 保存广告排序
+func (c *IdsappController) AdvertFormSaveSort(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	if id <= 0 {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	_, err = db.Model("idsapp_advert").Where("id", id).Update(g.Map{"sort": r.Get("sort").Int()})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// AdvertFormDelete 删除广告
+func (c *IdsappController) AdvertFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_advert").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// AdvertFormStatusEnable 广告启用
+func (c *IdsappController) AdvertFormStatusEnable(r *ghttp.Request) {
+	c.advertFormStatus(r, 1)
+}
+
+// AdvertFormStatusDisable 广告禁用
+func (c *IdsappController) AdvertFormStatusDisable(r *ghttp.Request) {
+	c.advertFormStatus(r, 0)
+}
+
+func (c *IdsappController) advertFormStatus(r *ghttp.Request, status int) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_advert").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// ─── 评论删除/状态 ──────────────────────────────────────────
+
+// CommentFormDelete 删除评论
+func (c *IdsappController) CommentFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_vod_comment").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// CommentFormStatusEnable 评论通过
+func (c *IdsappController) CommentFormStatusEnable(r *ghttp.Request) {
+	c.commentFormStatus(r, 1)
+}
+
+// CommentFormStatusDisable 评论驳回
+func (c *IdsappController) CommentFormStatusDisable(r *ghttp.Request) {
+	c.commentFormStatus(r, 2)
+}
+
+func (c *IdsappController) commentFormStatus(r *ghttp.Request, status int) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_vod_comment").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// ─── 用户删除/状态 ──────────────────────────────────────────
+
+// UserFormDelete 删除用户
+func (c *IdsappController) UserFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_user").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// UserFormStatusEnable 用户启用（status=0）
+func (c *IdsappController) UserFormStatusEnable(r *ghttp.Request) {
+	c.userFormStatus(r, 0)
+}
+
+// UserFormStatusDisable 用户禁用（status=1）
+func (c *IdsappController) UserFormStatusDisable(r *ghttp.Request) {
+	c.userFormStatus(r, 1)
+}
+
+func (c *IdsappController) userFormStatus(r *ghttp.Request, status int) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	_, err = db.Model("idsapp_user").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// ─── 求片/反馈 保存/删除 ────────────────────────────────────
+
+// PieceFormDelete 删除求片
+func (c *IdsappController) PieceFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	for _, idStr := range idArr {
+		idVal := gconv.Int64(idStr)
+		db.Model("idsapp_user_find").Where("id", idVal).Delete()
+		db.Model("idsapp_user_notice").Where("from_id", idVal).Where("from_type", 2).Delete()
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// PieceFormSave 保存求片回复
+func (c *IdsappController) PieceFormSave(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	replyContent := r.Get("reply_content").String()
+	if id <= 0 || replyContent == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	findRecord, _ := db.Model("idsapp_user_find").Where("id", id).One()
+	if findRecord == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "记录不存在"})
+		return
+	}
+	userID := findRecord["user_id"].Int()
+	noticeRecord, _ := db.Model("idsapp_user_notice").Where("from_id", id).Where("from_type", 2).One()
+	replyLink := r.Get("reply_link").String()
+	if noticeRecord != nil {
+		db.Model("idsapp_user_notice").Where("id", noticeRecord["id"]).Update(g.Map{
+			"reply_content": replyContent,
+			"reply_link":    replyLink,
+			"is_read":       0,
+			"create_time":   time.Now().Unix(),
+		})
+	} else {
+		db.Model("idsapp_user_notice").Insert(g.Map{
+			"user_id":       userID,
+			"from_id":       id,
+			"from_type":     2,
+			"reply_content": replyContent,
+			"reply_link":    replyLink,
+			"create_time":   time.Now().Unix(),
+		})
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// FeedbackFormDelete 删除反馈
+func (c *IdsappController) FeedbackFormDelete(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	idArr := strings.Split(ids, ",")
+	for _, idStr := range idArr {
+		idVal := gconv.Int64(idStr)
+		db.Model("idsapp_user_suggest").Where("id", idVal).Delete()
+		db.Model("idsapp_user_notice").Where("from_id", idVal).Where("from_type", 1).Delete()
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// FeedbackFormSave 保存反馈回复
+func (c *IdsappController) FeedbackFormSave(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	id := r.Get("id").Int()
+	replyContent := r.Get("reply_content").String()
+	if id <= 0 || replyContent == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+		return
+	}
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+	suggestRecord, _ := db.Model("idsapp_user_suggest").Where("id", id).One()
+	if suggestRecord == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "记录不存在"})
+		return
+	}
+	userID := suggestRecord["user_id"].Int()
+	noticeRecord, _ := db.Model("idsapp_user_notice").Where("from_id", id).Where("from_type", 1).One()
+	replyLink := r.Get("reply_link").String()
+	if noticeRecord != nil {
+		db.Model("idsapp_user_notice").Where("id", noticeRecord["id"]).Update(g.Map{
+			"reply_content": replyContent,
+			"reply_link":    replyLink,
+			"is_read":       0,
+			"create_time":   time.Now().Unix(),
+		})
+	} else {
+		db.Model("idsapp_user_notice").Insert(g.Map{
+			"user_id":       userID,
+			"from_id":       id,
+			"from_type":     1,
+			"reply_content": replyContent,
+			"reply_link":    replyLink,
+			"create_time":   time.Now().Unix(),
+		})
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// ─── 配置保存方法（页面设置子表单） ──────────────────────────
+
+// SaveVipPointsForm 保存积分配置
+func (c *IdsappController) SaveVipPointsForm(r *ghttp.Request) {
+	c.saveConfigForm(r, "vip_points")
+}
+
+// SaveRankForm 保存排行配置
+func (c *IdsappController) SaveRankForm(r *ghttp.Request) {
+	c.saveConfigForm(r, "rank")
+}
+
+// SaveRegForm 保存注册配置
+func (c *IdsappController) SaveRegForm(r *ghttp.Request) {
+	c.saveConfigForm(r, "reg")
+}
+
+// SaveSecretForm 保存密钥配置
+func (c *IdsappController) SaveSecretForm(r *ghttp.Request) {
+	c.saveConfigForm(r, "secret")
+}
+
+// SaveShareForm 保存分享配置
+func (c *IdsappController) SaveShareForm(r *ghttp.Request) {
+	c.saveConfigForm(r, "share")
+}
+
+// SaveNavbarForm 保存导航栏配置
+func (c *IdsappController) SaveNavbarForm(r *ghttp.Request) {
+	c.saveConfigForm(r, "navbar")
+}
+
+// SaveAdvertThirdForm 保存第三方广告配置
+func (c *IdsappController) SaveAdvertThirdForm(r *ghttp.Request) {
+	c.saveConfigForm(r, "advert_third")
+}
+
+// saveConfigForm 通用配置保存：将表单字段逐一写入 idsapp_config 表
+func (c *IdsappController) saveConfigForm(r *ghttp.Request, prefix string) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
+		return
+	}
+	params := r.GetMap()
+	for k, v := range params {
+		if k == "__token__" {
+			continue
+		}
+		configKey := fmt.Sprintf("%s_%s", prefix, k)
+		setappConfigValue(configKey, gconv.String(v))
+	}
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// ClearSystemCache 清除系统缓存
+func (c *IdsappController) ClearSystemCache(r *ghttp.Request) {
+	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
+}
+
+// ── 一起看(Watch Room) 管理方法 ──────────────────────────────
+
+// ViewWatchRoomList 一起看房间列表页面
+func (c *IdsappController) ViewWatchRoomList(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/idsapp/view_watch_room_list.html", g.Map{
+		"title": "一起看",
+	})
+}
+
+// ViewWatchRoomListJson 一起看房间列表JSON数据
+func (c *IdsappController) ViewWatchRoomListJson(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	wd := r.Get("wd").String()
+	status := r.Get("status").String()
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败", "count": 0, "data": []interface{}{}})
+		return
+	}
+
+	model := db.Model("idsapp_watch_room")
+	if wd != "" {
+		model = model.WhereLike("room_name", "%"+wd+"%")
+	}
+	if status != "" {
+		model = model.Where("status", status)
+	}
+
+	total, _ := model.Count()
+	offset := (page - 1) * limit
+	records, _ := model.OrderDesc("create_time").Limit(limit).Offset(offset).All()
+
+	var list []interface{}
+	for _, record := range records {
+		item := g.Map{
+			"id":              record["id"].Int(),
+			"room_name":       record["room_name"].String(),
+			"vod_id":          record["vod_id"].Int(),
+			"vod_name":        record["vod_name"].String(),
+			"creator_id":      record["creator_id"].Int(),
+			"creator_name":    record["creator_name"].String(),
+			"max_users":       record["max_users"].Int(),
+			"current_users":   record["current_users"].Int(),
+			"status":          record["status"].Int(),
+			"online_count":    GetWatchRoomHub().GetRoomOnlineCount(record["id"].Int()),
+			"create_time":     record["create_time"].Int64(),
+			"create_time_str": utils.FormatTime(record["create_time"].Int64()),
+		}
+		list = append(list, item)
+	}
+	if list == nil {
+		list = []interface{}{}
+	}
+
+	r.Response.WriteJson(g.Map{
+		"code":  0,
+		"msg":   "",
+		"count": total,
+		"data":  list,
+	})
+}
+
+// WatchRoomDelete 删除一起看房间
+func (c *IdsappController) WatchRoomDelete(r *ghttp.Request) {
+	ids := r.Get("ids").String()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "请选择要删除的记录"})
+		return
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+
+	for _, idStr := range strings.Split(ids, ",") {
+		idStr = strings.TrimSpace(idStr)
+		if idStr == "" {
+			continue
+		}
+		id := gconv.Int(idStr)
+		if id > 0 {
+			db.Model("idsapp_watch_room").Where("id", id).Delete()
+		}
+	}
+
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "删除成功"})
+}
+
+// WatchRoomStatus 修改房间状态
+func (c *IdsappController) WatchRoomStatus(r *ghttp.Request) {
+	ids := r.Get("ids").String()
+	status := r.Get("val").Int()
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "请选择要操作的记录"})
+		return
+	}
+
+	db, err := idsappDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
+		return
+	}
+
+	for _, idStr := range strings.Split(ids, ",") {
+		idStr = strings.TrimSpace(idStr)
+		if idStr == "" {
+			continue
+		}
+		id := gconv.Int(idStr)
+		if id > 0 {
+			db.Model("idsapp_watch_room").Where("id", id).Update(g.Map{"status": status})
+		}
+	}
+
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "操作成功"})
+}

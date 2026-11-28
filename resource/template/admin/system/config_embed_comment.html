@@ -1,0 +1,93 @@
+﻿                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/gbook"}}：</label>
+                        <div class="layui-input-inline">
+                            <input type="radio" name="gbook[status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "gbook") "status")) 1}}checked {{end}}>
+                            <input type="radio" name="gbook[status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "gbook") "status")) 1}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configcomment/gbook_tip"}}</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/audit"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="gbook[audit]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "gbook") "audit")) 1}}checked {{end}}>
+                            <input type="radio" name="gbook[audit]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "gbook") "audit")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/login"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="gbook[login]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "gbook") "login")) 1}}checked {{end}}>
+                            <input type="radio" name="gbook[login]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "gbook") "login")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/verify"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="gbook[verify]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "gbook") "verify")) 1}}checked {{end}}>
+                            <input type="radio" name="gbook[verify]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "gbook") "verify")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/pagesize"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="gbook[pagesize]"
+                                placeholder="{{lang "admin/system/configcomment/pagesize_tip"}}"
+                                value="{{.config.gbook.pagesize}}" class="layui-input w150">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/timespan"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="gbook[timespan]"
+                                placeholder="{{lang "admin/system/configcomment/timespan_tip"}}"
+                                value="{{.config.gbook.timespan}}" class="layui-input w150">
+                        </div>
+                    </div>
+
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/comment"}}：</label>
+                        <div class="layui-input-inline">
+                            <input type="radio" name="comment[status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "comment") "status")) 1}}checked {{end}}>
+                            <input type="radio" name="comment[status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "comment") "status")) 1}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configcomment/comment_tip"}}
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/audit"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="comment[audit]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "comment") "audit")) 1}}checked {{end}}>
+                            <input type="radio" name="comment[audit]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "comment") "audit")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/login"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="comment[login]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "comment") "login")) 1}}checked {{end}}>
+                            <input type="radio" name="comment[login]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "comment") "login")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/verify"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="comment[verify]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "comment") "verify")) 1}}checked {{end}}>
+                            <input type="radio" name="comment[verify]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "comment") "verify")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/pagesize"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="comment[pagesize]"
+                                placeholder="{{lang "admin/system/configcomment/pagesize_tip"}}"
+                                value="{{.config.comment.pagesize}}" class="layui-input w150">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configcomment/timespan"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="comment[timespan]"
+                                placeholder="{{lang "admin/system/configcomment/timespan_tip"}}"
+                                value="{{.config.comment.timespan}}" class="layui-input w150">
+                        </div>
+                    </div>

@@ -1,0 +1,74 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <form class="layui-form layui-form-pane" method="post" action="{{url "save"}}" id="movementTable">
+        <input id="rule_id" name="rule_id" type="hidden" value="{{.info.rule_id}}">
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">规则名称：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.rule_name}}" placeholder="" lay-verify="required" name="rule_name">
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">规则类型：</label>
+            <div class="layui-input-block">
+                <select name="rule_type" lay-filter="rule_type">
+                    <option value="title_keyword" {{if eq .info.rule_type "title_keyword"}}selected{{end}}>标题关键词</option>
+                    <option value="title_regex" {{if eq .info.rule_type "title_regex"}}selected{{end}}>标题正则</option>
+                    <option value="content_keyword" {{if eq .info.rule_type "content_keyword"}}selected{{end}}>内容关键词</option>
+                    <option value="content_regex" {{if eq .info.rule_type "content_regex"}}selected{{end}}>内容正则</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">匹配模式：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.rule_pattern}}" placeholder="关键词或正则表达式" lay-verify="required" name="rule_pattern">
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">审核动作：</label>
+            <div class="layui-input-block">
+                <select name="rule_action">
+                    <option value="0" {{if eq (toint .info.rule_action) 0}}selected{{end}}>待审</option>
+                    <option value="1" {{if eq (toint .info.rule_action) 1}}selected{{end}}>通过</option>
+                    <option value="2" {{if eq (toint .info.rule_action) 2}}selected{{end}}>拒绝</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">备注：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.rule_remark}}" placeholder="" name="rule_remark">
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">排序：</label>
+            <div class="layui-input-inline w120">
+                <input type="number" class="layui-input" value="{{.info.rule_sort}}" placeholder="" name="rule_sort">
+            </div>
+            <div class="layui-form-mid layui-word-aux">数值越小越靠前</div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "status"}}：</label>
+            <div class="layui-input-block">
+                <input name="rule_status" type="radio" value="0" title="{{lang "disable"}}" {{if eq (toint .info.rule_status) 0}}checked {{end}}>
+                <input name="rule_status" type="radio" value="1" title="{{lang "enable"}}" {{if eq (toint .info.rule_status) 1}}checked {{end}}>
+            </div>
+        </div>
+
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}

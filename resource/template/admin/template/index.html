@@ -1,0 +1,84 @@
+﻿{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-btn-box lh30" >
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-full="1" data-href="{{url "info"}}?fpath={{.curpath}}&fname=" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
+        </div>
+        <div class="page-filter fr" >
+
+        </div>
+    </div>
+
+    <form class="layui-form layui-form-pane" action="">
+        <table class="layui-table mt10">
+        <thead>
+        <tr>
+            <th>{{lang "file_name"}}</th>
+            <th width="200">{{lang "file_des"}}</th>
+            <th width="200">{{lang "file_size"}}</th>
+            <th width="200">{{lang "file_time"}}</th>
+            <th width="100">{{lang "opt"}}</th>
+        </tr>
+        </thead>
+
+        {{if eq (toint .ischild) 1}}
+        <tr><td colspan="4"><a href="">...{{lang "return_parent_dir"}}</a></td></tr>
+        {{end}}
+
+            {{range $vo := .files}}
+            <tr>
+                {{if eq (toint $vo.isfile) 1}}
+                <th>{{index $vo "name"}}</a></th>
+                <td>{{index $vo "note"}}</td>
+                <td>{{index $vo "size"}}</td>
+                <td>{{$vo.time}}</td>
+                <td>
+                    <a class="layui-badge-rim j-iframe" data-full="1" data-href="{{url "info"}}?fpath={{index $vo "path"}}&fname={{index $vo "name"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?fname={{index $vo "fullname"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                </td>
+                {{else}}
+                <th><a href="">{{index $vo "name"}}</a></th>
+                <td>{{index $vo "note"}}</td>
+                <td></td>
+                <td>{{$vo.time}}</td>
+                <td></td>
+                {{end}}
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr><td colspan="5">{{lang "admin/template/current_dir"}}：{{.curpath}}，{{lang "sum"}}<b class="red">{{.num_path}}</b>{{lang "dir"}},<b class="red">{{.num_file}}</b>{{lang "file"}},{{lang "occupies"}}<b class="red">{{.sum_size}}</b>{{lang "space"}}</td></tr>
+        </tfoot>
+    </table>
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+    function data_info(path,name)
+    {
+        var index = layer.open({
+            type: 2,
+            shade:0.4,
+            title: "{{lang "edit"}}",
+            content: "{{url "template/info"}}?fpath="+path+'&fname='+name
+        });
+
+        layer.full(index);
+    }
+
+    function data_del(id)
+    {
+        if(!id){
+            id  = checkIds('fname[]');
+        }
+        layer.confirm("{{lang "del_confirm"}}", function (index) {
+            location.href = "{{url "template/del"}}?fname=" + id;
+        });
+    }
+
+    $(function(){
+
+    });
+</script>
+</body>
+</html>

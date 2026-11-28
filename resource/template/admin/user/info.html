@@ -1,0 +1,64 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="showpic" style="display:none;"><img class="showpic_img" width="120" height="160" referrerPolicy="no-referrer"></div>
+
+    <form class="layui-form layui-form-pane" method="post" action="{{url "save"}}" id="movementTable">
+        <input id="user_id" name="user_id" type="hidden" value="{{.info.user_id}}">
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "access"}}：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.user_name}}" placeholder="" id="user_name" name="user_name">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "pass"}}：</label>
+            <div class="layui-input-block">
+                <input type="password" class="layui-input" value="{{.info.user_pwd}}" placeholder="" id="user_pwd" name="user_pwd">
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "status"}}：</label>
+            <div class="layui-input-block">
+                <input name="user_status" type="radio" id="rad-1" value="0" title="{{lang "disable"}}" {{if ne .info.user_status "1"}}checked{{end}}>
+                <input name="user_status" type="radio" id="rad-2" value="1" title="{{lang "enable"}}" {{if eq .info.user_status "1"}}checked{{end}}>
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "group"}}：</label>
+            <div class="layui-input-block">
+                {{range $vo := .group_list}}
+                <input type="checkbox" name="group_id[]" value="{{index $vo "group_id"}}" title="{{index $vo "group_name"}}" lay-filter="group_id" {{if strpos (print "," $.info.group_id ",") (print "," (index $vo "group_id") ",")}}checked {{end}}>
+                {{end}}
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "portrait"}}：</label>
+            <div class="layui-input-inline w500 upload">
+                <input type="text" class="layui-input upload-input" style="max-width:100%;" value="{{.info.user_portrait}}" placeholder="" id="user_portrait" name="user_portrait">
+            </div>
+            <div class="layui-input-inline">
+                <button type="button" class="layui-btn layui-upload" lay-data="{data:{thumb:0,thumb_class:''}}" id="upload1">{{lang "upload_pic"}}</button>
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit lay-filter="formSubmit">{{lang "save"}}</button>
+                <a href="javascript:history.back(-1);" class="layui-btn layui-btn-primary">{{lang "back"}}</a>
+            </div>
+        </div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+    layui.use(['form'], function () {
+        var form = layui.form;
+        form.render();
+    });
+</script>
+</body>
+</html>

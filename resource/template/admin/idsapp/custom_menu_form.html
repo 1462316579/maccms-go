@@ -1,0 +1,55 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10"><div class="layui-form layui-form-pane" style="background-color: white">
+    <h2>自定义菜单</h2>
+    <br/>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:120px">菜单名称</label>
+        <div class="layui-input-block" style="margin-left:140px">
+            <input name="name" type="text" class="layui-input" value="{{.info.name}}" placeholder="例如：我的追番">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:120px">小图标URL</label>
+        <div class="layui-input-block" style="margin-left:140px">
+            <input name="icon" type="text" class="layui-input" value="{{.info.icon}}" placeholder="图标地址，例如：https://example.com/icon.png">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:120px">跳转链接</label>
+        <div class="layui-input-block" style="margin-left:140px">
+            <input name="url" type="text" class="layui-input" value="{{.info.url}}" placeholder="点击跳转的链接地址">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:120px">排序</label>
+        <div class="layui-input-block" style="margin-left:140px">
+            <input name="sort" type="number" class="layui-input" value="{{.info.sort | default 0}}">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:120px">状态</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="status" type="radio" value="0" title="禁用" {{if eq .info.status 0}}checked{{end}}>
+            <input name="status" type="radio" value="1" title="启用" {{if eq .info.status 1}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item center">
+        <div class="layui-input-block" style="margin-left:0;text-align:center;margin-top:50px">
+            <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>
+        </div>
+    </div>
+</div>
+</div>
+
+<script>
+layui.use(['form', 'layer'], function () {
+    var form = layui.form, $ = layui.$, layer = layui.layer;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        $.ajax({ url: "save_custom_menu_form", type: 'post', data: data.field,
+            success: function (res) { layer.msg(res.msg); },
+            error: function (e) { layer.msg("失败"); }
+        });
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

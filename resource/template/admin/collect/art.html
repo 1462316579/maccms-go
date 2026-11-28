@@ -1,0 +1,155 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+
+    <div class="my-toolbar-box">
+
+        <div class="mb10">
+            <div class="layui-input-inline w150 m5"><a href="javascript:;" data-id="" class="select_type red">{{lang "admin/collect/view_all_resource"}}</a></div>
+            {{range $vo := .type}}
+            <div class="layui-input-inline w150 m5">
+                <a href="javascript:;" data-id="{{index $vo "type_id"}}" class="select_type">{{index $vo "type_name"}}</a>
+                <a id="{{index .param "cjflag"}}_{{index $vo "type_id"}}" data-href="{{url "index/select"}}?tab=art&col={{index .param "cjflag"}}_{{index $vo "type_id"}}&ids=1&tpl=select_type&refresh=no&url=collect/bind" data-width="270" data-height="100" class="j-select" >
+                    {{if eq (index $vo "isbind") "1"}}
+                    <span class="red">[{{index $vo "local_type_name"}}]</span>
+                    {{else}}
+                    [{{lang "bind"}}]
+                    {{end}}
+                </a>
+            </div>
+            {{end}}
+
+        </div>
+
+        <div class="">
+            <form class="layui-form " method="">
+                <input type="hidden" name="id" value="{{.collect_id}}">
+                <input type="hidden" name="mid" value="{{.mid}}">
+                <input type="hidden" name="ac" value="list">
+                <div class="layui-input-inline">
+                    <input type="text" autocomplete="off" placeholder="{{lang "wd"}}" class="layui-input" id="wd" name="wd" value="{{index .param "wd"}}">
+                </div>
+                <button type="button" class="layui-btn mgl-20 j-btn" >{{lang "btn_search"}}</button>
+            </form>
+        </div>
+
+    </div>
+
+
+    <form class="layui-form " method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th >{{lang "name"}}</th>
+                <th width="60">{{lang "type"}}</th>
+                <th width="60">{{lang "from"}}</th>
+                <th width="140">{{lang "time"}}</th>
+            </tr>
+            </thead>
+
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "art_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "art_name"}}</td>
+                <td>{{index $vo "type_name"}}</td>
+                <td>{{index $vo "art_from"}}</td>
+                <td>{{index $vo "art_time"}}</td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        <div class="layui-btn-group">
+            <a data-href="{{url "collect/api"}}?id={{.collect_id}}&mid={{.mid}}&ac=cjsel" data-ajax="no" class="layui-btn layui-btn-primary j-page-btns"><i class="layui-icon">&#xe654;</i>{{lang "admin/collect/cj_select"}}</a>
+            <a data-href="{{url "collect/api"}}?id={{.collect_id}}&mid={{.mid}}&h=24&ac=cjday" data-checkbox="no" data-ajax="no" class="layui-btn layui-btn-primary j-page-btns"><i class="layui-icon">&#xe654;</i>{{lang "admin/collect/cj_today"}}</a>
+            <a data-href="{{url "collect/api"}}?id={{.collect_id}}&mid={{.mid}}&ac=cjall" data-checkbox="no" data-ajax="no" class="layui-btn layui-btn-primary j-page-btns"><i class="layui-icon">&#xe654;</i>{{lang "admin/collect/cj_all"}}</a>
+        </div>
+
+        <div id="pages" class="center"></div>
+    </form>
+
+</div>
+
+
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    var baseUrl = "{{url "collect/api"}}";
+    var baseParam = {
+        id: "{{.collect_id}}",
+        mid: "{{.mid}}",
+        ac: "list",
+        t: "{{index .param "t"}}",
+        wd: "{{index .param "wd"}}",
+        h: "{{index .param "h"}}"
+    };
+    function buildURL(params) {
+        var parts = [];
+        for (var k in params) {
+            if (params[k] !== '' && params[k] !== undefined && params[k] !== null) {
+                parts.push(k + '=' + encodeURIComponent(params[k]));
+            }
+        }
+        return baseUrl + '?' + parts.join('&');
+    }
+    layui.use(['laypage', 'layer','form'], function() {
+        var laypage = layui.laypage
+                , layer = layui.layer,
+                form = layui.form;
+
+        laypage.render({
+            elem: 'pages'
+            ,count: {{.total}}
+            ,limit: {{.limit}}
+            ,curr: {{.page}}
+            ,layout: ['count', 'prev', 'page', 'next', 'limit', 'skip']
+            ,jump: function(obj,first){
+                if(!first){
+                    var params = {};
+                    for (var k in baseParam) { params[k] = baseParam[k]; }
+                    params.page = obj.curr;
+                    params.limit = obj.limit;
+                    location.href = buildURL(params);
+                }
+            }
+        });
+
+        $('#wd').on('keydown', function (event) {
+            if (event.keyCode == 13) {
+                $('.j-btn').click();
+                return false;
+            }
+        });
+
+        $('.j-btn').click(function(){
+           var wd = $('input[name="wd"]').val();
+            var params = {};
+            for (var k in baseParam) { params[k] = baseParam[k]; }
+            params.wd = wd;
+            params.page = 1;
+            delete params.limit;
+            location.href = buildURL(params);
+        });
+
+        $('.select_type').click(function(){
+            var t = $(this).attr('data-id');
+            var params = {};
+            for (var k in baseParam) { params[k] = baseParam[k]; }
+            params.t = t;
+            params.page = 1;
+            delete params.limit;
+            location.href = buildURL(params);
+        });
+
+    });
+    window.onSubmitResult = function(res)
+    {
+        if(res && res.data && res.data.st==1){
+            $('#'+res.data.id).html('<span class="red">['+ res.data.local_type_name +']</span>');
+        }
+        else if(res && res.data && res.data.id){
+            $('#'+res.data.id).html("[{{lang "bind"}}]");
+        }
+    };
+</script>
+</body>
+</html>

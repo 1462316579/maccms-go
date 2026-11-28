@@ -1,0 +1,27 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <a data-href="danmu_form_delete" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>删除</a>
+        <a data-href="danmu_form_status?status=1" class="layui-btn layui-btn-primary j-page-btns"><i class="layui-icon">&#xe605;</i>显示</a>
+        <a data-href="danmu_form_status?status=0" class="layui-btn layui-btn-primary j-page-btns"><i class="layui-icon">&#x1006;</i>隐藏</a>
+    </div>
+    <table class="layui-table" id="LAY-danmu-list" lay-filter="LAY-danmu-list"></table>
+</div>
+<script>
+    layui.use(['table'], function () {
+        layui.table.render({
+            elem: '#LAY-danmu-list',
+            url: 'view_danmu_list_json',
+            page: true,
+            cols: [[
+                {type: 'checkbox'},
+                {field: 'id', title: 'ID', width: 80},
+                {field: 'vod_id', title: '影片ID', width: 100},
+                {field: 'text', title: '弹幕内容'},
+                {field: 'time', title: '时间(秒)', width: 110},
+                {field: 'status', title: '状态', width: 90, templet: function (d) { return d.status == 1 ? '显示' : '隐藏'; }}
+            ]]
+        });
+    });
+</script>
+{{template "admin/public/foot.html" .}}

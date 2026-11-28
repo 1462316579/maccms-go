@@ -1,0 +1,43 @@
+﻿{{template "admin/public/head.html" .}}
+
+<div class="page-container p10">
+
+    <div class="my-toolbar-box">
+        <div class="layui-btn-group">
+            {{if ne .collect_break_vod ""}}
+            <a href="{{url "collect/load"}}?flag=vod" class="layui-btn layui-btn-danger ">【进入视频断点采集】</a>
+            {{end}}
+            {{if ne .collect_break_art ""}}
+            <a href="{{url "collect/load"}}?flag=art" class="layui-btn layui-btn-danger ">【进入小说断点采集】</a>
+            {{end}}
+            {{if ne .collect_break_actor ""}}
+            <a href="{{url "collect/load"}}?flag=actor" class="layui-btn layui-btn-danger ">【进入明星断点采集】</a>
+            {{end}}
+            {{if ne .collect_break_role ""}}
+            <a href="{{url "collect/load"}}?flag=role" class="layui-btn layui-btn-danger ">【进入角色断点采集】</a>
+            {{end}}
+            {{if ne .collect_break_website ""}}
+            <a href="{{url "collect/load"}}?flag=website" class="lay-btn layui-btn-danger ">【进入网址断点采集】</a>
+            {{end}}
+            {{if ne .collect_break_manga ""}}
+            <a href="{{url "collect/load"}}?flag=manga" class="layui-btn layui-btn-danger ">【进入漫画断点采集】</a>
+            {{end}}
+        </div>
+    </div>
+    <hr>
+
+    <script src="" charset="utf-8"></script>
+
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+    layui.use(['laypage', 'layer'], function() {
+        var laypage = layui.laypage
+                , layer = layui.layer;
+
+
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+﻿{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+
+    <div class="my-btn-box lh30" >
+        <div class="layui-btn-group fl">
+            <a href="{{url "data"}}" class="layui-btn layui-btn-primary "><i class="layui-icon">&#xe620;</i>{{lang "return"}}</a>
+            <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+        </div>
+        <div class="page-filter fr" >
+
+        </div>
+    </div>
+
+    <form class="layui-form " method="post" id="pageListForm">
+    <table class="layui-table mt10">
+        <thead>
+        <tr>
+            <th><input type="checkbox" lay-skin="primary" lay-filter="allChoose">{{lang "file_name"}}</th>
+            <th width="200">{{lang "file_size"}}</th>
+            <th width="200">{{lang "file_time"}}</th>
+        </tr>
+        </thead>
+
+        {{if eq (toint .ischild) 1}}
+        <tr><td colspan="3"><a href="">...{{lang "return_parent_dir"}}</a></td></tr>
+        {{end}}
+
+            {{range $vo := .files}}
+            <tr>
+                {{if eq (toint $vo.isfile) 1}}
+                <th><input type="checkbox" name="ids[]" value=".{{index $vo "path"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"> <a href="{{index $vo "path"}}" target="_blank">{{index $vo "name"}}</a></th>
+                <td>{{index $vo "size"}}</td>
+                <td>{{$vo.time}}</td>
+                {{else}}
+                <th><a href="">{{index $vo "name"}}</a></th>
+                <td></td>
+                <td></td>
+                {{end}}
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr><td colspan="3">{{lang "sum"}}<b class="red">{{.num_path}}</b>{{lang "dir"}},<b class="red">{{.num_file}}</b>{{lang "file"}},{{lang "occupies"}}<b class="red">{{.sum_size}}</b>{{lang "space"}}</td></tr>
+        </tfoot>
+    </table>
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+
+    layui.use(['element', 'layer'], function() {
+
+
+    });
+</script>
+</body>
+</html>

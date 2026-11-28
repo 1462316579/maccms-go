@@ -1,0 +1,72 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10"><div class="layui-form layui-form-pane" style="background-color: white">
+    <h2>系统配置</h2>
+    <br/>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">视频模块</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="system_vod_status" type="radio" value="0" title="关闭" {{if eq .config.system_vod_status "0"}}checked{{end}}>
+            <input name="system_vod_status" type="radio" value="1" title="开启" {{if eq .config.system_vod_status "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示视频模块</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">短剧模块</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="system_drama_status" type="radio" value="0" title="关闭" {{if eq .config.system_drama_status "0"}}checked{{end}}>
+            <input name="system_drama_status" type="radio" value="1" title="开启" {{if eq .config.system_drama_status "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示短剧模块</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">直播模块</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="system_live_status" type="radio" value="0" title="关闭" {{if eq .config.system_live_status "0"}}checked{{end}}>
+            <input name="system_live_status" type="radio" value="1" title="开启" {{if eq .config.system_live_status "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示直播模块</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">小说模块</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="system_novel_status" type="radio" value="0" title="关闭" {{if eq .config.system_novel_status "0"}}checked{{end}}>
+            <input name="system_novel_status" type="radio" value="1" title="开启" {{if eq .config.system_novel_status "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示小说模块</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">漫画模块</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="system_manga_status" type="radio" value="0" title="关闭" {{if eq .config.system_manga_status "0"}}checked{{end}}>
+            <input name="system_manga_status" type="radio" value="1" title="开启" {{if eq .config.system_manga_status "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示漫画模块</div>
+    </div>
+    <hr style="margin:20px 0;border-color:#eee;">
+    <div class="layui-form-item layui-form-text">
+        <label class="layui-form-label" style="width:180px">免责声明</label>
+        <div class="layui-input-block" style="margin-left:200px;">
+            <textarea name="system_disclaimer" class="layui-textarea" rows="10" placeholder="请输入前端APP展示的免责声明内容">{{.config.system_disclaimer}}</textarea>
+        </div>
+        <div class="layui-form-mid layui-word-aux">前端APP「我的」-「免责声明」中展示的内容</div>
+    </div>
+    <div class="layui-form-item center">
+        <div class="layui-input-block" style="margin-left:0;text-align:center;margin-top:50px">
+            <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>
+        </div>
+    </div>
+</div>
+</div>
+
+<script>
+layui.use(['form', 'layer'], function () {
+    var form = layui.form, $ = layui.$, layer = layui.layer;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        $.ajax({ url: "save_system_form", type: 'post', data: data.field,
+            success: function (res) { layer.msg(res.msg); },
+            error: function (e) { layer.msg("失败"); }
+        });
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

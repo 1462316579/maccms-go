@@ -1,0 +1,29 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <fieldset class="layui-elem-field">
+        <legend>{{lang "base_info"}}</legend>
+        <div class="layui-field-box">
+            {{range $vo := .urls}}
+            <p>{{$vo}}</p>
+            <hr>
+            {{end}}
+        </div>
+    </fieldset>
+</div>
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    layui.use(['form', 'layer'], function () {
+        // 操作对象
+        var form = layui.form
+                , layer = layui.layer
+                , $ = layui.jquery;
+
+
+
+    });
+
+</script>
+
+</body>
+</html>

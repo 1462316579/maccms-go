@@ -1,0 +1,77 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+
+    <div class="my-toolbar-box">
+
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "group/info"}}" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
+            <a data-href="{{url "group/del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+        </div>
+
+    </div>
+
+    <form class="layui-form " method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th width="100">{{lang "id"}}</th>
+                <th >{{lang "name"}}</th>
+                <th width="100">{{lang "status"}}</th>
+                <th width="100">{{lang "admin/group/pack_day"}}</th>
+                <th width="100">{{lang "admin/group/pack_week"}}</th>
+                <th width="100">{{lang "admin/group/pack_month"}}</th>
+                <th width="100">{{lang "admin/group/pack_year"}}</th>
+                <th width="140">{{lang "opt"}}</th>
+            </tr>
+            </thead>
+
+            {{range $vo := .list}}
+            <tr>
+                <td>
+                    {{if gt (toint (index $vo "group_id")) 2}}
+                    <input type="checkbox" name="ids[]" value="{{index $vo "group_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary">
+                    {{end}}
+                </td>
+                <td>{{index $vo "group_id"}}</td>
+                <td>{{$vo.group_name}}</td>
+                <td>
+                    {{if gt (toint (index $vo "group_id")) 2}}
+                    <input type="checkbox" name="status" {{if eq (index $vo "group_status") "1"}}checked{{end}} value="{{index $vo "group_status"}}" lay-skin="switch" lay-filter="switchStatus" lay-text="{{lang "open"}}|{{lang "close"}}" data-href="{{url "group/field"}}?col=group_status&ids={{index $vo "group_id"}}">
+                    {{end}}
+                </td>
+                <td>{{index $vo "group_points_day"}}</td>
+                <td>{{index $vo "group_points_week"}}</td>
+                <td>{{index $vo "group_points_month"}}</td>
+                <td>{{index $vo "group_points_year"}}</td>
+                <td>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "group/info"}}?id={{index $vo "group_id"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    {{if gt (toint (index $vo "group_id")) 2}}
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "group/del"}}?ids={{index $vo "group_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                    {{end}}
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+
+    </form>
+
+    <blockquote class="layui-elem-quote layui-quote-nm">
+        {{lang "admin/group/help_tip"}}
+    </blockquote>
+</div>
+
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+
+    layui.use(['laypage', 'layer'], function() {
+        var laypage = layui.laypage
+                , layer = layui.layer;
+
+
+    });
+</script>
+</body>
+</html>

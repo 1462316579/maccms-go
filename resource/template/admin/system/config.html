@@ -1,0 +1,329 @@
+{{template "admin/public/head.html" .}}
+<link rel="stylesheet" href="/static/css/admin_publish_config.css?v={{.MAC_VERSION}}">
+
+<div class="page-container">
+    <form id="form_config_main" class="layui-form layui-form-pane" method="post" action="{{url "system/config"}}">
+        <input type="hidden" name="__token__" value="{{.Request.token}}">
+        <input type="hidden" name="security_submit" id="security_submit" value="0">
+
+        <div class="layui-tab" lay-filter="configTabs">
+            <ul class="layui-tab-title">
+                <li class="layui-this" lay-id="config_base">{{lang "admin/system/config/base"}}</li>
+                <li lay-id="config_performance">{{lang "admin/system/config/performance"}}</li>
+                <li lay-id="config_backstage">{{lang "admin/system/config/backstage"}}</li>
+                <li lay-id="config_security">{{lang "admin/system/config/site_security"}}</li>
+            </ul>
+            <div class="layui-tab-content">
+                <!-- 基本设置 -->
+                <div class="layui-tab-item layui-show">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_name"}}<span class="mac-required">{{lang "admin/system/config/required_mark"}}</span></label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_name" value="{{.config.site.site_name}}" class="layui-input" lay-verify="required">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_url"}}<span class="mac-required">{{lang "admin/system/config/required_mark"}}</span></label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_url" placeholder="{{lang "admin/system/config/site_url_tip"}}" value="{{.config.site.site_url}}" class="layui-input" lay-verify="required">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_wapurl"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_wapurl" placeholder="{{lang "admin/system/config/site_wapurl_tip"}}" value="{{.config.site.site_wapurl}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_keywords"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_keywords" value="{{.config.site.site_keywords}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_description"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_description" value="{{.config.site.site_description}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_icp"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_icp" value="{{.config.site.site_icp}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_qq"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_qq" value="{{.config.site.site_qq}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_email"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_email" value="{{.config.site.site_email}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/install_dir"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="install_dir" placeholder="{{lang "admin/system/config/install_dir_tip"}}" value="{{.config.site.install_dir}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_logo"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_logo" placeholder="{{lang "admin/system/config/site_logo_tip"}}" value="{{.config.site.site_logo}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/template_dir"}}</label>
+                        <div class="layui-input-block">
+                            {{$tplDir := printf "%v" (index (index .config "site") "template_dir")}}
+                            <select name="template_dir">
+                                {{range .templates}}
+                                <option value="{{.}}" {{if eq . $tplDir}}selected{{end}}>{{.}}</option>
+                                {{end}}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/mob_template_dir"}}</label>
+                        <div class="layui-input-block">
+                            {{$mobTplDir := printf "%v" (index (index .config "site") "mob_template_dir")}}
+                            <select name="mob_template_dir">
+                                {{range .templates}}
+                                <option value="{{.}}" {{if eq . $mobTplDir}}selected{{end}}>{{.}}</option>
+                                {{end}}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/lang"}}</label>
+                        <div class="layui-input-block">
+                            <select name="lang">
+                                {{range .langs}}
+                                <option value="{{.}}" {{if eq . $.mac_lang}}selected{{end}}>{{.}}</option>
+                                {{end}}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_status"}}</label>
+                        <div class="layui-input-block">
+                            <select name="site_status">
+                                <option value="1" {{if eq (printf "%v" .config.site.site_status) "1"}}selected{{end}}>Open</option>
+                                <option value="0" {{if ne (printf "%v" .config.site.site_status) "1"}}selected{{end}}>Close</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_close_tip"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site_close_tip" value="{{.config.site.site_close_tip}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_tj"}}</label>
+                        <div class="layui-input-block">
+                            <textarea name="site_tj" class="layui-textarea">{{.config.site.site_tj}}</textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 性能优化 -->
+                <div class="layui-tab-item">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/cache_type"}}</label>
+                        <div class="layui-input-block">
+                            <select name="cache_type">
+                                <option value="file" {{if eq (printf "%v" .config.app.cache_type) "file"}}selected{{end}}>File</option>
+                                <option value="redis" {{if eq (printf "%v" .config.app.cache_type) "redis"}}selected{{end}}>Redis</option>
+                                <option value="memcache" {{if eq (printf "%v" .config.app.cache_type) "memcache"}}selected{{end}}>Memcache</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/cache_time"}}</label>
+                        <div class="layui-input-block">
+                            <input type="number" name="cache_time" placeholder="{{lang "admin/system/config/cache_time_tip"}}" value="{{.config.app.cache_time}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/cache_flag"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="cache_flag" placeholder="{{lang "admin/system/config/cache_flag_tip"}}" value="{{.config.app.cache_flag}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/cache_core"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="cache_core" value="{{.config.app.cache_core}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/cache_page"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="cache_page" value="{{.config.app.cache_page}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/cache_time_page"}}</label>
+                        <div class="layui-input-block">
+                            <input type="number" name="cache_time_page" value="{{.config.app.cache_time_page}}" class="layui-input">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 后台设置 -->
+                <div class="layui-tab-item">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/pathinfo_depr"}}</label>
+                        <div class="layui-input-block">
+                            <select name="pathinfo_depr">
+                                <option value="/" {{if eq (printf "%v" .config.app.pathinfo_depr) "/"}}selected{{end}}>{{lang "admin/system/config/xg"}}</option>
+                                <option value="_" {{if eq (printf "%v" .config.app.pathinfo_depr) "_"}}selected{{end}}>{{lang "admin/system/config/xhx"}}</option>
+                                <option value="-" {{if eq (printf "%v" .config.app.pathinfo_depr) "-"}}selected{{end}}>{{lang "admin/system/config/zhx"}}</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/suffix"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="suffix" value="{{.config.app.suffix}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/show"}}</label>
+                        <div class="layui-input-block">
+                            <input type="checkbox" name="show" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.show) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/search"}}</label>
+                        <div class="layui-input-block">
+                            <input type="checkbox" name="search" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.search) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/input_type"}}</label>
+                        <div class="layui-input-block">
+                            <select name="input_type">
+                                <option value="get" {{if eq (printf "%v" .config.app.input_type) "get"}}selected{{end}}>GET</option>
+                                <option value="post" {{if eq (printf "%v" .config.app.input_type) "post"}}selected{{end}}>POST</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/copyright_status"}}</label>
+                        <div class="layui-input-block">
+                            <input type="checkbox" name="copyright_status" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.copyright_status) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/copyright_notice"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="copyright_notice" value="{{.config.app.copyright_notice}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/ajax_page"}}</label>
+                        <div class="layui-input-block">
+                            <input type="checkbox" name="ajax_page" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.ajax_page) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 安全设置 -->
+                <div class="layui-tab-item">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">APP {{lang "admin/system/config/api_jwt_secret"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="app_key" value="" placeholder="{{if .security.app_key_configured}}{{lang "admin/system/config/api_jwt_secret_placeholder"}}{{else}}{{lang "admin/system/config/cache_flag_auto"}}{{end}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">&nbsp;</label>
+                        <div class="layui-input-block">
+                            <input type="checkbox" name="regenerate_app_key" value="1" title="{{lang "admin/system/config/security_csrf_title"}}: APP" lay-skin="primary">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/anti_scrape_api_exempt"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="image_hosts" value="{{.security.image_hosts}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/security_csrf_admin_exempt"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="ws_origins" value="{{.security.ws_origins}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">Debug</label>
+                        <div class="layui-input-block">
+                            <select name="debug">
+                                <option value="0" {{if not .security.debug}}selected{{end}}>OFF</option>
+                                <option value="1" {{if .security.debug}}selected{{end}}>ON</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <div class="layui-input-block">
+                            <button type="button" class="layui-btn layui-btn-danger" id="btn-security-save">{{lang "save"}}</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="layui-form-item" style="margin-top:16px;">
+            <div class="layui-input-block">
+                <button class="layui-btn" lay-submit lay-filter="configSubmit">{{lang "save"}}</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script>
+layui.use(['form', 'layer'], function () {
+    var form = layui.form, layer = layui.layer;
+    var $ = layui.jquery;
+    var loading = false;
+
+    function submitConfig(isSecurity) {
+        if (loading) return;
+        loading = true;
+        var idx = layer.msg('{{lang "wait_submit"}}', { time: 30000 });
+        $('#security_submit').val(isSecurity ? '1' : '0');
+        $.ajax({
+            url: '{{url "system/config"}}',
+            type: 'POST',
+            dataType: 'json',
+            data: $('#form_config_main').serialize(),
+            success: function (r) {
+                layer.close(idx);
+                layer.msg(r.msg, { icon: r.code == 1 ? 1 : 2 });
+            },
+            error: function () {
+                layer.close(idx);
+                layer.msg('{{lang "request_err"}}', { icon: 2 });
+            },
+            complete: function () { loading = false; }
+        });
+    }
+
+    form.on('submit(configSubmit)', function (data) {
+        submitConfig(false);
+        return false;
+    });
+    $('#btn-security-save').on('click', function () {
+        submitConfig(true);
+        return false;
+    });
+});
+</script>
+</body>
+</html>

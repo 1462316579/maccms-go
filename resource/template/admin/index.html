@@ -1,0 +1,251 @@
+﻿{{template "admin/public/head.html" .}}
+<link rel="stylesheet" href="/static/css/admin_index_shell.css">
+<div id="adminShell" class="admin-shell admin-shell--light">
+    <header class="admin-mobile-header">
+        <button type="button" class="admin-mobile-menu" id="mobileMenuBtn" title="{{lang "admin/index/menu_switch"}}">
+            <i class="layui-icon layui-icon-spread-left"></i>
+        </button>
+        <div class="admin-mobile-brand">
+            <img src="/static/images/logo@2x.png" alt="" width="24" height="24">
+            <span class="admin-mobile-brand__text">MacCMS</span>
+        </div>
+        <div class="admin-mobile-actions">
+            <a href="/" class="admin-mobile-action" target="_blank" title="{{lang "menu/index"}}">
+                <i class="layui-icon layui-icon-home"></i>
+            </a>
+            <a href="/admin/index/logout" class="admin-mobile-action" title="{{lang "admin/index/index/menu_logout"}}">
+                <i class="layui-icon layui-icon-logout"></i>
+            </a>
+        </div>
+    </header>
+
+    <header class="admin-header admin-header--desktop">
+        <div class="admin-header__logo">
+            <img src="/static/images/logo@2x.png" alt="">
+            <span class="admin-header__brand">MacCMS</span>
+        </div>
+        <div class="admin-header__center">
+            <nav class="admin-header__nav" id="mainNav">
+                {{range $key, $menu := .menus}}
+                <a href="javascript:;" class="main-nav-item{{if eq (toint $key) 1}} is-active{{end}}" data-i="{{$key}}">{{$menu.name}}</a>
+                {{end}}
+            </nav>
+        </div>
+        <div class="admin-header__tools">
+            <div class="layui-form language-select-wrap" id="languageSelectWrap">
+                <select id="languageSelect" name="lang" lay-filter="lang">
+                    {{range .languages}}
+                    <option value="{{.code}}" {{if eq .code .currentLang}}selected{{end}}>{{.name}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="admin-dropdown" data-dropdown>
+                <button type="button" class="admin-tool-btn admin-dropdown__trigger" title="{{lang "admin/index/more_actions"}}">
+                    <svg class="admin-tool-icon" width="20" height="20" viewBox="0 0 20 20"><g fill="currentColor"><rect x="2" y="9" width="3" height="3" rx="1.5"/><rect x="8" y="9" width="3" height="3" rx="1.5"/><rect x="14" y="9" width="3" height="3" rx="1.5"/></g></svg>
+                </button>
+                <div class="admin-dropdown__menu">
+                    <a href="/admin/index/clear" class="j-ajax">{{lang "admin/index/index/menu_cache_clear"}}</a>
+                    <a href="/admin/index/logout">{{lang "admin/index/index/menu_logout"}}</a>
+                </div>
+            </div>
+            <a href="/" class="admin-tool-btn" target="_blank" title="{{lang "menu/index"}}">
+                <svg class="admin-tool-icon" width="20" height="20" viewBox="0 0 20 20"><g stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M10 1.3L17.8 6.5V16.7H2.2V6.5z"/><path d="M7 16.7v-5a3 3 0 016 0v5" stroke-linecap="round"/></g></svg>
+            </a>
+        </div>
+    </header>
+
+    <button type="button" class="admin-rail-toggle admin-rail-toggle--float" id="railToggle" title="{{lang "admin/index/menu_switch"}}">
+        <i class="layui-icon layui-icon-shrink-right"></i>
+    </button>
+
+    <aside class="admin-side" id="switchNav">
+        <div class="admin-side__mobile-head">
+            <span class="admin-side__mobile-title">{{lang "admin/index/menu"}}</span>
+            <button type="button" class="admin-side__mobile-close" id="mobileNavClose">
+                <span>×</span>
+            </button>
+        </div>
+        <nav class="admin-side__mobile-modules" id="mobileMainNav">
+            {{range $key, $menu := .menus}}
+            <a href="javascript:;" class="mobile-module-item{{if eq (toint $key) 1}} is-active{{end}}" data-i="{{$key}}">{{$menu.name}}</a>
+            {{end}}
+        </nav>
+        <nav id="navBar" class="admin-side__nav">
+            {{range $key, $menu := .menus}}
+            <ul class="side-panel" data-panel="{{$key}}"{{if ne (toint $key) 1}} hidden{{end}}>
+                {{range $subKey, $sub := $menu.sub}}
+                {{if ne $sub.controller "###"}}
+                <li class="side-panel__item">
+                    <a class="admin-nav-item" data-id="{{$key}}{{$subKey}}" href="/admin/{{$sub.controller}}/{{$sub.action}}" title="{{$sub.name}}">
+                        <span class="admin-nav-item__glyph"></span>
+                        <i class=""></i>
+                        <span class="admin-nav-item__label">{{$sub.name}}</span>
+                    </a>
+                </li>
+                {{end}}
+                {{end}}
+            </ul>
+            {{end}}
+        </nav>
+    </aside>
+
+    <div class="site-mobile-shade"></div>
+
+    <main class="admin-body" id="switchBody">
+        <div class="admin-workspace" id="top_tabs_box">
+            <div class="admin-workspace__head">
+                <div class="admin-tabs__strip">
+                    <button type="button" class="admin-tabs__edge" id="tabScrollPrev">
+                        <i class="layui-icon layui-icon-zuozuo"></i>
+                    </button>
+                    <div class="admin-tabs__viewport" id="tabViewport">
+                        <ul class="admin-tabs__bar" id="B_history">
+                            <li lay-id="111" class="is-active is-pinned">
+                                <span class="admin-tabs__label">{{lang "admin/index/welcome/title"}}</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <button type="button" class="admin-tabs__edge" id="tabScrollNext">
+                        <i class="layui-icon layui-icon-youyou"></i>
+                    </button>
+                </div>
+                <div class="admin-tabs__toolbar">
+                    <button type="button" class="admin-tabs__tool" id="J_refresh" title="{{lang "admin/index/refresh"}}">
+                        <i class="layui-icon layui-icon-refresh"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="admin-workspace__body admin-tabs__content">
+                <div class="admin-tabs__pane is-active" data-tab-id="111">
+                    <iframe lay-id="111" src="/admin/index/welcome" class="hs-iframe" scrolling="yes"></iframe>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="admin-footer">
+        {{lang "cms_description"}}
+    </footer>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script>
+    var RAIL_COLLAPSED_KEY = 'adminRailCollapsed';
+    var railCollapsedSaved = localStorage.getItem(RAIL_COLLAPSED_KEY);
+    if (railCollapsedSaved === '1') {
+        $('body').addClass('admin-shell--rail-collapsed');
+        $('#railToggle .layui-icon').removeClass('layui-icon-shrink-right').addClass('layui-icon-spread-left');
+    }
+
+    $(function () {
+        $('.admin-nav-item').each(function () {
+            var $link = $(this);
+            var $glyph = $link.find('.admin-nav-item__glyph');
+            if (!$glyph.length) return;
+            var label = $.trim($link.find('.admin-nav-item__label').text());
+            var match = label.match(/[\u4e00-\u9fa5A-Za-z0-9]/);
+            var glyph = match ? match[0] : (label.charAt(0) || '·');
+            $glyph.text(glyph);
+        });
+    });
+
+    $('#railToggle').on('click', function () {
+        var collapsed = $('body').toggleClass('admin-shell--rail-collapsed').hasClass('admin-shell--rail-collapsed');
+        localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? '1' : '0');
+        var $icon = $(this).find('.layui-icon');
+        $icon.removeClass('layui-icon-shrink-right layui-icon-spread-left')
+            .addClass(collapsed ? 'layui-icon-spread-left' : 'layui-icon-shrink-right');
+    });
+
+    layui.use(['form'], function () {
+        var $ = layui.jquery, form = layui.form;
+
+        $('#mainNav .main-nav-item').on('click', function () {
+            var i = $(this).data('i');
+            $(this).addClass('is-active').siblings().removeClass('is-active');
+            $('#mobileMainNav .mobile-module-item[data-i="' + i + '"]').addClass('is-active').siblings().removeClass('is-active');
+            $('.side-panel').attr('hidden', true).filter('[data-panel="' + i + '"]').removeAttr('hidden');
+        });
+
+        $('#mobileMainNav .mobile-module-item').on('click', function () {
+            var i = $(this).data('i');
+            $(this).addClass('is-active').siblings().removeClass('is-active');
+            $('#mainNav .main-nav-item[data-i="' + i + '"]').addClass('is-active').siblings().removeClass('is-active');
+            $('.side-panel').attr('hidden', true).filter('[data-panel="' + i + '"]').removeAttr('hidden');
+            $('body').removeClass('site-mobile');
+        });
+
+        $('.admin-nav-item').on('click', function (event) {
+            var that = $(this);
+            var id = that.attr('data-id');
+            if ($('iframe[lay-id="' + id + '"]')[0]) {
+                $('#B_history li[lay-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
+                $('.admin-tabs__pane[data-tab-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
+                $('iframe[lay-id="' + id + '"]')[0].contentWindow.location.reload(true);
+                return false;
+            }
+            if ($('#B_history li').length >= 10) {
+                layer.msg("{{lang "admin/index/max_tabs"}}");
+                return false;
+            }
+            var title = $.trim(that.find('.admin-nav-item__label').text());
+            $('#B_history').append('<li lay-id="' + id + '"><span class="admin-tabs__label">' + title + '</span><button type="button" class="tab-close" aria-label="{{lang "close"}}"><span>×</span></button></li>');
+            $('.admin-workspace__body').append('<div class="admin-tabs__pane" data-tab-id="' + id + '"><iframe lay-id="' + id + '" src="' + that.attr('href') + '" class="x-iframe" scrolling="yes"></iframe></div>');
+            $('#B_history li[lay-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
+            $('.admin-tabs__pane[data-tab-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
+            return false;
+        });
+
+        $('#B_history').on('click', 'li', function (e) {
+            if ($(e.target).closest('.tab-close').length) return;
+            var id = $(this).attr('lay-id');
+            $('#B_history li[lay-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
+            $('.admin-tabs__pane[data-tab-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
+        });
+
+        $(document).on('click', '.tab-close', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var id = $(this).closest('li').attr('lay-id');
+            if (id === '111') return;
+            $(this).closest('li').remove();
+            $('.admin-tabs__pane[data-tab-id="' + id + '"]').remove();
+            $('iframe[lay-id="' + id + '"]').remove();
+            var $first = $('#B_history li').first();
+            if ($first.length) {
+                $('#B_history li').first().addClass('is-active').siblings().removeClass('is-active');
+                $('.admin-tabs__pane').first().addClass('is-active').siblings().removeClass('is-active');
+            }
+        });
+
+        $('#mobileMenuBtn').on('click', function () {
+            $('body').toggleClass('site-mobile');
+        });
+        $('#mobileNavClose').on('click', function () {
+            $('body').removeClass('site-mobile');
+        });
+        $('.site-mobile-shade').on('click', function () {
+            $('body').removeClass('site-mobile');
+        });
+
+        $('#J_refresh').on('click', function (e) {
+            e.preventDefault();
+            var activeId = $('#B_history .is-active').attr('lay-id');
+            if (activeId && activeId !== '111') {
+                var iframe = $('iframe[lay-id="' + activeId + '"]')[0];
+                if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.location.reload(true);
+                }
+            }
+        });
+
+        $('#languageSelect').on('change', function () {
+            $.post('/admin/system/configlang', { lang: $(this).val() }, function (r) {
+                if (r.code == 1) {
+                    location.reload();
+                }
+            });
+        });
+    });
+</script>
+</html>

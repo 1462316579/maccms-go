@@ -1,0 +1,97 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+
+    <div class="my-toolbar-box">
+        {{if ne (toint .param.select) 1}}
+        <div class=" mb10">
+            <form class="layui-form " method="post" action="{{url "data"}}">
+                <input type="hidden" value="{{.param.select}}" name="select">
+                <input type="hidden" value="{{.param.input}}" name="input">
+                <div class="layui-input-inline w150">
+                    <select name="type">
+                        <option value="">{{lang "select_type"}}</option>
+                        <option value="image" {{if eq (index .param "type") "image"}}selected {{end}}>image</option>
+                        <option value="media" {{if eq (index .param "type") "media"}}selected {{end}}>media</option>
+                        <option value="file" {{if eq (index .param "type") "file"}}selected {{end}}>file</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="order">
+                        <option value="">{{lang "select_sort"}}</option>
+                        <option value="annex_time" {{if eq (index .param "order") "annex_time"}}selected{{end}}>{{lang "update_time"}}</option>
+                        <option value="annex_id" {{if eq (index .param "order") "annex_id"}}selected{{end}}>{{lang "id"}}</option>
+                        <option value="annex_hits" {{if eq (index .param "order") "annex_size"}}selected{{end}}>{{lang "file_size"}}</option>
+                    </select>
+                </div>
+
+                <div class="layui-input-inline">
+                    <input type="text" autocomplete="off" placeholder="{{lang "wd"}}" class="layui-input" name="wd" value="{{.param.wd}}">
+                </div>
+                <button class="layui-btn mgl-20 j-search" >{{lang "btn_search"}}</button>
+            </form>
+        </div>
+        {{end}}
+
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+            <a href="{{url "file"}}" class="layui-btn layui-btn-primary "><i class="layui-icon">&#xe620;</i>{{lang "admin/annex/dir_model"}}</a>
+            <a class="layui-btn layui-btn-primary j-iframe" data-href="{{url "annex/check"}}" href="javascript:;" title="{{lang "admin/annex/check"}}"><i class="layui-icon">&#xe620;</i>{{lang "admin/annex/check"}}</a>
+            <a href="{{url "init"}}" class="layui-btn layui-btn-primary "><i class="layui-icon">&#xe620;</i>{{lang "admin/annex/init_data"}}</a>
+        </div>
+    </div>
+
+    <form class="layui-form " method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th width="50">{{lang "id"}}</th>
+                <th width="150">{{lang "file_size"}}</th>
+                <th width="150">{{lang "type"}}</th>
+                <th width="150">{{lang "update_time"}}</th>
+                <th >{{lang "file_name"}}</th>
+            </tr>
+            </thead>
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "annex_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "annex_id"}}</td>
+                <td>K</td>
+                <td>{{$vo.annex_type}}</td>
+                <td>{{$vo.annex_time}}</td>
+                <td><a target="_blank" class="layui-badge-rim " href="{{index $vo "annex_file"}}">{{index $vo "annex_file"}}</a></td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        <div id="pages" class="center"></div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    var curUrl="";
+    layui.use(['laypage', 'layer','form'], function() {
+        var laypage = layui.laypage
+                , layer = layui.layer,
+                form = layui.form;
+
+        laypage.render({
+            elem: 'pages'
+            ,count: {{.total}}
+            ,limit: {{.limit}}
+            ,curr: {{.page}}
+            ,layout: ['count', 'prev', 'page', 'next', 'limit', 'skip']
+            ,jump: function(obj,first){
+                if(!first){
+                    location.href = curUrl.replace('%7Bpage%7D',obj.curr).replace('%7Blimit%7D',obj.limit);
+                }
+            }
+        });
+
+
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a class="layui-btn layui-btn-primary" data-type="batchdel"><i class="layui-icon">&#xe640;</i>删除</a>
+        </div>
+    </div>
+    <table id="LAY-update-list" lay-filter="LAY-update-list"></table>
+    <script type="text/html" id="table-update-list">
+        <a class="layui-badge-rim" lay-event="del">删除</a>
+    </script>
+</div>
+
+<script>
+layui.use(['table'], function () {
+    var table = layui.table, $ = layui.$;
+    table.render({
+        elem: '#LAY-update-list', url: 'view_update_list_json', page: true, size: 'sm',
+        cols: [[
+            {type: 'checkbox'},
+            {field: 'id', title: 'ID', width: 80},
+            {field: 'vod_id', title: '影视ID', width: 100},
+            {field: 'user_id', title: '用户ID', width: 100},
+            {field: 'times', title: '催更次数', width: 100},
+            {field: 'update_time', title: '更新时间', width: 160},
+            {title: '操作', width: 100, align: 'center', toolbar: '#table-update-list'}
+        ]]
+    });
+    var active = {
+        batchdel: function () {
+            var checkStatus = table.checkStatus('LAY-update-list'), checkData = checkStatus.data;
+            if (checkData.length === 0) return layer.msg('请选择数据');
+            layer.confirm('确定删除吗？', function (index) {
+                var reqData = checkData.map(item => item.id).join(",");
+                $.ajax({ url: "update_form_delete", type: 'post', data: { ids: reqData },
+                    success: function () { layer.msg("成功"); table.reload('LAY-update-list'); layer.close(index); }
+                });
+            });
+        }
+    };
+    $('.my-toolbar-box .layui-btn').on('click', function () { var type = $(this).data('type'); active[type] ? active[type].call(this) : ''; });
+    table.on('tool(LAY-update-list)', function (obj) {
+        if (obj.event === 'del') {
+            layer.confirm('确定删除吗？', function (index) {
+                $.ajax({ url: "update_form_delete", type: 'post', data: { ids: obj.data.id },
+                    success: function () { layer.msg("成功"); table.reload('LAY-update-list'); layer.close(index); }
+                });
+            });
+        }
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

@@ -1,0 +1,90 @@
+{{template "admin/public/head.html" .}}
+
+<div class="page-container">
+    <form class="layui-form layui-form-pane" action="">
+        <input type="hidden" name="__token__" value="{{.Request.token}}" />
+                    <blockquote class="layui-elem-quote layui-quote-nm">
+                        {{lang "admin/system/configinterface/tip"}}
+                    </blockquote>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/status"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="interface[status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "interface") "status")) 1}}checked {{end}}>
+                            <input type="radio" name="interface[status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "interface") "status")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/pass"}}：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" name="interface[pass]" placeholder=""
+                                value="{{.config.interface.pass}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configinterface/pass_tip"}}
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/mid"}}：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" name="interface[mid]" placeholder="1"
+                                value="{{.config.interface.mid}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configinterface/mid_tip"}}
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/vod_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[vodtype]" class="layui-textarea"
+                                rows="20">{{mac_replace_text .config.interface.vodtype 1}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/art_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[arttype]" class="layui-textarea"
+                                rows="20">{{mac_replace_text .config.interface.arttype 1}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/actor_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[actortype]" class="layui-textarea"
+                                rows="20">{{mac_replace_text .config.interface.actortype 1}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/website_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[websitetype]" class="layui-textarea"
+                                rows="20">{{mac_replace_text .config.interface.websitetype 1}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/manga_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[mangatype]" class="layui-textarea"
+                                rows="20">{{mac_replace_text .config.interface.mangatype 1}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/drama_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[dramatype]" class="layui-textarea"
+                                rows="20">{{mac_replace_text .config.interface.dramatype 1}}</textarea>
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+
+                    </div>
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit=""
+                    lay-filter="formSubmit">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+
+</script>
+
+</body>
+
+</html>

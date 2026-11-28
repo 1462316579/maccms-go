@@ -1,0 +1,140 @@
+﻿{{template "admin/public/head.html" .}}
+
+<div class="page-container p10">
+    <input type="hidden" name="__token__" value="{{.Request.token}}" />
+    <div class="my-toolbar-box" style="margin-bottom:15px;">
+        <div class="mb10">
+            <button class="layui-btn" id="btn-generate">{{lang "admin/aiannotation/generate"}}</button>
+        </div>
+        <form class="layui-form" method="get" action="{{url "ai_annotation/index"}}">
+            <div class="layui-inline">
+                <select name="mid">
+                    <option value="1" {{if eq (toint .mid) 1}}selected{{end}}>{{lang "menu/vod"}}</option>
+                    <option value="2" {{if eq (toint .mid) 2}}selected{{end}}>{{lang "menu/art"}}</option>
+                </select>
+            </div>
+            <div class="layui-inline">
+                <select name="status">
+                    <option value="0" {{if eq (toint .status) 0}}selected{{end}}>{{lang "admin/aiannotation/title"}}</option>
+                    <option value="1" {{if eq (toint .status) 1}}selected{{end}}>{{lang "admin/aiannotation/adopt_ok"}}</option>
+                    <option value="2" {{if eq (toint .status) 2}}selected{{end}}>{{lang "admin/aiannotation/reject"}}</option>
+                    <option value="3" {{if eq (toint .status) 3}}selected{{end}}>{{lang "admin/aiannotation/gen_failed"}}</option>
+                </select>
+            </div>
+            <div class="layui-inline">
+                <button class="layui-btn" lay-submit="" lay-filter="searchSubmit">{{lang "btn_search"}}</button>
+            </div>
+        </form>
+    </div>
+
+    <table class="layui-table">
+        <thead>
+        <tr>
+            <th>ID</th>
+            <th>{{lang "admin/aiannotation/col_current"}}</th>
+            <th>{{lang "admin/aiannotation/col_suggest"}}</th>
+            <th>{{lang "admin/aiannotation/confidence"}}</th>
+            <th>{{lang "opt"}}</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{range $vo := .list}}
+        <tr>
+            <td>{{index $vo "content_id"}}</td>
+            <td>
+                <div><b>{{index (index .cur_map $vo.content_id) "name"}}</b></div>
+                <div>tag: {{index (index .cur_map $vo.content_id) "tag"}}</div>
+                <div>blurb: {{index (index .cur_map $vo.content_id) "blurb"}}</div>
+                <div>type_id: {{index (index .cur_map $vo.content_id) "type_id"}}</div>
+            </td>
+            <td>
+                {{if eq (toint (index $vo "status")) 3}}
+                    <span style="color:#c00;">{{index $vo "error_msg"}}</span>
+                {{else}}
+                    <div>tag: {{index $vo "ai_tags"}}</div>
+                    <div>blurb: {{index $vo "ai_summary"}}</div>
+                    <div>type_id: {{index $vo "ai_type_id"}}</div>
+                {{end}}
+            </td>
+            <td>{{index $vo "ai_confidence"}}</td>
+            <td>
+                {{if eq (toint (index $vo "status")) 0}}
+                <button class="layui-btn layui-btn-sm j-adopt" data-mid="{{.mid}}" data-id="{{index $vo "content_id"}}">{{lang "admin/aiannotation/adopt"}}</button>
+                <button class="layui-btn layui-btn-sm layui-btn-danger j-reject" data-mid="{{.mid}}" data-id="{{index $vo "content_id"}}">{{lang "admin/aiannotation/reject"}}</button>
+                {{end}}
+                {{if eq (toint (index $vo "status")) 3}}
+                <button class="layui-btn layui-btn-sm layui-btn-warm j-regen" data-mid="{{.mid}}" data-id="{{index $vo "content_id"}}">{{lang "admin/aiannotation/regenerate"}}</button>
+                {{end}}
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+
+    <div id="pager"></div>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+layui.use(['layer', 'laypage'], function () {
+    var layer = layui.layer;
+    var laypage = layui.laypage;
+    var $ = layui.jquery;
+    var token = $('input[name="__token__"]').val() || '';
+
+    laypage.render({
+        elem: 'pager',
+        count: {{.total}},
+        limit: {{.limit}},
+        curr: {{.page}},
+        jump: function (obj, first) {
+            if (!first) {
+                location.href = "{{url "ai_annotation/index"}}?mid={{.mid}}&status={{.status}}&page=" + obj.curr;
+            }
+        }
+    });
+
+    function post(url, data, okMsg) {
+        $.ajax({
+            url: url, type: 'post', dataType: 'json', data: data,
+            success: function (res) {
+                layer.msg(res.msg || okMsg, {time: 1500});
+                if (parseInt(res.code) === 1) {
+                    setTimeout(function () { location.reload(); }, 800);
+                }
+            },
+            error: function () { layer.msg("{{lang "admin/common/sys_err"}}", {time: 2000}); }
+        });
+    }
+
+    $('#btn-generate').on('click', function () {
+        layer.msg("{{lang "wait_submit"}}", {time: 300000});
+        post("{{url "ai_annotation/generate"}}", {__token__: token, mid: {{.mid}}, 'ok');
+    });
+
+    $('.j-adopt').on('click', function () {
+        post("{{url "ai_annotation/adopt"}}", {
+            __token__: token,
+            mid: $(this).data('mid'),
+            content_id: $(this).data('id')
+        }, 'ok');
+    });
+
+    $('.j-reject').on('click', function () {
+        post("{{url "ai_annotation/reject"}}", {
+            __token__: token,
+            mid: $(this).data('mid'),
+            content_id: $(this).data('id')
+        }, 'ok');
+    });
+
+    $('.j-regen').on('click', function () {
+        layer.msg("{{lang "wait_submit"}}", {time: 300000});
+        post("{{url "ai_annotation/generate"}}", {
+            __token__: token,
+            mid: $(this).data('mid'),
+            'ids[]': $(this).data('id')
+        }, 'ok');
+    });
+});
+</script>

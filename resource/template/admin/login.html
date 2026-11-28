@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>{{lang "admin/login/page_title"}}</title>
+    <link rel="stylesheet" href="/static/layui/css/layui.css">
+    <link rel="stylesheet" href="/static/css/admin_style.css">
+    <link rel="stylesheet" href="/static/css/tailwindcssOutput.css">
+</head>
+<style>
+    .layui-form-item {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 30px;
+    }
+    .layui-form-pane .layui-form-label {
+        width: fit-content;
+        color: #4B5563;
+        padding: 8px 0;
+    }
+    .layui-form-pane .layui-input-block {
+        margin-left: 0;
+        position: relative;
+    }
+    .layui-form-pane .layui-input {
+        border-radius: 4px;
+        padding-left: 38px;
+    }
+    .fix-icon {
+        width: 16px !important;
+        height: 16px !important;
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        margin: 0 !important;
+    }
+</style>
+
+<body class="w-full h-full">
+    <div class="login-body body hidden lg:flex w-full h-full">
+        <div class="fixbox">
+            <div class="login-head">
+                {{lang "hello"}}
+            </div>
+            <div class="login-box">
+                <form class="layui-form layui-form-pane" method="post" action="">
+                    <div class="layui-form-item mt-[20px]">
+                        <h3>{{lang "admin/login/admin_login"}}</h3>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/index/login/filed_no"}}：</label>
+                        <div class="layui-input-block">
+                            <img class="fix-icon" src="/static/images/signin_ic_account.png" alt="">
+                            <input type="text" name="username" class="layui-input" lay-verify="username"
+                                placeholder="" autocomplete="on" maxlength="20" />
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/index/login/filed_pass"}}：</label>
+                        <div class="layui-input-block">
+                            <img class="fix-icon" src="/static/images/signin_ic_password.png" alt="">
+                            <input type="password" name="password" class="layui-input" lay-verify="password"
+                                placeholder="" maxlength="20" />
+                        </div>
+                    </div>
+                    <button type="button" class="layui-btn btn-submit pc-submit" lay-submit=""
+                        lay-filter="sub">{{lang "admin/themedesign/trait_auth_panel_login"}}</button>
+                </form>
+                <div class="copyright">
+                    {{lang "cms_description"}}
+                </div>
+                <div class="flex flex-col gap-[10px]">
+                    <div class="text-[#1F2937] text-[14px]">{{lang "admin/login/tip_title"}}</div>
+                    <div class="text-[#1F2937] text-[14px]">
+                        {{lang "admin/login/tip_body"}}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="lg:hidden pb-20 pt-10">
+        <div class="w-full flex flex-col">
+            <div class="text-[32px] text-center leading-9 text-[#40CC92] font-medium">
+                {{lang "hello"}}
+            </div>
+            <div class="w-full h-full px-10">
+                <form class="layui-form layui-form-pane" method="post" action="">
+                    <div class="layui-form-item mt-[20px] text-center">
+                        <h3 class="font-medium text-lg">{{lang "admin/login/admin_login"}}</h3>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/index/login/filed_no"}}：</label>
+                        <div class="layui-input-block">
+                            <img class="fix-icon" src="/static/images/signin_ic_account.png" alt="">
+                            <input type="text" name="username" class="layui-input" lay-verify="username"
+                                placeholder="" autocomplete="on" maxlength="20" />
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/index/login/filed_pass"}}：</label>
+                        <div class="layui-input-block">
+                            <img class="fix-icon" src="/static/images/signin_ic_password.png" alt="">
+                            <input type="password" name="password" class="layui-input" lay-verify="password"
+                                placeholder="" maxlength="20" />
+                        </div>
+                    </div>
+                    <button type="button" class="layui-btn btn-submit w-full" lay-submit=""
+                        lay-filter="sub1">{{lang "admin/themedesign/trait_auth_panel_login"}}</button>
+                </form>
+                <div class="copyright text-center py-5 text-lg">
+                    {{lang "cms_description"}}
+                </div>
+                <div class="flex flex-col gap-1">
+                    <div class="text-[#1F2937] text-[14px]">{{lang "admin/login/tip_title"}}</div>
+                    <div class="text-[#1F2937] text-[14px]">
+                        {{lang "admin/login/tip_body"}}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript" src="/static/layui/layui.js"></script>
+    <script type="text/javascript">
+        layui.use(['form', 'layer'], function () {
+            var form = layui.form
+                , layer = layui.layer
+                , $ = layui.jquery;
+
+            form.verify({
+                username: function (value) {
+                    if (value == "") {
+                        return "{{lang "admin/user/access_empty"}}";
+                    }
+                },
+                password: function (value) {
+                    if (value == "") {
+                        return "{{lang "admin/index/login/verify_pass"}}";
+                    }
+                }
+            });
+
+            form.on('submit(sub)', function (data) {
+                layer.msg("{{lang "submitting"}}", { time: 500000 });
+                $.post("{{url "login"}}", data.field, function (r) {
+                    if (r.code == 1) {
+                        location.href = r.url;
+                    } else {
+                        layer.msg(r.msg, { time: 1800 });
+                    }
+                });
+                return false;
+            });
+
+            form.on('submit(sub1)', function (data) {
+                layer.msg("{{lang "submitting"}}", { time: 500000 });
+                $.post("{{url "login"}}", data.field, function (r) {
+                    if (r.code == 1) {
+                        location.href = r.url;
+                    } else {
+                        layer.msg(r.msg, { time: 1800 });
+                    }
+                });
+                return false;
+            });
+
+            $("input[name='username']").bind('keypress', function (event) {
+                if (event.keyCode == "13") {
+                    if ($("input[name='username']").val() != '') {
+                        $("input[name='password']").focus();
+                    }
+                }
+            });
+
+            $("input[name='password']").bind('keypress', function (event) {
+                if (event.keyCode == "13") {
+                    if ($("input[name='password']").val() != '') {
+                        $('.pc-submit').click();
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>

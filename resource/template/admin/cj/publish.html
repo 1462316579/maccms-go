@@ -1,0 +1,79 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container">
+    <form class="layui-form layui-form-pane" action="">
+        <div class="layui-tab">
+            <ul class="layui-tab-title">
+                <li {{if eq .param.status ""}}class="layui-this"{{end}}><a href="{{url "cj/publish"}}?id={{.param.id}}">{{lang "all"}}</a></li>
+                <li {{if eq .param.status "1"}}class="layui-this"{{end}}><a href="{{url "cj/publish"}}?id={{.param.id}}&status=1">{{lang "admin/cj/collected_not"}}</a></li>
+                <li {{if eq .param.status "2"}}class="layui-this"{{end}}><a href="{{url "cj/publish"}}?id={{.param.id}}&status=2">{{lang "admin/cj/collected"}}</a></li>
+                <li {{if eq .param.status "3"}}class="layui-this"{{end}}><a href="{{url "cj/publish"}}?id={{.param.id}}&status=3">{{lang "admin/cj/published"}}</a></li>
+            </ul>
+
+            <div class="layui-tab-content">
+                <div class="layui-tab-item layui-show">
+                    <div class="layui-btn-group">
+                        <a data-href="{{url "content_del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+                        <a data-href="{{url "content_del"}}?ids=1&all=1" class="layui-btn layui-btn-primary j-ajax" confirm="{{lang "clear_confirm"}}"><i class="layui-icon">&#xe640;</i>{{lang "clear"}}</a>
+                        <a data-href="{{url "content_into"}}?id={{.param.id}}" data-ajax="no" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe654;</i>{{lang "import"}}</a>
+                        <a data-href="{{url "content_into"}}?id={{.param.id}}&all=1" data-ajax="no" data-checkbox="no" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe654;</i>{{lang "import_all"}}</a>
+                    </div>
+                    <table class="layui-table" lay-size="sm">
+                        <thead>
+                        <tr>
+                            <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                            <th width="50">{{lang "id"}}</th>
+                            <th width="50">{{lang "status"}}</th>
+                            <th width="250">{{lang "name"}}</th>
+                            <th >{{lang "url"}}</th>
+                            <th width="40">{{lang "opt"}}</th>
+                        </tr>
+                        </thead>
+                        {{range $vo := .list}}
+                        <tr>
+                            <td><input type="checkbox" name="ids[]" value="{{index $vo "id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                            <td>{{index $vo "id"}}</td>
+                            <td>{{if eq $vo.status "1"}}{{lang "admin/cj/collected_not"}}{{else if eq $vo.status "2"}}{{lang "admin/cj/collected"}}{{else}}{{lang "admin/cj/published"}}{{end}}</td>
+                            <td>{{index $vo "title"}}</td>
+                            <td>{{index $vo "url"}}</td>
+                            <td>
+                                <a class="layui-badge-rim j-iframe " data-href="" href="javascript:;" title="{{lang "view"}}">{{lang "view"}}</a>
+                            </td>
+                        </tr>
+                        {{end}}
+                        </tbody>
+                    </table>
+
+                    <div id="pages" class="center"></div>
+
+                </div>
+
+            </div>
+        </div>
+
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+    var curUrl="";
+    layui.use(['laypage', 'layer'], function() {
+        var laypage = layui.laypage
+                , layer = layui.layer;
+
+        laypage.render({
+            elem: 'pages'
+            ,count: {{.total}}
+            ,limit: {{.limit}}
+            ,curr: {{.page}}
+            ,layout: ['count', 'prev', 'page', 'next', 'limit', 'skip']
+            ,jump: function(obj,first){
+                if(!first){
+                    location.href = curUrl.replace('%7Bpage%7D',obj.curr).replace('%7Blimit%7D',obj.limit);
+                }
+            }
+        });
+    });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,158 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="showpic" style="display:none;"><img class="showpic_img" width="120" height="160" alt=""></div>
+
+    <blockquote class="layui-elem-quote layui-quote-nm">
+        <strong>{{.info.title}}</strong>
+        <span class="layui-badge-rim">{{.info.name}}</span>
+        {{if .info.version}} · {{lang "ver"}}: {{.info.version}}{{end}}
+        <br>
+        <span class="layui-word-aux">{{lang "admin/addon/config_refresh_tip"}}</span>
+    </blockquote>
+
+    {{if not .config}}
+    <div class="layui-bg-gray" style="padding:24px;text-align:center;">
+        {{lang "admin/addon/config_empty"}}
+    </div>
+    {{else}}
+    <form class="layui-form layui-form-pane" method="post" action="">
+        <input type="hidden" name="__token__" value="{{.Request.token}}" />
+        <input name="name" type="hidden" value="{{.info.name}}">
+
+        {{range $item := .config}}
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{$item.title}}：</label>
+                {{if eq $item.type "string"}}
+                <div class="layui-input-inline w600 ">
+                <input type="text" name="row[{{$item.name}}]" value="{{$item.value}}" class="layui-input" data-rule="{{$item.rule}}" data-tip="{{$item.tip}}" {{if and $item.rule (strpos $item.rule "required")}}lay-verify="required"{{end}} {{$item.extend}} />
+                </div>
+                {{else if eq $item.type "text"}}
+                <div class="layui-input-inline w600 ">
+                <textarea name="row[{{$item.name}}]" class="layui-input" data-rule="{{$item.rule}}" rows="5" data-tip="{{$item.tip}}" {{if and $item.rule (strpos $item.rule "required")}}lay-verify="required"{{end}} {{$item.extend}}>{{$item.value}}</textarea>
+                </div>
+                {{else if eq $item.type "array"}}
+                  <div class="layui-input-inline w700 ">
+                     <div style="padding-left: 10px;">
+                        {{range $key, $vo := $item.value}}
+                           <div class=" w700 ">
+                              <div class="layui-form-item">
+                                 <label class="layui-form-label">{{$key}}:</label>
+                                 <div class="layui-input-block">
+                                    <input type="text" name="row[{{$item.name}}][{{$key}}]" value="{{$vo}}" class="layui-input w500"  />
+                                 </div>
+                              </div>
+                           </div>
+                        {{end}}
+                     </div>
+                  </div>
+                {{else if eq $item.type "datetime"}}
+            <div class="layui-input-inline w600 ">
+                <input type="text" name="row[{{$item.name}}]" value="{{$item.value}}" class="layui-input datetimepicker" data-tip="{{$item.tip}}" data-rule="{{$item.rule}}" {{if and $item.rule (strpos $item.rule "required")}}lay-verify="required"{{end}} {{$item.extend}} />
+                </div>
+                {{else if eq $item.type "number"}}
+            <div class="layui-input-inline w600 ">
+                <input type="number" name="row[{{$item.name}}]" value="{{$item.value}}" class="layui-input" data-tip="{{$item.tip}}" data-rule="{{$item.rule}}" {{if and $item.rule (strpos $item.rule "required")}}lay-verify="required"{{end}} {{$item.extend}} />
+                </div>
+                {{else if eq $item.type "checkbox"}}
+            <div class="layui-input-inline w600 ">
+                {{range $key, $vo := $item.content}}
+                <input id="row[{{$item.name}}][]-{{$key}}" name="row[{{$item.name}}][]" type="checkbox" value="{{$key}}" data-tip="{{$item.tip}}" title="{{$vo}}" {{if eq $key $item.value}}checked{{end}} />
+                {{end}}
+                </div>
+                {{else if eq $item.type "radio"}}
+            <div class="layui-input-inline w700 ">
+                {{range $key, $vo := $item.content}}
+                <input id="row[{{$item.name}}]-{{$key}}" name="row[{{$item.name}}]" type="radio" value="{{$key}}" data-tip="{{$item.tip}}" title="{{$vo}}" {{if eq $key $item.value}}checked{{end}} />
+                {{end}}
+                </div>
+                {{else if or (eq $item.type "select") (eq $item.type "selects")}}
+            <div class="layui-input-inline w700 ">
+                <select name="row[{{$item.name}}]{{if eq $item.type "selects"}}[]{{end}}" class="layui-input selectpicker" data-tip="{{$item.tip}}" {{if eq $item.type "selects"}}multiple{{end}} {{if and $item.rule (strpos $item.rule "required")}}lay-verify="required"{{end}}>
+                    {{range $key, $vo := $item.content}}
+                    <option value="{{$key}}" {{if eq $key $item.value}}selected{{end}}>{{$vo}}</option>
+                    {{end}}
+                </select>
+                </div>
+                {{else if or (eq $item.type "image") (eq $item.type "images")}}
+            <div class="layui-input-inline w600 ">
+                <input id="c-{{$item.name}}" class="layui-input upload-input upload-img" size="37" name="row[{{$item.name}}]" type="text" value="{{$item.value}}" data-tip="{{$item.tip}}" {{if and $item.rule (strpos $item.rule "required")}}lay-verify="required"{{end}}>
+                </div>
+            <div class="layui-input-inline w100">
+                <button type="button" class="layui-btn layui-upload" lay-data="{data:{thumb:0,thumb_class:''}}" >{{lang "upload"}}</button>
+                </div>
+                {{else if or (eq $item.type "file") (eq $item.type "files")}}
+            <div class="layui-input-inline w600 ">
+                <input id="c-{{$item.name}}" class="layui-input upload-input" size="37" name="row[{{$item.name}}]" type="text" value="{{$item.value}}" data-tip="{{$item.tip}}" {{if and $item.rule (strpos $item.rule "required")}}lay-verify="required"{{end}}>
+            </div>
+            <div class="layui-input-inline w100">
+                <button type="button" class="layui-btn layui-upload" lay-data="{data:{thumb:0,thumb_class:''}}" >{{lang "upload"}}</button>
+            </div>
+                {{else if eq $item.type "bool"}}
+                <div class="layui-input-inline">
+                <input id="row[{{$item.name}}]-yes" name="row[{{$item.name}}]" type="radio" value="1" {{if $item.value}}checked{{end}} data-tip="{{$item.tip}}" title="{{lang "yes"}}"/>
+                <input id="row[{{$item.name}}]-no" name="row[{{$item.name}}]" type="radio" value="0" {{if not $item.value}}checked{{end}} data-tip="{{$item.tip}}" title="{{lang "no"}}"/>
+                </div>
+                {{end}}
+            {{if $item.tip}}
+            <div class="layui-form-mid layui-word-aux">{{$item.tip}}</div>
+            {{end}}
+            </div>
+        {{end}}
+
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit" data-child="true">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+    {{end}}
+
+</div>
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    layui.use(['form','upload', 'layer'], function () {
+        var form = layui.form
+                , layer = layui.layer
+                , $ = layui.jquery
+                , upload = layui.upload;
+
+        upload.render({
+            elem: '.layui-upload'
+            ,url: "{{url "upload/upload"}}?flag=addon"
+            ,method: 'post'
+            ,before: function(input) {
+                layer.msg("{{lang "upload_ing"}}", {time:3000000});
+            },done: function(res, index, upload) {
+                var obj = this.item;
+                if (res.code == 0) {
+                    layer.msg(res.msg);
+                    return false;
+                }
+                layer.closeAll();
+                var input = $(obj).parent().parent().find('.upload-input');
+                if ($(obj).attr('lay-type') == 'image') {
+                    input.siblings('img').attr('src', res.data.file).show();
+                }
+                input.val(res.data.file);
+            }
+        });
+
+        $('.upload-img').hover(function (e){
+            var e = window.event || e;
+            var imgsrc = $(this).val();
+            if(imgsrc.trim()==""){ return; }
+            var left = e.clientX+document.body.scrollLeft+20;
+            var top = e.clientY+document.body.scrollTop+20;
+            $(".showpic").css({left:left,top:top,display:""});
+            if(imgsrc.indexOf('://')<0){ imgsrc = ROOT_PATH + '/' + imgsrc;	} else{ imgsrc = imgsrc.replace('mac:','http:'); }
+            $(".showpic_img").attr("src", imgsrc);
+        },function (e){
+            $(".showpic").css("display","none");
+        });
+    });
+</script>
+
+</body>
+</html>

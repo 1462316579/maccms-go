@@ -1,0 +1,159 @@
+﻿{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <form class="layui-form layui-form-pane" method="post" action="{{url "collect/save"}}" id="movementTable">
+        <input id="collect_id" name="collect_id" type="hidden" value="{{.info.collect_id}}">
+        <input type="hidden" name="__token__" value="{{.Request.token}}" />
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "admin/collect/name"}}：</label>
+            <div class="layui-input-block  ">
+                <input type="text" class="layui-input" value="{{.info.collect_name}}" placeholder="" id="collect_name" name="collect_name">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "admin/collect/api_url"}}：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.collect_url}}" placeholder="" id="collect_url" name="collect_url">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "admin/collect/attach_param"}}：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.collect_param}}" placeholder="" id="collect_param" name="collect_param">
+            </div>
+            <div class="layui-form-mid layui-word-aux" style="margin-left:110px; ">{{lang "admin/collect/attach_param_tip"}}</div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "admin/collect/api_type"}}：</label>
+            <div class="layui-input-block">
+                <input name="collect_type" type="radio" value="1" title="xml" {{if eq (toint (index .info "collect_type")) 1}}checked {{end}}>
+                <input name="collect_type" type="radio" value="2" title="json" {{if ne (toint (index .info "collect_type")) 1}}checked {{end}}>
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "admin/collect/data_type"}}：</label>
+            <div class="layui-input-block">
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="1" title="{{lang "vod"}}" {{if eq (toint (index .info "collect_mid")) 1}}checked {{end}}>
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="2" title="{{lang "art"}}" {{if eq (toint (index .info "collect_mid")) 2}}checked {{end}}>
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="8" title="{{lang "actor"}}" {{if eq (toint (index .info "collect_mid")) 8}}checked {{end}}>
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="9" title="{{lang "role"}}" {{if eq (toint (index .info "collect_mid")) 9}}checked {{end}}>
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="11" title="{{lang "website"}}" {{if eq (toint (index .info "collect_mid")) 11}}checked {{end}}>
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="12" title="{{lang "manga"}}" {{if eq (toint (index .info "collect_mid")) 12}}checked {{end}}>
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="13" title="{{lang "drama_module"}}" {{if eq (toint (index .info "collect_mid")) 13}}checked {{end}}>
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "admin/collect/data_opt"}}：</label>
+            <div class="layui-input-block">
+                <input name="collect_opt" type="radio" value="0" title="{{lang "admin/collect/add_update"}}" {{if eq (toint (index .info "collect_opt")) 0}}checked {{end}}>
+                <input name="collect_opt" type="radio" value="1" title="{{lang "admin/collect/add"}}" {{if eq (toint (index .info "collect_opt")) 1}}checked {{end}}>
+                <input name="collect_opt" type="radio" value="2" title="{{lang "admin/collect/update"}}" {{if eq (toint (index .info "collect_opt")) 2}}checked {{end}}>
+            </div>
+            <div class="layui-form-mid layui-word-aux" style="">{{lang "admin/collect/data_opt_tip"}}</div>
+        </div>
+
+        <div class="layui-form-item row_filer" {{if ne (toint (index .info "collect_mid")) 1}} style="display:none;" {{end}}>
+            <label class="layui-form-label">{{lang "admin/collect/url_filter"}}：</label>
+            <div class="layui-input-block">
+                <input name="collect_filter" type="radio" value="0" title="{{lang "admin/collect/no_filter"}}" {{if eq (toint (index .info "collect_filter")) 0}}checked {{end}}>
+                <input name="collect_filter" type="radio" value="1" title="{{lang "admin/collect/add_update"}}" {{if eq (toint (index .info "collect_filter")) 1}}checked {{end}}>
+                <input name="collect_filter" type="radio" value="2" title="{{lang "admin/collect/add"}}" {{if eq (toint (index .info "collect_filter")) 2}}checked {{end}}>
+                <input name="collect_filter" type="radio" value="3" title="{{lang "admin/collect/update"}}" {{if eq (toint (index .info "collect_filter")) 3}}checked {{end}}>
+            </div>
+        </div>
+        <div class="layui-form-item row_filer" {{if ne (toint (index .info "collect_mid")) 1}} style="display:none;" {{end}}>
+            <label class="layui-form-label">{{lang "admin/collect/filter_code"}}：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.collect_filter_from}}" placeholder="{{lang "admin/collect/filter_code_tip"}}" id="collect_filter_from" name="collect_filter_from">
+            </div>
+        </div>
+        <div class="layui-form-item row_filer" {{if ne (toint (index .info "collect_mid")) 1}} style="display:none;" {{end}}>
+            <label class="layui-form-label">{{lang "admin/collect/filter_year"}}：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.collect_filter_year}}" placeholder="{{lang "admin/collect/filter_year_tip"}}" id="collect_filter_year" name="collect_filter_year">
+            </div>
+        </div>
+        <div class="layui-form-item row_filer">
+            <label class="layui-form-label">{{lang "pic_sync"}}：</label>
+            <div class="layui-input-block">
+                <input name="collect_sync_pic_opt" type="radio" value="0" title="{{lang "follow_global"}}" {{if eq (toint (index .info "collect_sync_pic_opt")) 0}}checked {{end}}>
+                <input name="collect_sync_pic_opt" type="radio" value="1" title="{{lang "open"}}" {{if eq (toint (index .info "collect_sync_pic_opt")) 1}}checked {{end}}>
+                <input name="collect_sync_pic_opt" type="radio" value="2" title="{{lang "close"}}" {{if eq (toint (index .info "collect_sync_pic_opt")) 2}}checked {{end}}>
+            </div>
+        </div>
+
+        <br>
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button class="layui-btn layui-btn-normal" type="button" id="btnTest" >{{lang "test"}}</button>
+                <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit" data-child="true">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+
+</div>
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    layui.use(['form', 'layer'], function () {
+        // 操作对象
+        var form = layui.form
+                , layer = layui.layer
+                , $ = layui.jquery;
+
+        // 验证
+        form.verify({
+            collect_name: function (value) {
+                if (value == "") {
+                    return "{{lang "name_empty"}}";
+                }
+            },
+            collect_url: function (value) {
+                if (value == "") {
+                    return "{{lang "url_empty"}}";
+                }
+            }
+        });
+
+
+        $('#btnTest').click(function() {
+            var that = $(this);
+            var data = 'cjurl='+ $('#collect_url').val() + '&cjflag='+ '&ac=list';
+
+            $.post("{{url "collect/test"}}",data,function(r){
+                if(r.code==1){
+                    layer.msg( "{{lang "admin/collect/test_ok"}}" + '：'+ r.msg ,{time:1800});
+                    $("input[name='collect_type']").removeAttr("checked");
+                    if(r.msg=='json'){
+                        $("input[name='collect_type'][value=2]").prop("checked",true);
+                    }
+                    else{
+                        $("input[name='collect_type'][value=1]").prop("checked",true);
+                    }
+                    form.render('radio');
+                }
+                else{
+                    layer.msg(r.msg,{time:1800});
+                }
+            });
+
+        });
+
+        form.on('radio(collect_mid)',function(data){
+            $('.row_filer').hide();
+            if(data.value=='1'){
+                $('.row_filer').show();
+            }
+        });
+
+    });
+
+
+
+
+</script>
+
+</body>
+</html>

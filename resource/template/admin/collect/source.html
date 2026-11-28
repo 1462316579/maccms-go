@@ -1,0 +1,122 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+
+    <div class="my-toolbar-box">
+        <div class="mb10">
+            <div class="layui-input-inline w150 m5"><a href="javascript:;" data-id="" class="select_type red">全部资源</a></div>
+            {{range $vo := .type_list}}
+            <div class="layui-input-inline w150 m5">
+                <a href="javascript:;" data-id="{{index $vo "type_id"}}" class="select_type">{{index $vo "type_name"}}</a>
+            </div>
+            {{end}}
+        </div>
+
+        <div class="">
+            <form class="layui-form" method="get" onsubmit="return false;">
+                <input type="hidden" name="from" value="{{.from}}">
+                <input type="hidden" name="t" value="{{.t}}">
+                <div class="layui-input-inline">
+                    <input type="text" autocomplete="off" placeholder="搜索关键词" class="layui-input" id="wd" name="wd" value="{{.wd}}">
+                </div>
+                <button type="button" class="layui-btn mgl-20 j-btn">搜索</button>
+            </form>
+        </div>
+    </div>
+
+    <form class="layui-form" method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th>名称</th>
+                <th width="60">分类</th>
+                <th width="60">来源</th>
+                <th width="140">更新时间</th>
+                <th width="100">操作</th>
+            </tr>
+            </thead>
+
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "vod_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "vod_name"}}</td>
+                <td>{{index $vo "type_name"}}</td>
+                <td>{{index $vo "vod_play_from"}}</td>
+                <td>{{index $vo "vod_time"}}</td>
+                <td>
+                    <a class="layui-badge-rim" href="javascript:;" title="采集此条">采集</a>
+                </td>
+            </tr>
+            {{end}}
+            {{if not .list}}
+            <tr><td colspan="6" class="center" style="color:#999;padding:20px;">暂无数据</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+
+        <div id="pages" class="center"></div>
+    </form>
+
+</div>
+
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    var baseUrl = location.pathname;
+    var baseParam = {
+        from: "{{.from}}",
+        wd: "{{.wd}}",
+        t: "{{.t}}"
+    };
+
+    function buildURL(params) {
+        var parts = [];
+        for (var k in params) {
+            if (params[k] !== '' && params[k] !== undefined && params[k] !== null) {
+                parts.push(k + '=' + encodeURIComponent(params[k]));
+            }
+        }
+        return baseUrl + '?' + parts.join('&');
+    }
+
+    layui.use(['laypage', 'layer', 'form'], function() {
+        var laypage = layui.laypage
+                , layer = layui.layer
+                , form = layui.form;
+
+        laypage.render({
+            elem: 'pages'
+            , count: parseInt('{{.total}}') || 0
+            , limit: 20
+            , curr: parseInt('{{.page}}') || 1
+            , layout: ['count', 'prev', 'page', 'next', 'skip']
+            , jump: function(obj, first) {
+                if (!first) {
+                    var p = $.extend({}, baseParam, {page: obj.curr});
+                    location.href = buildURL(p);
+                }
+            }
+        });
+
+        $('#wd').on('keydown', function (event) {
+            if (event.keyCode == 13) {
+                $('.j-btn').click();
+                return false;
+            }
+        });
+
+        $('.j-btn').click(function(){
+            var wd = $('input[name="wd"]').val();
+            var p = $.extend({}, baseParam, {wd: wd, page: 1});
+            location.href = buildURL(p);
+        });
+
+        $('.select_type').click(function(){
+            var t = $(this).attr('data-id');
+            var p = $.extend({}, baseParam, {t: t, page: 1});
+            location.href = buildURL(p);
+        });
+    });
+</script>
+</body>
+</html>

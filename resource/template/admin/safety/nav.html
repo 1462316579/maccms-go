@@ -1,0 +1,5 @@
+<div class="layui-btn-group" style="margin-bottom:12px;">
+    <a href="{{url "safety/file"}}" class="layui-btn layui-btn-sm {{if eq .Request.action "file"}}layui-btn-normal{{else}}layui-btn-primary{{end}}">{{lang "menu/safety_file"}}</a>
+    <a href="{{url "safety/checkup"}}" class="layui-btn layui-btn-sm {{if eq .Request.action "checkup"}}layui-btn-normal{{else}}layui-btn-primary{{end}}">{{lang "menu/safety_checkup"}}</a>
+    <a href="{{url "safety/data"}}" class="layui-btn layui-btn-sm {{if eq .Request.action "data"}}layui-btn-normal{{else}}layui-btn-primary{{end}}">{{lang "menu/safety_data"}}</a>
+</div>

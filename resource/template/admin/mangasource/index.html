@@ -1,0 +1,69 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "info"}}" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>添加</a>
+            <a data-href="{{url "index/select"}}?tab=vod&col=status&tpl=select_state&url=mangasource/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>状态</a>
+            <a data-href="{{url "index/select"}}?tab=vod&col=ps&tpl=select_state&url=mangasource/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>解析状态</a>
+            <a data-href="{{url "test"}}" class="layui-btn layui-btn-primary j-page-btns" data-ajax="yes"><i class="layui-icon">&#xe60c;</i>测试连接</a>
+        </div>
+
+    </div>
+
+    <form class="layui-form " method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th width="60">排序</th>
+                <th width="60">编码</th>
+                <th width="130">名称</th>
+                <th width="60">状态</th>
+                <th width="80">解析状态</th>
+                <th width="80">目标窗口</th>
+                <th width="130">接口地址</th>
+                <th width="130">编码连接/网页链接</th>
+                <th width="130">备注</th>
+                <th >提示</th>
+                <th width="180">操作</th>
+            </tr>
+            </thead>
+
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "from"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "sort"}}</td>
+                <td>{{index $vo "from"}}</td>
+                <td>{{index $vo "show"}}</td>
+                <td>{{if eq (toint (index $vo "status")) 1}}<span class="layui-badge layui-bg-green">启用</span>{{else}}<span class="layui-badge">禁用</span>{{end}} </td>
+                <td>{{if eq (toint (index $vo "ps")) 1}}<span class="layui-badge layui-bg-green">启用</span>{{else}}<span class="layui-badge">禁用</span>{{end}} </td>
+                <td>{{if ne (index $vo "target") "_blank"}}<span class="layui-badge layui-bg-green">当前</span>{{else}}<span class="layui-badge">新窗</span>{{end}} </td>
+                <td>{{index $vo "parse"}}</td>
+                <td>{{if or (index $vo "api_url") (index $vo "web_url")}}{{if index $vo "api_url"}}{{index $vo "api_url"}}{{else}}{{index $vo "web_url"}}{{end}}{{else}}<span style="color:#999;">未配置</span>{{end}}</td>
+                <td>{{index $vo "des"}}</td>
+                <td>{{index $vo "tip"}}</td>
+                <td>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "info"}}?id={{index $vo "from"}}" href="javascript:;" title="编辑">编辑</a>
+                    <a class="layui-badge-rim" href="{{url "collect"}}?from={{index $vo "from"}}&page=1" title="采集">采集</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{index $vo "from"}}" href="javascript:;" title="删除">删除</a>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    layui.use(['form','laypage', 'layer'], function() {
+        var form = layui.form
+                , layer = layui.layer
+                , $ = layui.jquery;
+
+    });
+</script>
+</body>
+</html>

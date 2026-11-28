@@ -1,0 +1,182 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10"><div class="layui-form layui-form-pane" style="background-color: white">
+    <h2>广告配置</h2>
+    <br/>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">开屏广告</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="ad_splash_status" type="radio" value="0" title="关闭" {{if eq .config.ad_splash_status "0"}}checked{{end}}>
+            <input name="ad_splash_status" type="radio" value="1" title="开启" {{if eq .config.ad_splash_status "1"}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">首页插屏广告</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="ad_home_page_insert_status" type="radio" value="0" title="关闭" {{if eq .config.ad_home_page_insert_status "0"}}checked{{end}}>
+            <input name="ad_home_page_insert_status" type="radio" value="1" title="开启" {{if eq .config.ad_home_page_insert_status "1"}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">插屏展示间隔(秒)</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_back_insert_interval_time" value="{{.config.ad_back_insert_interval_time}}" class="layui-input" style="width:200px">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">我的页面banner</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="ad_mine_page_banner_status" type="radio" value="0" title="关闭" {{if eq .config.ad_mine_page_banner_status "0"}}checked{{end}}>
+            <input name="ad_mine_page_banner_status" type="radio" value="1" title="开启" {{if eq .config.ad_mine_page_banner_status "1"}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">详情页banner</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="ad_detail_page_banner_status" type="radio" value="0" title="关闭" {{if eq .config.ad_detail_page_banner_status "0"}}checked{{end}}>
+            <input name="ad_detail_page_banner_status" type="radio" value="1" title="开启" {{if eq .config.ad_detail_page_banner_status "1"}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">搜索页banner</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="ad_search_page_banner_status" type="radio" value="0" title="关闭" {{if eq .config.ad_search_page_banner_status "0"}}checked{{end}}>
+            <input name="ad_search_page_banner_status" type="radio" value="1" title="开启" {{if eq .config.ad_search_page_banner_status "1"}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">激励视频间隔(秒)</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_detail_page_reward_interval_time" value="{{.config.ad_detail_page_reward_interval_time}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">播放页激励视频观看间隔(秒)，-1为不展示</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">播放页插屏间隔次数</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_detail_page_insert_times" value="{{.config.ad_detail_page_insert_times}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">每N次打开播放页需要播放广告，填N的值，0为关闭；弹激励视频时不会弹插屏</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">下载激励视频间隔</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_detail_page_download_reward_interval_time" value="{{.config.ad_detail_page_download_reward_interval_time}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">下载视频时，需要观看的激励视频观看间隔(秒)，-1为不展示</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">催更激励视频间隔</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_detail_page_cuigeng_reward_interval_time" value="{{.config.ad_detail_page_cuigeng_reward_interval_time}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">催更时，需要观看的激励视频观看间隔(秒)，-1为不展示</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">签到观看激励视频积分</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_watch_reward_points" value="{{.config.ad_watch_reward_points}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">签到观看激励视频成功后可领取积分，0为关闭</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">每天签到观看激励视频次数</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_watch_reward_times" value="{{.config.ad_watch_reward_times}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">每天签到可观看激励视频领取积分的次数，0为关闭</div>
+    </div>
+    <hr style="margin: 30px 0; border: 1px solid #e6e6e6;">
+    <h3 style="margin-bottom: 20px;">御风SDK广告位配置</h3>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">开启SDK广告</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="advert_third_adOpen4" type="radio" value="0" title="关闭" {{if ne .sdk_cfg.advert_third_adOpen4 "1"}}checked{{end}}>
+            <input name="advert_third_adOpen4" type="radio" value="1" title="开启" {{if eq .sdk_cfg.advert_third_adOpen4 "1"}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">应用ID (appId)</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_appId4" value="{{.sdk_cfg.advert_third_appId4}}" autocomplete="off" class="layui-input" placeholder="SDK初始化必填，如: 333857">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">开屏广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_splashId4" value="{{.sdk_cfg.advert_third_splashId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">Banner广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_bannerId4" value="{{.sdk_cfg.advert_third_bannerId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">信息流广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_nativeId4" value="{{.sdk_cfg.advert_third_nativeId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">插屏广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_interstitialId4" value="{{.sdk_cfg.advert_third_interstitialId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">插屏广告ID2</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_interstitialId24" value="{{.sdk_cfg.advert_third_interstitialId24}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">激励视频广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_rewardId4" value="{{.sdk_cfg.advert_third_rewardId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">Draw短视频广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_drawId4" value="{{.sdk_cfg.advert_third_drawId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">贴片广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_patchId4" value="{{.sdk_cfg.advert_third_patchId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">短视频内容广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_ksContentId4" value="{{.sdk_cfg.advert_third_ksContentId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">阅读激励广告ID</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="advert_third_readRewardId4" value="{{.sdk_cfg.advert_third_readRewardId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
+        </div>
+    </div>
+    <div class="layui-form-item center">
+        <div class="layui-input-block" style="margin-left:0;text-align:center;margin-top:50px">
+            <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>
+        </div>
+    </div>
+</div>
+</div>
+
+<script>
+layui.use(['form', 'layer'], function () {
+    var form = layui.form, $ = layui.$, layer = layui.layer;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        $.ajax({ url: "save_advert_config_form", type: 'post', data: data.field,
+            success: function (res) { layer.msg(res.msg || "保存成功"); },
+            error: function (e) { layer.msg("失败"); }
+        });
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

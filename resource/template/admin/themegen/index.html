@@ -1,0 +1,52 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <fieldset class="layui-elem-field">
+        <legend>{{.title}}</legend>
+        <div class="layui-field-box">
+            <form class="layui-form layui-form-pane" id="themeGenForm">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">主题风格描述</label>
+                    <div class="layui-input-block">
+                        <textarea name="prompt" placeholder="例如：深色影院风格，主打科幻电影，卡片式布局，圆角设计" class="layui-textarea"></textarea>
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">主色调</label>
+                    <div class="layui-input-inline">
+                        <input type="text" name="color" placeholder="#1a1a2e" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-form-item">
+                    <div class="layui-input-block">
+                        <button type="button" class="layui-btn" id="btnGenerate">生成主题</button>
+                        <span class="layui-font-gray">AI 主题生成需配置 AI Provider 后可用</span>
+                    </div>
+                </div>
+            </form>
+            <div id="genResult" class="layui-hide" style="margin-top:20px;">
+                <pre id="genOutput" class="layui-bg-black" style="padding:15px;color:#5FB878;max-height:400px;overflow:auto;"></pre>
+            </div>
+        </div>
+    </fieldset>
+</div>
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+layui.use(['layer','jquery'], function(){
+    var layer = layui.layer, $ = layui.jquery;
+    $('#btnGenerate').on('click', function(){
+        var prompt = $('textarea[name=prompt]').val();
+        if(!prompt){ layer.msg('请输入主题风格描述'); return; }
+        var load = layer.load(2);
+        $.post('{{url "theme_design/generate"}}', {prompt:prompt, color:$('input[name=color]').val()}, function(res){
+            layer.close(load);
+            layer.msg(res.msg);
+            if(res.code==1){
+                $('#genResult').removeClass('layui-hide');
+                $('#genOutput').text(JSON.stringify(res.data||res, null, 2));
+            }
+        }, 'json').fail(function(){ layer.close(load); layer.msg('请求失败'); });
+    });
+});
+</script>
+</body>
+</html>

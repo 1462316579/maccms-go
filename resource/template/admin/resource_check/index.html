@@ -1,0 +1,85 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <form class="layui-form space-x-1 space-y-1" method="get" action="{{url "resource_check/index"}}">
+            <div class="layui-input-inline w150">
+                <select name="mid">
+                    <option value="1" {{if eq (toint .mid) 1}}selected{{end}}>视频</option>
+                    <option value="12" {{if eq (toint .mid) 12}}selected{{end}}>漫画</option>
+                    <option value="2" {{if eq (toint .mid) 2}}selected{{end}}>小说</option>
+                </select>
+            </div>
+            <div class="layui-input-inline w150">
+                <select name="state">
+                    <option value="">检测状态</option>
+                    <option value="0" {{if eq (index .param "state") "0"}}selected{{end}}>未检测</option>
+                    <option value="1" {{if eq (index .param "state") "1"}}selected{{end}}>正常</option>
+                    <option value="2" {{if eq (index .param "state") "2"}}selected{{end}}>失败</option>
+                    <option value="3" {{if eq (index .param "state") "3"}}selected{{end}}>自动停用</option>
+                    <option value="4" {{if eq (index .param "state") "4"}}selected{{end}}>管理员停用</option>
+                </select>
+            </div>
+            <div class="layui-input-inline">
+                <input type="text" name="wd" placeholder="{{lang "wd"}}" class="layui-input" value="{{.param.wd}}">
+            </div>
+            <button class="layui-btn">{{lang "btn_search"}}</button>
+        </form>
+    </div>
+
+    <table class="layui-table" lay-size="sm">
+        <thead>
+        <tr>
+            <th width="70">ID</th>
+            <th>名称</th>
+            <th width="80">状态</th>
+            <th width="100">检测状态</th>
+            <th>原因</th>
+            <th width="150">检测时间</th>
+            <th width="140">操作</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{range $vo := .list}}
+        <tr>
+            <td>{{index $vo "id"}}</td>
+            <td>{{index $vo "name"}}</td>
+            <td>{{if eq (index $vo "status") "1"}}<span class="layui-badge layui-bg-green">启用</span>{{else}}<span class="layui-badge">停用</span>{{end}}</td>
+            <td>{{index $vo "state"}}</td>
+            <td>{{index $vo "reason"}}</td>
+            <td>{{index $vo "time"}}</td>
+            <td>
+                <a class="layui-badge-rim j-enable" data-id="{{index $vo "id"}}" href="javascript:;">启用</a>
+                <a class="layui-badge-rim j-disable" data-id="{{index $vo "id"}}" href="javascript:;">停用</a>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    <div id="pages" class="center"></div>
+</div>
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+var mid = {{.mid}};
+layui.use(['laypage','layer','jquery'], function(){
+    var laypage = layui.laypage, layer = layui.layer, $ = layui.jquery;
+    laypage.render({elem:'pages',count:{{.total}},limit:{{.limit}},curr:{{.page}},
+        layout:['count','prev','page','next','limit','skip'],
+        jump:function(obj,first){ if(!first){ location.href='?mid='+mid+'&page='+obj.curr+'&limit='+obj.limit; }}});
+    $('.j-enable').on('click', function(){
+        $.post('{{url "resource_check/enable"}}', {mid:mid, ids:$(this).data('id')}, function(res){
+            layer.msg(res.msg); if(res.code==1) setTimeout(function(){location.reload();},800);
+        }, 'json');
+    });
+    $('.j-disable').on('click', function(){
+        var id = $(this).data('id');
+        layer.prompt({title:'停用原因', formType:0}, function(reason, idx){
+            $.post('{{url "resource_check/disable"}}', {mid:mid, ids:id, reason:reason}, function(res){
+                layer.msg(res.msg); if(res.code==1) setTimeout(function(){location.reload();},800);
+            }, 'json');
+            layer.close(idx);
+        });
+    });
+});
+</script>
+</body>
+</html>

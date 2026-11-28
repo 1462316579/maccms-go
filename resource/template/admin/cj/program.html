@@ -1,0 +1,49 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <form class="layui-form layui-form-pane" action="">
+        <input type="hidden" name="id" value="{{.param.id}}">
+        <fieldset class="layui-elem-field">
+            <legend>{{lang "admin/cj/label_data_rel"}}</legend>
+        </fieldset>
+
+                    <table class="layui-table" lay-size="sm" style="width:600px;">
+                        <thead>
+                        <tr>
+                            <th width="100">{{lang "admin/cj/data_column"}}</th>
+                            <th width="100">{{lang "admin/cj/label_column"}}</th>
+                            <th width="100">{{lang "admin/cj/processing_function"}}</th>
+                        </tr>
+                        </thead>
+
+                        {{range $vo := .column_list}}
+                        <tr>
+                            <td><input type="hidden" name="model_field[]" value="{{index $vo "Field"}}">{{index $vo "Field"}}</td>
+                            <td><select name="node_field[]">
+                                <option value="">{{lang "select_please"}}</option>
+                                {{range $key2, $vo2 := index $vo "node_field"}}
+                                <option value="{{$key2}}" {{if eq (index (index $.program_config "map") (index $vo "Field")) $key2}}selected{{end}}>{{$vo2}}</option>
+                                {{end}}
+                            </select>
+                            </td>
+                            <td><select name="funcs[]"><option value="" >{{lang "select_please"}}</option><option value="trim" {{if eq (index (index $.program_config "funcs") (index $vo "Field")) "trim"}}selected{{end}}>{{lang "admin/cj/trim_space"}}</option></select></td>
+                        </tr>
+                        {{end}}
+                        </tbody>
+                    </table>
+
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit" data-child="true">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,222 @@
+{{template "admin/public/head.html" .}}
+
+<div class="page-container">
+    <form class="layui-form layui-form-pane" action="">
+        <input type="hidden" name="__token__" value="{{.Request.token}}" />
+        <div class="layui-tab" lay-filter="tb1">
+            <ul class="layui-tab-title">
+                <li class="layui-this" lay-id="configemail_1">{{lang "admin/system/configemail/title"}}</li>
+                {{range $key, $vo := .extends.ext_list}}
+                <li data-key="{{$key}}" lay-id="configemail_ext_{{$key}}">{{$vo}}</li>
+                {{end}}
+            </ul>
+            <div class="layui-tab-content">
+                <div class="layui-tab-item layui-show" id="movementTable">
+
+                    <blockquote class="layui-elem-quote layui-quote-nm">
+                        {{lang "admin/system/configemail/tip"}}
+                    </blockquote>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/type"}}：</label>
+                        <div class="layui-input-inline">
+                            <select class="w150" id="ac" name="email[type]" lay-filter="ac">
+                                <option value="">{{lang "select_please"}}...</option>
+                                {{range $key, $vo := .extends.ext_list}}
+                                <option value="{{$key}}" {{if eq (index (index $.config "email") "type") $key}}selected {{end}}>{{$vo}}</option>
+                                {{end}}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/time"}}：</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="email[time]" placeholder="" value="{{.config.email.time}}"
+                                class="layui-input w200">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux ml-2">{{lang "admin/system/configemail/time_tip"}}
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/nick"}}：</label>
+                        <div class="layui-input-inline">
+                            <input type="text" id="nick" name="email[nick]" placeholder=""
+                                value="{{.config.email.nick}}" class="layui-input w200">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux"></div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/test"}}：</label>
+                        <div class="layui-input-inline">
+                            <input type="text" id="test" name="email[test]" placeholder=""
+                                value="{{.config.email.test}}" class="layui-input w200">
+                        </div>
+                        <button type="button" class="layui-btn layui-btn-normal ml-2"
+                            onclick="test_email()">{{lang "admin/system/configemail/btn_test"}}</button>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/test_title"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="email[tpl][test_title]" placeholder=""
+                                value="{{.config.email.tpl.test_title}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/test_body"}}：</label>
+                        <div class="layui-input-block">
+                            <textarea name="email[tpl][test_body]"
+                                class="layui-textarea">{{.config.email.tpl.test_body}}</textarea>
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/user_reg_title"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="email[tpl][user_reg_title]" placeholder=""
+                                value="{{.config.email.tpl.user_reg_title}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/user_reg_body"}}：</label>
+                        <div class="layui-input-block">
+                            <textarea name="email[tpl][user_reg_body]"
+                                class="layui-textarea">{{.config.email.tpl.user_reg_body}}</textarea>
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/user_bind_title"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="email[tpl][user_bind_title]" placeholder=""
+                                value="{{.config.email.tpl.user_bind_title}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/user_bind_body"}}：</label>
+                        <div class="layui-input-block">
+                            <textarea name="email[tpl][user_bind_body]"
+                                class="layui-textarea">{{.config.email.tpl.user_bind_body}}</textarea>
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/user_findpass_title"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="email[tpl][user_findpass_title]" placeholder=""
+                                value="{{.config.email.tpl.user_findpass_title}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configemail/user_findpass_body"}}：</label>
+                        <div class="layui-input-block">
+                            <textarea name="email[tpl][user_findpass_body]"
+                                class="layui-textarea">{{.config.email.tpl.user_findpass_body}}</textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-tab-item">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">SMTP服务器：</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="email[phpmailer][host]" placeholder="smtp.qq.com"
+                                value="{{.config.email.phpmailer.host}}" class="layui-input w300">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">如：smtp.qq.com / smtp.163.com / smtp.gmail.com</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">SMTP端口：</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="email[phpmailer][port]" placeholder="587"
+                                value="{{.config.email.phpmailer.port}}" class="layui-input w100">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">常用：587(TLS) / 465(SSL) / 25(无加密)</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">加密方式：</label>
+                        <div class="layui-input-inline">
+                            <select name="email[phpmailer][secure]" lay-filter="secure">
+                                <option value="tls" {{if eq (index (index .config.email "phpmailer") "secure") "tls"}}selected{{end}}>TLS (STARTTLS - 端口587)</option>
+                                <option value="ssl" {{if eq (index (index .config.email "phpmailer") "secure") "ssl"}}selected{{end}}>SSL (隐式TLS - 端口465)</option>
+                                <option value="" {{if eq (index (index .config.email "phpmailer") "secure") ""}}selected{{end}}>无加密 (端口25)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">邮箱账号：</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="email[phpmailer][username]" placeholder="发件邮箱地址"
+                                value="{{.config.email.phpmailer.username}}" class="layui-input w300">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">邮箱密码/授权码：</label>
+                        <div class="layui-input-inline">
+                            <input type="password" name="email[phpmailer][password]" placeholder="SMTP授权码"
+                                value="{{.config.email.phpmailer.password}}" class="layui-input w300">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">QQ邮箱请使用授权码，非登录密码</div>
+                    </div>
+                </div>
+                {{.extends.ext_html}}
+            </div>
+
+        </div>
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit=""
+                    lay-filter="formSubmit">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript" src="/static/js/jquery.cookie.js"></script>
+<script type="text/javascript">
+    layui.use(['element', 'form', 'layer'], function () {
+        var element = layui.element
+            , form = layui.form
+            , layer = layui.layer;
+
+
+        element.on('tab(tb1)', function () {
+            $.cookie('configemail_tab', this.getAttribute('lay-id'));
+        });
+
+        if ($.cookie('configemail_tab') != null) {
+            element.tabChange('tb1', $.cookie('configemail_tab'));
+        }
+
+    });
+    function test_email() {
+        var type = $('#ac').val();
+        var test = $("#test").val();
+        var nick = $("#nick").val();
+
+        layer.msg("{{lang "wait_submit"}}", { time: 500000 });
+        $.ajax({
+            url: "{{url "system/test_email"}}",
+            type: "post",
+            dataType: "json",
+            data: { type: type, nick: nick, test: test },
+            beforeSend: function () {
+            },
+            error: function (r) {
+                layer.msg("{{lang "admin/system/configemail/test_err"}}", { time: 1800 });
+            },
+            success: function (r) {
+                layer.msg(r.msg, { time: 1800 });
+            },
+            complete: function () {
+            }
+        });
+    }
+</script>
+
+</body>
+
+</html>

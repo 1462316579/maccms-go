@@ -1,0 +1,36 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10"><div class="layui-form layui-form-pane" style="background-color: white">
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width: 180px">发现页h5地址</label>
+        <div class="layui-input-block" style="width: auto">
+            <input style="width:500px" type="text" placeholder="为空就显示专题" name="discovery_url" value="{{.config.discovery_url}}" autocomplete="off" class="layui-input">
+        </div>
+        <label class="layui-form-label">功能选择</label>
+        <div class="layui-input-block" id="api_list">
+            {{range $idx, $vo := .banner_list}}
+            <input type="checkbox" name="banner{{index $vo "name"}}" title="{{index $vo "name"}}" {{if eq (index $vo "check") "true"}}checked{{end}}>
+            {{end}}
+        </div>
+        <div class="layui-form-item center">
+            <div class="layui-input-block" style="margin-left: 0;text-align: center;margin-top: 50px">
+                <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<script>
+layui.use(['form', 'layer'], function () {
+    var $ = layui.$, layer = layui.layer, form = layui.form;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        var field = data.field;
+        $.ajax({
+            url: "save_navbar_form", type: 'post', data: field,
+            success: function (res) { layer.msg(res.msg || "成功"); },
+            error: function (e) { layer.msg("失败"); }
+        });
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

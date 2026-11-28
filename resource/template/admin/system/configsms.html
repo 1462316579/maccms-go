@@ -1,0 +1,144 @@
+{{template "admin/public/head.html" .}}
+
+<div class="page-container">
+    <form class="layui-form layui-form-pane" action="">
+        <div class="layui-tab">
+            <ul class="layui-tab-title">
+                <li class="layui-this" lay-id="configsms_1">{{lang "admin/system/configsms/title"}}</li>
+                {{range $key, $vo := .extends.ext_list}}
+                <li data-key="{{$key}}" lay-id="configsms_2">{{$vo}}</li>
+                {{end}}
+            </ul>
+            <div class="layui-tab-content">
+                <div class="layui-tab-item layui-show" id="movementTable">
+
+                    <blockquote class="layui-elem-quote layui-quote-nm">
+                        {{lang "admin/system/configsms/tip"}}
+                    </blockquote>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configsms/type"}}：</label>
+                        <div class="layui-input-inline">
+                            <select name="sms[type]">
+                                <option value="">{{lang "select_please"}}...</option>
+                                {{range $key, $vo := .extends.ext_list}}
+                                <option value="{{$key}}" {{if eq (index (index $.config "sms") "type") $key}}selected{{end}}>{{$vo}}</option>
+                                {{end}}
+                            </select>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux"></div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configsms/sign"}}：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" id="sign" name="sms[sign]" placeholder=""
+                                value="{{index (index .config "sms") "sign"}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux"></div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configsms/tpl_code_reg"}}：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" id="tpl_code_reg" name="sms[tpl_code_reg]" placeholder=""
+                                value="{{index (index .config "sms") "tpl_code_reg"}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configsms/tpl_code_tip"}}</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configsms/tpl_code_bind"}}：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" id="tpl_code_bind" name="sms[tpl_code_bind]" placeholder=""
+                                value="{{index (index .config "sms") "tpl_code_bind"}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configsms/tpl_code_tip"}}</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configsms/tpl_code_findpass"}}：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" id="tpl_code_findpass" name="sms[tpl_code_findpass]" placeholder=""
+                                value="{{index (index .config "sms") "tpl_code_findpass"}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configsms/tpl_code_tip"}}</div>
+                    </div>
+                </div>
+
+                <!-- Aliyun SMS Extension -->
+                <div class="layui-tab-item">
+                    <blockquote class="layui-elem-quote layui-quote-nm">
+                        提示信息：<br>
+                        阿里云短信：https://www.aliyun.com/product/sms<br>
+                        阿里云短信模板例子：<br>
+                        尊敬的用户，您的注册会员验证码为：${code}，请勿泄漏于他人！<br>
+                        验证码为：${code}，您正在绑定手机，若非本人操作，请勿泄露。<br>
+                        验证码为：${code}，您正在进行密码重置操作，如非本人操作，请忽略本短信！
+                    </blockquote>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">KeyId：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" name="sms[aliyun][appid]" placeholder="AccessKey ID"
+                                value="{{index (index (index .config "sms") "aliyun") "appid"}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">在阿里云控制台获取</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">KeySecret：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" name="sms[aliyun][appkey]" placeholder="AccessKey Secret"
+                                value="{{index (index (index .config "sms") "aliyun") "appkey"}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">在阿里云控制台获取</div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">测试手机号：</label>
+                        <div class="layui-input-inline w200">
+                            <input type="text" id="test_phone" placeholder="请输入手机号"
+                                class="layui-input">
+                        </div>
+                        <button type="button" class="layui-btn" onclick="test_sms()">发送测试短信</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit=""
+                    lay-filter="formSubmit">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+    function test_sms() {
+        var phone = $("#test_phone").val();
+        if (!phone) {
+            layer.msg("请填写手机号");
+            return;
+        }
+        layer.msg("{{lang "wait_submit"}}", { time: 500000 });
+        $.ajax({
+            url: "{{url "system/test_sms"}}",
+            type: "post",
+            dataType: "json",
+            data: {
+                type: $("select[name='sms[type]']").val(),
+                phone: phone,
+                template_code: $("input[name='sms[tpl_code_reg]']").val()
+            },
+            error: function (r) {
+                layer.msg("{{lang "admin/system/configsms/test_err"}}", { time: 1800 });
+            },
+            success: function (r) {
+                layer.msg(r.msg, { time: 1800 });
+            }
+        });
+    }
+</script>
+
+</body>
+
+</html>

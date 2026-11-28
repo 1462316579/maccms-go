@@ -1,0 +1,27 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <blockquote class="layui-elem-quote">{{lang "admin/adminaudit/detail"}} #{{.info.audit_id}}</blockquote>
+
+    <table class="layui-table" lay-size="sm">
+        <tbody>
+        <tr><td width="140">{{lang "admin/adminaudit/col_id"}}</td><td>{{.info.audit_id}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_admin"}}</td><td>[{{.info.admin_id}}] {{.info.admin_name}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_time"}}</td><td>{{.info.audit_time}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_ip"}}</td><td>{{.info.audit_ip}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_method"}}</td><td>{{.info.audit_method}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_route"}}</td><td>{{.info.audit_route}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_uri"}}</td><td style="word-break:break-all;">{{.info.audit_uri}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_code"}}</td><td>{{.info.audit_http_code}}</td></tr>
+        <tr><td>{{lang "admin/adminaudit/col_payload"}}</td><td>
+            <pre class="layui-code" style="white-space:pre-wrap;word-break:break-all;max-height:480px;overflow:auto;">{{.info.audit_payload}}</pre>
+        </td></tr>
+        </tbody>
+    </table>
+
+    <div class="center mgt-20">
+        <a href="javascript:history.back();" class="layui-btn layui-btn-primary">{{lang "return"}}</a>
+    </div>
+</div>
+{{template "admin/public/foot.html" .}}
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="{{.mac_lang}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>{{.title}} - {{lang "admin/backend"}}</title>
+    <link rel="stylesheet" href="/static/layui/css/layui.css?v={{.MAC_VERSION}}">
+    <link rel="stylesheet" href="/static/layui/macCmsfont/iconfont.css?v={{.MAC_VERSION}}">
+    <link rel="stylesheet" href="/static/css/admin_style.css?v={{.MAC_VERSION}}">
+    <link rel="stylesheet" href="/static/css/tailwindcssOutput.css?v={{.MAC_VERSION}}">
+    <script type="text/javascript" src="/static/js/jquery.js?v={{.MAC_VERSION}}"></script>
+    <script type="text/javascript" src="/static/layui/layui.js?v={{.MAC_VERSION}}"></script>
+    <script>
+        var ROOT_PATH="",ADMIN_PATH="/admin", MAC_VERSION="v10";
+    </script>
+</head>
+<body>
+<input type="hidden" name="__token__" id="mac_csrf_token" value="{{.Request.token}}">
+<script>
+(function () {
+    var tokenEl = document.getElementById('mac_csrf_token');
+    var token = tokenEl ? tokenEl.value : '';
+    if (!token) return;
+    window.MAC_CSRF_TOKEN = token;
+
+    function isAdminUrl(u) {
+        u = String(u || '').replace(/^[a-z]+:\/\//i, '').replace(/^[^/]+/, '');
+        return /^\/admin(\/|$)/.test(u);
+    }
+
+    if (window.jQuery) {
+        jQuery.ajaxPrefilter(function (options) {
+            if (!isAdminUrl(options.url)) return;
+            options.headers = options.headers || {};
+            options.headers['X-CSRF-Token'] = token;
+        });
+    }
+
+    if (window.fetch) {
+        var nativeFetch = window.fetch;
+        window.fetch = function (input, init) {
+            var url = typeof input === 'string' ? input : (input && input.url) || '';
+            if (isAdminUrl(url)) {
+                init = init || {};
+                var headers = new Headers(init.headers || {});
+                headers.set('X-CSRF-Token', token);
+                init.headers = headers;
+            }
+            return nativeFetch.apply(this, arguments);
+        };
+    }
+
+    function addFormToken(form) {
+        if (!form || form.querySelector('input[name="__token__"]')) return;
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = '__token__';
+        input.value = token;
+        form.appendChild(input);
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        Array.prototype.forEach.call(document.querySelectorAll('form'), addFormToken);
+    });
+})();
+</script>

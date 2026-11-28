@@ -1,0 +1,302 @@
+{{template "admin/public/head.html" .}}
+<link rel="stylesheet" href="/static/css/apexcharts.css">
+<div class="page-container main-body">
+    <div class="cont-Card">
+        <div class="cont-Card-body">
+            <div class="cont-Card-info">
+                <div class="cont-Card-Header">
+                    <span class="cont-Card-icon">
+                        <i class="layui-icon layui-icon-home"></i>
+                    </span>
+                </div>
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">{{lang "admin/index/index/menu_welcome"}}</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cont-Card mt10">
+        <div class="cont-Card-body">
+            <div class="cont-Card-Header">
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">{{lang "admin/index/welcome/today_visit"}}</h3>
+                </div>
+            </div>
+            <div class="cont-Card-Content">
+                <div class="layui-row layui-col-space15">
+                    <div class="layui-col-md3 layui-col-sm6">
+                        <div class="layui-card">
+                            <div class="layui-card-header">{{lang "admin/index/welcome/today_visit"}}</div>
+                            <div class="layui-card-body" style="font-size:24px;font-weight:bold;color:#1E9FFF;">
+                                {{$today_visit := 0}}{{if .dashboard_data}}{{$today_visit = index .dashboard_data "today_visit"}}{{end}}{{$today_visit}}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-md3 layui-col-sm6">
+                        <div class="layui-card">
+                            <div class="layui-card-header">{{lang "admin/index/welcome/today_income"}}</div>
+                            <div class="layui-card-body" style="font-size:24px;font-weight:bold;color:#FFB800;">
+                                {{$today_income := "0.00"}}{{if .dashboard_data}}{{$today_income = index .dashboard_data "today_income"}}{{end}}{{$today_income}}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-md3 layui-col-sm6">
+                        <div class="layui-card">
+                            <div class="layui-card-header">{{lang "admin/index/welcome/last_login_time"}}</div>
+                            <div class="layui-card-body" style="font-size:18px;">
+                                {{$last_login := ""}}{{if .admin}}{{$last_login = index .admin "last_login_time"}}{{end}}{{$last_login}}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-md3 layui-col-sm6">
+                        <div class="layui-card">
+                            <div class="layui-card-header">{{lang "admin/index/welcome/last_login_ip"}}</div>
+                            <div class="layui-card-body" style="font-size:18px;">
+                                {{$last_ip := ""}}{{if .admin}}{{$last_ip = index .admin "last_login_ip"}}{{end}}{{$last_ip}}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{if .show_os_guide}}
+    <div class="cont-Card mt10">
+        <div class="layui-layer layui-layer-dialog">
+            <div class="layui-layer-content" style="padding:15px;color:#FF5722;">
+                {{lang "admin/index/welcome/os_guide"}}
+            </div>
+        </div>
+    </div>
+    {{end}}
+
+    <div class="cont-Card mt10">
+        <div class="cont-Card-body">
+            <div class="cont-Card-Header">
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">{{lang "admin/index/welcome/system_status"}}</h3>
+                </div>
+            </div>
+            <div class="cont-Card-Content">
+                <table class="layui-table" lay-size="sm">
+                    <tbody>
+                        <tr>
+                            <td style="width:120px;">{{lang "admin/index/welcome/os"}}</td>
+                            <td>{{$os_name := ""}}{{if .os_data}}{{$os_name = index .os_data "os_name"}}{{end}}{{$os_name}}</td>
+                            <td style="width:120px;">{{lang "admin/index/welcome/hostname"}}</td>
+                            <td>{{$hostname := ""}}{{if .os_data}}{{$hostname = index .os_data "hostname"}}{{end}}{{$hostname}}</td>
+                        </tr>
+                        <tr>
+                            <td>{{lang "admin/index/welcome/upload_limit"}}</td>
+                            <td>{{$upload := ""}}{{if .os_data}}{{$upload = index .os_data "upload_max_filesize"}}{{end}}{{$upload}}</td>
+                            <td>{{lang "admin/index/welcome/date"}}</td>
+                            <td>{{$os_date := ""}}{{if .os_data}}{{$os_date = index .os_data "os_date"}}{{end}}{{$os_date}}</td>
+                        </tr>
+                        <tr>
+                            <td>{{lang "admin/index/welcome/php_version"}}</td>
+                            <td>Go</td>
+                            <td>{{lang "admin/index/welcome/thinkphp"}}</td>
+                            <td>GoFrame</td>
+                        </tr>
+                        <tr>
+                            <td>{{lang "admin/index/welcome/maccms_version"}}</td>
+                            <td colspan="3">{{$ver := ""}}{{if .version}}{{$ver = index .version "code"}}{{end}}{{$ver}}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                {{if .os_data}}
+                <div class="layui-row layui-col-space15 mt10">
+                    <div class="layui-col-md6">
+                        <div style="margin-bottom:5px;">CPU: {{$cpu := index .os_data "cpu"}}{{$cpu}}%</div>
+                        <div style="height:8px;background:#eee;border-radius:4px;overflow:hidden;">
+                            <div style="height:100%;width:{{$cpu}}%;background:#1E9FFF;"></div>
+                        </div>
+                        <div style="margin-top:10px;margin-bottom:5px;">{{lang "admin/index/welcome/memory"}}: {{$mem := index .os_data "memory"}}{{$mem}}%</div>
+                        <div style="height:8px;background:#eee;border-radius:4px;overflow:hidden;">
+                            <div style="height:100%;width:{{$mem}}%;background:#FFB800;"></div>
+                        </div>
+                    </div>
+                </div>
+                {{end}}
+            </div>
+        </div>
+    </div>
+
+    {{if .os_data}}
+    {{$disks := index .os_data "disk"}}
+    {{if $disks}}
+    <div class="cont-Card mt10">
+        <div class="cont-Card-body">
+            <div class="cont-Card-Header">
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">{{lang "admin/index/welcome/disk_usage"}}</h3>
+                </div>
+            </div>
+            <div class="cont-Card-Content">
+                {{range $key, $disk := $disks}}
+                <div style="margin-bottom:10px;">
+                    <div style="margin-bottom:3px;">{{index $disk "name"}} ({{index $disk "total"}} / {{index $disk "free"}})</div>
+                    <div style="height:8px;background:#eee;border-radius:4px;overflow:hidden;">
+                        <div style="height:100%;width:{{index $disk "used"}}%;background:{{if (index $disk "color")}}{{index $disk "color"}}{{else}}#1E9FFF{{end}};"></div>
+                    </div>
+                </div>
+                {{end}}
+            </div>
+        </div>
+    </div>
+    {{end}}
+    {{end}}
+
+    <div class="cont-Card mt10">
+        <div class="cont-Card-body">
+            <div class="cont-Card-Header">
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">{{lang "admin/index/welcome/register_chart"}}</h3>
+                </div>
+            </div>
+            <div class="cont-Card-Content">
+                <div id="registerChart" style="min-height:300px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cont-Card mt10">
+        <div class="cont-Card-body">
+            <div class="cont-Card-Header">
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">{{lang "admin/index/welcome/visit_chart"}}</h3>
+                </div>
+                <div class="cont-Card-Tools">
+                    <input type="text" id="visitDateRange" class="layui-input" style="width:200px;display:inline-block;" readonly>
+                </div>
+            </div>
+            <div class="cont-Card-Content">
+                <div id="visitChart" style="min-height:300px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cont-Card mt10">
+        <div class="cont-Card-body">
+            <div class="cont-Card-Header">
+                <div class="cont-Card-Content">
+                    <h3 class="cont-Card-Title">{{lang "admin/index/welcome/spider_chart"}}</h3>
+                </div>
+                <div class="cont-Card-Tools">
+                    <select id="spiderSelect" class="layui-select" style="width:150px;">
+                        {{range $key, $bot := .spider_data}}
+                        {{if eq $key "0"}}
+                        <option value="{{$key}}" selected>{{index $bot "name"}}</option>
+                        {{else}}
+                        <option value="{{$key}}">{{index $bot "name"}}</option>
+                        {{end}}
+                        {{end}}
+                    </select>
+                </div>
+            </div>
+            <div class="cont-Card-Content">
+                <div id="spiderChart" style="min-height:300px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/apexcharts.min.js"></script>
+<script>
+(function() {
+    var registerDates = [];
+    var registerCounts = [];
+    {{if .dashboard_data}}
+    {{$reg_dates := index .dashboard_data "reg_dates"}}
+    {{$reg_counts := index .dashboard_data "reg_counts"}}
+    {{if $reg_dates}}
+    {{range $key, $d := $reg_dates}}
+    registerDates.push("{{$d}}");
+    {{end}}
+    {{end}}
+    {{if $reg_counts}}
+    {{range $key, $c := $reg_counts}}
+    registerCounts.push({{$c}});
+    {{end}}
+    {{end}}
+    {{end}}
+
+    var visitDates = [];
+    var visitCounts = [];
+    {{if .dashboard_data}}
+    {{$v_dates := index .dashboard_data "visit_dates"}}
+    {{$v_counts := index .dashboard_data "visit_counts"}}
+    {{if $v_dates}}
+    {{range $key, $d := $v_dates}}
+    visitDates.push("{{$d}}");
+    {{end}}
+    {{end}}
+    {{if $v_counts}}
+    {{range $key, $c := $v_counts}}
+    visitCounts.push({{$c}});
+    {{end}}
+    {{end}}
+    {{end}}
+
+    var spiderDates = [];
+    var spiderSeries = [];
+    {{if .spider_data}}
+    {{range $key, $bot := .spider_data}}
+    {{if eq $key "0"}}
+    var spiderData0 = [];
+    {{$bot_data := index $bot "data"}}
+    {{if $bot_data}}
+    {{range $bk, $bv := $bot_data}}
+    spiderData0.push({{index $bv "num"}});
+    {{end}}
+    {{end}}
+    {{end}}
+    {{end}}
+    {{range $key, $bot := .spider_data}}
+    {{$bot_data := index $bot "data"}}
+    {{if $bot_data}}
+    {{range $bk, $bv := $bot_data}}
+    spiderDates.push("{{index $bv "date"}}");
+    {{end}}
+    {{end}}
+    {{end}}
+    {{end}}
+
+    if (typeof ApexCharts !== 'undefined') {
+        if (document.getElementById('registerChart') && registerDates.length) {
+            new ApexCharts(document.getElementById('registerChart'), {
+                chart: { type: 'line', height: 300 },
+                series: [{ name: '{{lang "admin/index/welcome/reg_count"}}', data: registerCounts }],
+                xaxis: { categories: registerDates },
+                colors: ['#1E9FFF']
+            }).render();
+        }
+        if (document.getElementById('visitChart') && visitDates.length) {
+            new ApexCharts(document.getElementById('visitChart'), {
+                chart: { type: 'area', height: 300 },
+                series: [{ name: '{{lang "admin/index/welcome/visit_count"}}', data: visitCounts }],
+                xaxis: { categories: visitDates },
+                colors: ['#FFB800']
+            }).render();
+        }
+        if (document.getElementById('spiderChart') && spiderDates.length) {
+            new ApexCharts(document.getElementById('spiderChart'), {
+                chart: { type: 'bar', height: 300 },
+                series: [{ name: '{{lang "admin/index/welcome/spider"}}', data: spiderData0 }],
+                xaxis: { categories: spiderDates },
+                colors: ['#00D68F']
+            }).render();
+        }
+    }
+
+    if (window.layui && document.getElementById('visitDateRange')) {
+        layui.use(['laydate'], function () {
+            var laydate = layui.laydate;
+            laydate.render({ elem: '#visitDateRange', range: true });
+        });
+    }
+})();
+</script>
+{{template "admin/public/foot.html" .}}

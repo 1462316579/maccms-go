@@ -1,0 +1,135 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <div class="mb-2">
+            <form class="layui-form space-x-1 space-y-1" method="post" lay-filter="LAY-notice-search-form">
+                <div class="layui-inline">
+                    <div class="layui-input-inline w150">
+                        <input type="text" name="title" placeholder="标题" autocomplete="off" class="layui-input">
+                    </div>
+                </div>
+                <div class="layui-inline">
+                    <div class="layui-input-inline w150">
+                        <select name="is_top">
+                            <option value="">请选择</option>
+                            <option value="0">否</option>
+                            <option value="1">是</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-inline">
+                    <div class="layui-input-inline w150">
+                        <select name="status">
+                            <option value="">请选择</option>
+                            <option value="0">禁用</option>
+                            <option value="1">启用</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-inline">
+                    <button class="layui-btn layui-btn-primary mgl-20 j-search" lay-submit lay-filter="LAY-notice-search"><i class="layui-icon">&#xe615;</i>搜索</button>
+                </div>
+            </form>
+        </div>
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a class="layui-btn layui-btn-primary" data-type="batchdel"><i class="layui-icon">&#xe640;</i>删除</a>
+            <a class="layui-btn layui-btn-primary" data-type="disable"><i class="layui-icon">&#xe601;</i>禁用</a>
+            <a class="layui-btn layui-btn-primary" data-type="enable"><i class="layui-icon">&#xe605;</i>启用</a>
+            <a class="layui-btn layui-btn-primary" data-type="add"><i class="layui-icon">&#xe654;</i>添加</a>
+        </div>
+    </div>
+    <table id="LAY-notice-list" lay-filter="LAY-notice-list"></table>
+    <script type="text/html" id="table-notice-list">
+        <a class="layui-badge-rim" lay-event="top">置顶</a>
+        <a class="layui-badge-rim" lay-event="sort">排序</a>
+        <a class="layui-badge-rim" lay-event="edit">编辑</a>
+        <a class="layui-badge-rim" lay-event="del">删除</a>
+    </script>
+</div>
+
+<script>
+layui.use(['table', 'form'], function () {
+    var table = layui.table, form = layui.form, $ = layui.$;
+    table.render({
+        elem: '#LAY-notice-list', url: 'view_notice_list_json', page: true, size: 'sm',
+        cols: [[
+            {type: 'checkbox'},
+            {field: 'id', title: 'ID', width: 80},
+            {field: 'title', title: '标题', width: 200},
+            {field: 'intro', title: '简介'},
+            {field: 'is_top', title: '置顶', width: 80, templet: function(d){ return d.is_top == 1 ? '是' : '否'; }},
+            {field: 'sort', title: '排序', width: 80},
+            {field: 'status', title: '状态', width: 80, templet: function(d){ return d.status == 1 ? '启用' : '禁用'; }},
+            {title: '操作', width: 150, align: 'center', toolbar: '#table-notice-list'}
+        ]]
+    });
+    form.on('submit(LAY-notice-search)', function (data) {
+        table.reload('LAY-notice-list', { where: data.field });
+    });
+    var active = {
+        batchdel: function () {
+            var checkStatus = table.checkStatus('LAY-notice-list'), checkData = checkStatus.data;
+            if (checkData.length === 0) return layer.msg('请选择数据');
+            layer.confirm('确定删除吗？', function (index) {
+                var reqData = checkData.map(item => item.id).join(",");
+                $.ajax({ url: "notice_form_delete", type: 'post', data: { ids: reqData },
+                    success: function () { layer.msg("成功"); table.reload('LAY-notice-list'); layer.close(index); }
+                });
+            });
+        },
+        disable: function () {
+            var checkStatus = table.checkStatus('LAY-notice-list'), checkData = checkStatus.data;
+            if (checkData.length === 0) return layer.msg('请选择数据');
+            layer.confirm('确定禁用所选公告吗？', function (index) {
+                var reqData = checkData.map(item => item.id).join(",");
+                $.ajax({ url: "notice_form_status_disable", type: 'post', data: { ids: reqData },
+                    success: function () { layer.msg("成功"); table.reload('LAY-notice-list'); layer.close(index); }
+                });
+            });
+        },
+        enable: function () {
+            var checkStatus = table.checkStatus('LAY-notice-list'), checkData = checkStatus.data;
+            if (checkData.length === 0) return layer.msg('请选择数据');
+            layer.confirm('确定启用所选公告吗？', function (index) {
+                var reqData = checkData.map(item => item.id).join(",");
+                $.ajax({ url: "notice_form_status_enable", type: 'post', data: { ids: reqData },
+                    success: function () { layer.msg("成功"); table.reload('LAY-notice-list'); layer.close(index); }
+                });
+            });
+        },
+        add: function () {
+            layer.open({ type: 2, title: '添加公告', content: 'view_notice_form', maxmin: true, area: ['100%', '100%'],
+                btn: ['确定', '取消'],
+                yes: function (index, layero) { var submit = layero.find('iframe').contents().find("#layuiadmin-app-form-submit"); submit.click(); }
+            });
+        }
+    };
+    $('.my-toolbar-box .layui-btn').on('click', function () { var type = $(this).data('type'); active[type] ? active[type].call(this) : ''; });
+    table.on('tool(LAY-notice-list)', function (obj) {
+        var data = obj.data;
+        if (obj.event === 'del') {
+            layer.confirm('确定删除吗？', function (index) {
+                $.ajax({ url: "notice_form_delete", type: 'post', data: { ids: data.id },
+                    success: function () { layer.msg("成功"); table.reload('LAY-notice-list'); layer.close(index); }
+                });
+            });
+        } else if (obj.event === 'edit') {
+            layer.open({ type: 2, title: '编辑公告', content: 'view_notice_form?id=' + data.id, maxmin: true, area: ['100%', '100%'],
+                btn: ['确定', '取消'],
+                yes: function (index, layero) { var submit = layero.find('iframe').contents().find("#layuiadmin-app-form-submit"); submit.click(); }
+            });
+        } else if (obj.event === 'sort') {
+            layer.open({ type: 2, title: '修改排序', content: 'view_notice_sort?id=' + data.id, area: ['300px', '200px'],
+                btn: ['确定', '取消'],
+                yes: function (index, layero) { var submit = layero.find('iframe').contents().find("#layuiadmin-app-form-submit"); submit.click(); }
+            });
+        } else if (obj.event === 'top') {
+            layer.open({ type: 2, title: '修改置顶', content: 'view_notice_top?id=' + data.id, area: ['500px', '200px'],
+                btn: ['确定', '取消'],
+                yes: function (index, layero) { var submit = layero.find('iframe').contents().find("#layuiadmin-app-form-submit"); submit.click(); }
+            });
+        }
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

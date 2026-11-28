@@ -1,0 +1,41 @@
+{{template "admin/idsapp/public/head.html" .}}
+<body>
+<div class="layui-form layui-form-pane" lay-filter="layuiadmin-form-notice"
+     id="layuiadmin-form-notice" style="padding: 20px 30px 30px 30px;">
+    <input type="hidden" name="id" value="{{.info.id}}">
+    <div class="layui-form-item">
+        <label class="layui-form-label">置顶</label>
+        <div class="layui-input-inline" style="width: auto;display: inline-flex;">
+            <input name="is_top" type="radio" value="0" title="否" {{if (toint .info.is_top) | ne 1}}checked{{end}}>
+            <input name="is_top" type="radio" value="1" title="是" {{if (toint .info.is_top) | eq 1}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">置顶第一条为公告</div>
+    </div>
+    <div class="layui-form-item layui-hide">
+        <label class="layui-form-label"></label>
+        <div class="layui-input-inline">
+            <input type="button" lay-submit lay-filter="layuiadmin-app-form-submit" id="layuiadmin-app-form-submit" value="确认" class="layui-btn">
+        </div>
+    </div>
+</div>
+{{template "admin/idsapp/public/foot.html" .}}
+<script>
+layui.use(['form'], function () {
+    var $ = layui.$, form = layui.form;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        var field = data.field;
+        var index = parent.layer.getFrameIndex(window.name);
+        $.ajax({
+            url: 'notice_form_save_top', type: 'post', data: field,
+            success: function () {
+                layer.msg('成功');
+                parent.layui.table.reload('LAY-notice-list');
+                parent.layer.close(index);
+            },
+            error: function () { layer.msg('失败'); }
+        });
+    });
+});
+</script>
+</body>
+</html>

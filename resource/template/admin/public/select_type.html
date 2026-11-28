@@ -1,0 +1,19 @@
+<form class="layui-form m10" method="post" action="{{.url}}">
+    <input type="hidden" name="col" value="{{.col}}">
+    <input type="hidden" name="ids" value="{{.ids}}">
+
+    <div class="layui-input-inline w150">
+        <select name="val">
+            <option value="">{{lang "select_type"}}</option>
+            {{range $vo := .type_tree}}
+            <option value="{{index $vo "type_id"}}" >{{index $vo "type_name"}}</option>
+            {{range $ch := (index $vo "child")}}
+            <option value="{{index $ch "type_id"}}" {{if eq (index $ch "type_id") $.val}}selected{{end}}>&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{index $ch "type_name"}}</option>
+            {{end}}
+            {{end}}
+        </select>
+    </div>
+    <div class="layui-input-inline">
+        <button type="submit" class="layui-btn" lay-submit="" refresh="{{.refresh}}" lay-filter="formSubmit">{{lang "btn_save"}}</button>
+    </div>
+</form>

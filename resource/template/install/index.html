@@ -1,0 +1,42 @@
+{{template "install/head.html" .}}
+<div class="install-box">
+
+
+    <div class="protocol-box">
+        <div class="title">{{lang "install/user_agreement_title"}}</div>
+        <div class="protocol">
+            <p>
+                {{lang "install/user_agreement"}}
+            </p>
+        </div>
+    </div>
+    <form class="layui-form layui-form-pane" action="" method="post">
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "install/lang"}}</label>
+            <div class="layui-input-inline w200 ">
+                <select class="" name="lang" lay-filter="lang" style="z-index:99999;">
+                    <option value="">{{lang "install/select_lang"}}</option>
+                    {{range $vo := .langs}}
+                    <option value="{{$vo}}" {{if eq $.lang $vo}}selected {{end}}>{{$vo}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="layui-form-mid layui-word-aux">{{lang "install/lang_tip"}}</div>
+        </div>
+    </form>
+    <div class="step-btns">
+        <a href="/install?step=2" class="layui-btn layui-btn-big layui-btn-normal">{{lang "install/user_agreement_agree"}}</a>
+    </div>
+</div>
+{{template "install/foot.html" .}}
+<script type="text/javascript">
+    var test=0;
+    layui.define(['element', 'form'], function(exports) {
+        var $ = layui.jquery, layer = layui.layer, form = layui.form;
+        form.on('select(lang)',function(data){
+            if(data.value !='') {
+                location.href = "/install?lang=" + (data.value);
+            }
+        });
+    });
+</script>

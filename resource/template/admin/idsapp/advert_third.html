@@ -1,0 +1,192 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10"><div class="layui-form layui-form-pane" style="background-color: white">
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width: 150px">广告的选择：</label>
+        <div class="layui-input-inline" style="width: auto;display: inline-flex;">
+            <input name="ad_index" lay-filter="ad_index" type="radio" value="1" title="gromore" checked>
+            <input name="ad_index" lay-filter="ad_index" type="radio" value="2" title="chuanshanjia">
+            <input name="ad_index" lay-filter="ad_index" type="radio" value="3" title="youlianghui">
+            <input name="ad_index" lay-filter="ad_index" type="radio" value="4" title="yufeng">
+        </div>
+    </div>
+    {{range $idx, $ad := .ad_list}}
+    <div name="ad" id="ad_{{index $ad "sdkId"}}" style="display: none">
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 150px">开启状态：</label>
+            <div class="layui-input-inline" style="width: auto;display: inline-flex;">
+                <input type="radio" name="adOpen{{index $ad "sdkId"}}" value="0" title="关闭" {{if eq (index $ad "adOpen") "0"}}checked{{end}}>
+                <input type="radio" name="adOpen{{index $ad "sdkId"}}" value="1" title="开启" {{if eq (index $ad "adOpen") "1"}}checked{{end}}>
+            </div>
+        </div>
+        {{if ne (index $ad "sdkId") "4"}}
+        {{/* === 通用字段（gromore/穿山甲/有量汇） === */}}
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">广告位ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="appId{{index $ad "sdkId"}}" value="{{index $ad "appId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">广告位appKey</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="appKey{{index $ad "sdkId"}}" value="{{index $ad "appKey"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">播放详情ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="detailId{{index $ad "sdkId"}}" value="{{index $ad "detailId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">播放视频ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="videoId{{index $ad "sdkId"}}" value="{{index $ad "videoId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">开屏ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="splashId{{index $ad "sdkId"}}" value="{{index $ad "splashId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">Banner广告ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="bannerId{{index $ad "sdkId"}}" value="{{index $ad "bannerId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">信息流广告ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="nativeId{{index $ad "sdkId"}}" value="{{index $ad "nativeId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">插屏广告ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="interstitialId{{index $ad "sdkId"}}" value="{{index $ad "interstitialId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">插屏广告ID2(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="interstitialId2{{index $ad "sdkId"}}" value="{{index $ad "interstitialId2"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">激励视频广告ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="rewardId{{index $ad "sdkId"}}" value="{{index $ad "rewardId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">Draw短视频广告ID(为1不开启)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="drawId{{index $ad "sdkId"}}" value="{{index $ad "drawId"}}" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        {{else}}
+        {{/* === 御风SDK专属字段 === */}}
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">应用ID (appId)</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="appId{{index $ad "sdkId"}}" value="{{index $ad "appId"}}" autocomplete="off" class="layui-input" placeholder="SDK初始化必填，如: 333857">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">开屏广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="splashId{{index $ad "sdkId"}}" value="{{index $ad "splashId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">Banner广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="bannerId{{index $ad "sdkId"}}" value="{{index $ad "bannerId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">信息流广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="nativeId{{index $ad "sdkId"}}" value="{{index $ad "nativeId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">插屏广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="interstitialId{{index $ad "sdkId"}}" value="{{index $ad "interstitialId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">插屏广告ID2</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="interstitialId2{{index $ad "sdkId"}}" value="{{index $ad "interstitialId2"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">激励视频广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="rewardId{{index $ad "sdkId"}}" value="{{index $ad "rewardId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">Draw短视频广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="drawId{{index $ad "sdkId"}}" value="{{index $ad "drawId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">贴片广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="patchId{{index $ad "sdkId"}}" value="{{index $ad "patchId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">短视频内容广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="ksContentId{{index $ad "sdkId"}}" value="{{index $ad "ksContentId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label" style="width: 180px">阅读激励广告ID</label>
+            <div class="layui-input-block" style="width: auto">
+                <input style="width:500px" type="text" name="readRewardId{{index $ad "sdkId"}}" value="{{index $ad "readRewardId"}}" autocomplete="off" class="layui-input" placeholder="留空或填1则不开启">
+            </div>
+        </div>
+        {{end}}
+        <div class="layui-form-item center">
+            <div class="layui-input-block" style="margin-left: 0;text-align: center;margin-top: 20px">
+                <button type="submit" class="layui-btn" lay-submit lay-filter="layuiadmin-app-form-submit">保 存</button>
+            </div>
+        </div>
+    </div>
+    {{end}}
+</div>
+</div>
+
+<script>
+layui.use(['form', 'layer'], function () {
+    var $ = layui.$, layer = layui.layer, form = layui.form;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        var field = data.field;
+        $.ajax({
+            url: "save_advert_third_form", type: 'post', data: field,
+            success: function (res) { layer.msg(res.msg || "成功"); },
+            error: function (e) { layer.msg("失败"); }
+        });
+    });
+    form.on('radio(ad_index)', function (data) {
+        $("div[name='ad']").each(function (key, item) {
+            if (data.value == item.id.replace('ad_', '')) {
+                item.style.display = "block";
+            } else {
+                item.style.display = "none";
+            }
+        });
+    });
+    // Show the first ad block by default
+    $("div[name='ad']").first().show();
+});
+</script>
+{{template "admin/public/foot.html" .}}

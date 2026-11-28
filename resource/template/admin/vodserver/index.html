@@ -1,0 +1,50 @@
+﻿{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "info"}}" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
+        </div>
+
+    </div>
+
+    <form class="layui-form " method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="80">{{lang "sort"}}</th>
+                <th width="80">{{lang "code"}}</th>
+                <th width="80">{{lang "status"}}</th>
+                <th width="150">{{lang "name"}}</th>
+                <th>{{lang "remarks"}}</th>
+                <th>{{lang "tip"}}</th>
+                <th width="150">{{lang "opt"}}</th>
+            </tr>
+            </thead>
+
+            {{range $vo := .list}}
+            <tr>
+                <td>{{index $vo "sort"}}</td>
+                <td>{{index $vo "from"}}</td>
+                <td>{{if eq (toint $vo.status) 1}}<span class="layui-badge layui-bg-green">{{lang "enable"}}</span>{{else}}<span class="layui-badge">{{lang "disable"}}</span>{{end}} </td>
+                <td>{{$vo.show}}</td>
+                <td>{{$vo.des}}</td>
+                <td>{{$vo.tip}}</td>
+                <td>
+                    <a class="layui-badge-rim j-iframe" data-href="" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+
+</script>
+</body>
+</html>

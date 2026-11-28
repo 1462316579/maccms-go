@@ -1,0 +1,106 @@
+{{template "admin/public/head.html" .}}
+
+<div class="page-container">
+    {{template "admin/safety/nav.html" .}}
+    <div class="layui-tab">
+        <ul class="layui-tab-title">
+            <li class="layui-this">{{lang "admin/safety/checkup_title"}}</li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="layui-tab-item layui-show">
+                <blockquote class="layui-elem-quote layui-quote-nm">
+                    {{lang "admin/safety/checkup_tip"}}
+                </blockquote>
+
+                <div class="layui-card" style="margin-bottom:16px;border-left:4px solid {{if eq .report.summary.overall "green"}}#16b777{{else if eq .report.summary.overall "red"}}#FF5722{{else}}#FFB800{{end}};">
+                    <div class="layui-card-body">
+                        <strong>{{lang "admin/safety/checkup_summary"}}：</strong>
+                        {{if eq .report.summary.overall "green"}}
+                        <span style="color:#16b777;">{{lang "admin/safety/checkup_level_green"}}</span>
+                        {{else if eq .report.summary.overall "red"}}
+                        <span style="color:#FF5722;">{{lang "admin/safety/checkup_level_red"}}</span>
+                        {{else}}
+                        <span style="color:#FFB800;">{{lang "admin/safety/checkup_level_yellow"}}</span>
+                        {{end}}
+                        <span class="layui-word-aux" style="margin-left:12px;">
+                            
+                        </span>
+                    </div>
+                </div>
+
+                <table class="layui-table" lay-skin="line">
+                    <thead>
+                        <tr>
+                            <th width="72">{{lang "admin/safety/checkup_col_level"}}</th>
+                            <th>{{lang "admin/safety/checkup_col_item"}}</th>
+                            <th>{{lang "admin/safety/checkup_col_detail"}}</th>
+                            <th>{{lang "admin/safety/checkup_col_suggest"}}</th>
+                            <th width="140">{{lang "admin/safety/checkup_col_action"}}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{range $vo := .report.items}}
+                        <tr>
+                            <td>
+                                {{if eq $vo.level "green"}}
+                                <span class="layui-badge" style="background:#16b777;">{{lang "admin/safety/checkup_badge_ok"}}</span>
+                                {{else if eq $vo.level "red"}}
+                                <span class="layui-badge">{{lang "admin/safety/checkup_badge_danger"}}</span>
+                                {{else}}
+                                <span class="layui-badge layui-bg-orange">{{lang "admin/safety/checkup_badge_warn"}}</span>
+                                {{end}}
+                            </td>
+                            <td>{{index $vo "title"}}</td>
+                            <td>{{$vo.detail}}</td>
+                            <td>{{index $vo "suggestion"}}</td>
+                            <td>
+                                {{if ne $vo.fix_action ""}}
+                                <button type="button" class="layui-btn layui-btn-xs btn-fix-one" data-action="{{index $vo "fix_action"}}">{{lang "admin/safety/checkup_btn_fix"}}</button>
+                                {{else if ne $vo.manual_url ""}}
+                                <a class="layui-btn layui-btn-primary layui-btn-xs" href="{{index $vo "manual_url"}}">{{lang "admin/safety/checkup_btn_goto"}}</a>
+                                {{else}}
+                                —
+                                {{end}}
+                            </td>
+                        </tr>
+                        {{end}}
+                    </tbody>
+                </table>
+
+                <form id="formFix" class="layui-form" method="post" action="{{url "safety/fix"}}">
+                    
+                    <input type="hidden" name="action" id="fixAction" value="">
+                    <div class="layui-form-item center" style="margin-top:20px;">
+                        <button type="button" class="layui-btn layui-btn-normal" id="btnFixRecommended">{{lang "admin/safety/checkup_btn_fix_recommended"}}</button>
+                        <button type="button" class="layui-btn" id="btnFixAll">{{lang "admin/safety/checkup_btn_fix_all"}}</button>
+                        <a class="layui-btn layui-btn-primary" href="{{url "system/config"}}">{{lang "admin/safety/checkup_btn_config"}}</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+layui.use(['layer'], function(){
+    var layer = layui.layer;
+    function submitFix(action) {
+        $('#fixAction').val(action);
+        layer.msg("{{lang "wait_submit"}}");
+        $('#formFix').submit();
+    }
+    $('#btnFixRecommended').on('click', function(){ submitFix('fix_all_recommended'); });
+    $('#btnFixAll').on('click', function(){
+        layer.confirm("{{lang "admin/safety/checkup_confirm_fix_all"}}", function(i){
+            layer.close(i);
+            submitFix('enable_all_security');
+        });
+    });
+    $('.btn-fix-one').on('click', function(){
+        submitFix($(this).data('action'));
+    });
+});
+</script>
+</body>
+</html>

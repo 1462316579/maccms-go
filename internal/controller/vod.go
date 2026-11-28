@@ -1,0 +1,1074 @@
+package controller
+
+import (
+	"encoding/json"
+	"fmt"
+	"html"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/gctx"
+	"github.com/gogf/gf/v2/util/gconv"
+
+	"maccms-go/internal/config"
+	"maccms-go/internal/service"
+	"maccms-go/internal/utils"
+)
+
+type VodController struct{}
+
+func NewVodController() *VodController {
+	return &VodController{}
+}
+
+func (c *VodController) Index(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	typeID := r.Get("type_id").Int()
+	wd := r.Get("wd").String()
+	status := r.Get("status").String()
+	lock := r.Get("lock").String()
+	level := r.Get("level").String()
+	urlFilter := r.Get("url").Int()       // 1=无地址视频
+	pointsFilter := r.Get("points").Int() // 1=需积分视频
+	repeatFilter := r.Get("repeat").Int() // 1=重名视频
+
+	var list []interface{}
+	total := 0
+
+	cfg := config.GetInstance()
+	db, err := service.GetDB()
+	if err == nil && db != nil {
+		vodTable := cfg.Database.Prefix + "vod"
+		model := db.Model(vodTable)
+
+		// 无地址视频: vod_play_from 为空（表示没有播放线路）
+		if urlFilter == 1 {
+			model = model.Where("(vod_play_from = '' OR vod_play_from IS NULL)")
+		}
+
+		// 需积分视频: 播放或下载积分 > 0
+		if pointsFilter == 1 {
+			model = model.Where("vod_points_play >", 0).WhereOr("vod_points_down >", 0)
+		}
+
+		// 重名视频: 需要关联 vod_repeat 表
+		if repeatFilter == 1 {
+			// 确保 vod_repeat 表存在并已填充
+			ensureVodRepeatTable(db, cfg.Database.Prefix)
+			repeatTable := cfg.Database.Prefix + "vod_repeat"
+			model = model.LeftJoin(repeatTable, repeatTable+".name1 = "+vodTable+".vod_name").
+				Where(repeatTable + ".name1 IS NOT NULL")
+		}
+
+		if typeID > 0 {
+			model = model.Where("type_id", typeID)
+		}
+		if wd != "" {
+			model = model.WhereLike("vod_name", "%"+wd+"%")
+		}
+		if status != "" {
+			model = model.Where("vod_status", status)
+		}
+		if lock != "" {
+			model = model.Where("vod_lock", lock)
+		}
+		if level != "" {
+			model = model.Where("vod_level", level)
+		}
+
+		total, _ = model.Count()
+		offset := (page - 1) * limit
+		records, _ := model.OrderDesc("vod_time").Limit(limit).Offset(offset).All()
+
+		// Load type names for display
+		typeTable := cfg.Database.Prefix + "type"
+		typeRecords, _ := db.Model(typeTable).Where("type_status", 1).All()
+		typeNameMap := make(map[string]string)
+		for _, tr := range typeRecords {
+			typeNameMap[tr["type_id"].String()] = tr["type_name"].String()
+		}
+
+		for _, record := range records {
+			typeID := record["type_id"].String()
+			item := g.Map{
+				"vod_id":      record["vod_id"].String(),
+				"vod_name":    record["vod_name"].String(),
+				"vod_sub":     record["vod_sub"].String(),
+				"type_id":     typeID,
+				"type_name":   typeNameMap[typeID],
+				"vod_pic":     record["vod_pic"].String(),
+				"vod_hits":    record["vod_hits"].String(),
+				"vod_score":   record["vod_score"].String(),
+				"vod_remarks": record["vod_remarks"].String(),
+				"vod_level":   record["vod_level"].String(),
+				"vod_status":  record["vod_status"].String(),
+				"vod_lock":    record["vod_lock"].String(),
+				"ismake":      record["vod_isend"].String(),
+				"vod_time":    utils.FormatTime(record["vod_time"].Int64()),
+			}
+			list = append(list, item)
+		}
+	}
+
+	if list == nil {
+		list = []interface{}{}
+	}
+
+	RenderAdminTpl(r, "admin/vod/index.html", g.Map{
+		"list":  list,
+		"total": total,
+		"limit": limit,
+		"page":  page,
+	})
+}
+
+// ensureVodRepeatTable creates and populates the vod_repeat helper table
+// for detecting duplicate video names.
+func ensureVodRepeatTable(db gdb.DB, prefix string) {
+	ctx := gctx.New()
+
+	// Create table if not exists
+	createSQL := "CREATE TABLE IF NOT EXISTS `" + prefix + "vod_repeat` (" +
+		"`id1` int(10) unsigned DEFAULT NULL," +
+		"`name1` varchar(255) NOT NULL DEFAULT ''" +
+		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+	_, _ = db.Exec(ctx, createSQL)
+
+	// Add index
+	idxSQL := "ALTER TABLE `" + prefix + "vod_repeat` ADD INDEX IF NOT EXISTS `idx_name1` (`name1`(100))"
+	_, _ = db.Exec(ctx, idxSQL)
+
+	// Clear and repopulate
+	_, _ = db.Exec(ctx, "TRUNCATE TABLE `"+prefix+"vod_repeat`")
+
+	insertSQL := "INSERT INTO `" + prefix + "vod_repeat` (" +
+		"SELECT MIN(vod_id) AS id1, vod_name AS name1 " +
+		"FROM `" + prefix + "vod` " +
+		"WHERE vod_recycle_time = 0 " +
+		"GROUP BY vod_name " +
+		"HAVING COUNT(vod_name) > 1" +
+		")"
+	_, _ = db.Exec(ctx, insertSQL)
+}
+
+func (c *VodController) Info(r *ghttp.Request) {
+	id := r.Get("id").Int()
+	info := g.Map{
+		"vod_id":           "0",
+		"vod_level":        "0",
+		"vod_status":       "0",
+		"vod_lock":         "0",
+		"vod_publish_time": "0",
+	}
+	if id > 0 {
+		db, err := service.GetDB()
+		if err == nil && db != nil {
+			cfg := config.GetInstance()
+			tableName := cfg.Database.Prefix + "vod"
+			record, err := db.Model(tableName).Where("vod_id", id).One()
+			if err == nil && record != nil {
+				for k, v := range record {
+					// type_id must stay integer for template comparison with type_tree
+					if k == "type_id" {
+						info[k] = v.Int()
+					} else {
+						info[k] = v.String()
+					}
+				}
+			}
+		}
+	}
+
+	// Parse play/down lists: try JSON format first, fallback to $$$-separated format
+	vodPlayFrom := gconv.String(info["vod_play_from"])
+	vodDownList_from := gconv.String(info["vod_down_from"])
+
+	var vodPlayList []map[string]string
+	if strings.HasPrefix(strings.TrimSpace(vodPlayFrom), "[") {
+		vodPlayList = ParseSourceList(vodPlayFrom)
+	} else {
+		vodPlayList = ParsePlayDownList(
+			vodPlayFrom,
+			gconv.String(info["vod_play_url"]),
+			gconv.String(info["vod_play_server"]),
+			gconv.String(info["vod_play_note"]),
+		)
+	}
+
+	var vodDownList []map[string]string
+	if strings.HasPrefix(strings.TrimSpace(vodDownList_from), "[") {
+		vodDownList = ParseSourceList(vodDownList_from)
+	} else {
+		vodDownList = ParsePlayDownList(
+			vodDownList_from,
+			gconv.String(info["vod_down_url"]),
+			gconv.String(info["vod_down_server"]),
+			gconv.String(info["vod_down_note"]),
+		)
+	}
+
+	// Load player/downer/server lists from config
+	playerList := LoadConfigList("vodplayer")
+	downerList := LoadConfigList("voddowner")
+	serverList := LoadConfigList("vodserver")
+
+	RenderAdminTpl(r, "admin/vod/info.html", g.Map{
+		"info":          info,
+		"type_tree":     GetTypeTree(),
+		"vod_play_list": vodPlayList,
+		"vod_down_list": vodDownList,
+		"player_list":   playerList,
+		"downer_list":   downerList,
+		"server_list":   serverList,
+	})
+}
+
+// parsePlayDownList parses $$$-separated play/down fields into a list of maps.
+// Mirrors PHP model Vod::infoData parsing of vod_play_list / vod_down_list.
+// sid field starts from 1 to match PHP mac_play_list which uses $k+1 as key.
+func ParsePlayDownList(fromStr, urlStr, serverStr, noteStr string) []map[string]string {
+	fromArr := strings.Split(fromStr, "$$$")
+	urlArr := strings.Split(urlStr, "$$$")
+	serverArr := strings.Split(serverStr, "$$$")
+	noteArr := strings.Split(noteStr, "$$$")
+
+	maxLen := len(fromArr)
+	if len(urlArr) > maxLen {
+		maxLen = len(urlArr)
+	}
+
+	var list []map[string]string
+	for i := 0; i < maxLen; i++ {
+		from := ""
+		if i < len(fromArr) {
+			from = strings.TrimSpace(fromArr[i])
+		}
+		if from == "" {
+			continue
+		}
+		url := ""
+		if i < len(urlArr) {
+			url = urlArr[i]
+		}
+		// Convert # to newlines for textarea display (mirrors PHP mac_str_correct)
+		url = strings.ReplaceAll(url, "#", "\n")
+		server := ""
+		if i < len(serverArr) {
+			server = serverArr[i]
+		}
+		note := ""
+		if i < len(noteArr) {
+			note = noteArr[i]
+		}
+		list = append(list, map[string]string{
+			"sid":    fmt.Sprintf("%d", i+1),
+			"from":   from,
+			"url":    url,
+			"server": server,
+			"note":   note,
+		})
+	}
+	if list == nil {
+		list = []map[string]string{}
+	}
+	return list
+}
+
+// sourceGroup represents a single play/down/chapter source group in JSON format.
+type sourceGroup struct {
+	From   string `json:"from"`
+	Server string `json:"server"`
+	Note   string `json:"note"`
+	URL    string `json:"url"`
+}
+
+// ParseSourceList parses a JSON string into a list of source group maps.
+// Falls back to $$$-separated parsing if the string is not valid JSON.
+// The jsonStr should be stored in the *_from field (e.g. vod_play_from, manga_chapter_from).
+// For backward compatibility, if jsonStr is not JSON, it falls back to ParsePlayDownList
+// using the four separate $$$-separated fields.
+func ParseSourceList(jsonStr string) []map[string]string {
+	jsonStr = strings.TrimSpace(jsonStr)
+	if jsonStr == "" || jsonStr == "[]" {
+		return []map[string]string{}
+	}
+
+	// Try JSON parsing first
+	if strings.HasPrefix(jsonStr, "[") {
+		var groups []sourceGroup
+		if err := json.Unmarshal([]byte(jsonStr), &groups); err == nil {
+			list := []map[string]string{}
+			for i, g := range groups {
+				url := g.URL
+				// Remove any stray \r characters
+				url = strings.ReplaceAll(url, "\r", "")
+				// Convert # to newlines for textarea display
+				url = strings.ReplaceAll(url, "#", "\n")
+				list = append(list, map[string]string{
+					"sid":    fmt.Sprintf("%d", i+1),
+					"from":   g.From,
+					"url":    url,
+					"server": g.Server,
+					"note":   g.Note,
+				})
+			}
+			return list
+		}
+	}
+
+	// Fallback: parse as $$$-separated format (original maccmsv10 format)
+	// This handles data imported via receive API or external crawlers
+	if strings.Contains(jsonStr, "$$$") || !strings.HasPrefix(jsonStr, "[") {
+		froms := strings.Split(jsonStr, "$$$")
+		list := []map[string]string{}
+		for i, from := range froms {
+			from = strings.TrimSpace(from)
+			if from == "" {
+				continue
+			}
+			list = append(list, map[string]string{
+				"sid":    fmt.Sprintf("%d", i+1),
+				"from":   from,
+				"url":    "",
+				"server": "",
+				"note":   "",
+			})
+		}
+		if len(list) > 0 {
+			return list
+		}
+	}
+
+	return []map[string]string{}
+}
+
+// ParseSourceListLegacy provides backward-compatible parsing using $$$-separated fields.
+// Used when data is stored in the old format (separate from/url/server/note fields).
+func ParseSourceListLegacy(fromStr, urlStr, serverStr, noteStr string) []map[string]string {
+	return ParsePlayDownList(fromStr, urlStr, serverStr, noteStr)
+}
+
+// SerializeSourceList converts parallel arrays of form fields into a JSON string.
+// URL newlines are converted to # for storage (matching original maccms format).
+func SerializeSourceList(froms, urls, servers, notes []string) string {
+	maxLen := len(froms)
+	if len(urls) > maxLen {
+		maxLen = len(urls)
+	}
+	if len(servers) > maxLen {
+		maxLen = len(servers)
+	}
+	if len(notes) > maxLen {
+		maxLen = len(notes)
+	}
+
+	groups := []sourceGroup{}
+	for i := 0; i < maxLen; i++ {
+		g := sourceGroup{}
+		if i < len(froms) {
+			g.From = strings.TrimSpace(froms[i])
+		}
+		if g.From == "" {
+			continue
+		}
+		if i < len(urls) {
+			// Convert newlines to # for storage, remove \r
+			g.URL = strings.ReplaceAll(urls[i], "\r", "")
+			g.URL = strings.ReplaceAll(g.URL, "\n", "#")
+		}
+		if i < len(servers) {
+			g.Server = servers[i]
+		}
+		if i < len(notes) {
+			g.Note = notes[i]
+		}
+		groups = append(groups, g)
+	}
+
+	b, _ := json.Marshal(groups)
+	return string(b)
+}
+
+// SerializeSourceListSimple converts from/url/note arrays (no server) into JSON.
+// Used by manga and novel modules which don't have a server field.
+func SerializeSourceListSimple(froms, urls, notes []string) string {
+	return SerializeSourceList(froms, urls, nil, notes)
+}
+
+// loadConfigList loads player/downer/server config from maccms_config.json
+// and returns a sorted list (sorted by sort desc, status=1 first).
+// Mirrors PHP assignBaseListByConfig().
+func LoadConfigList(key string) []map[string]interface{} {
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil {
+		return []map[string]interface{}{}
+	}
+	items, _ := cfgData[key].(map[string]interface{})
+	if items == nil {
+		return []map[string]interface{}{}
+	}
+
+	var list []map[string]interface{}
+	for k, v := range items {
+		if m, ok := v.(map[string]interface{}); ok {
+			m["from"] = k
+			list = append(list, m)
+		}
+	}
+
+	// Sort by sort desc (mirrors PHP mac_multisort)
+	sort.SliceStable(list, func(i, j int) bool {
+		si := gconv.Int(list[i]["sort"])
+		sj := gconv.Int(list[j]["sort"])
+		return si > sj
+	})
+
+	if list == nil {
+		list = []map[string]interface{}{}
+	}
+	return list
+}
+
+func (c *VodController) Save(r *ghttp.Request) {
+	id := r.Get("vod_id").Int()
+	cfg := config.GetInstance()
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	tableName := cfg.Database.Prefix + "vod"
+
+	// Ensure mediumtext NOT NULL fields have at least an empty string
+	vodContent := r.Get("vod_content").String()
+	vodPlayUrl := r.Get("vod_play_url").String()
+	vodDownUrl := r.Get("vod_down_url").String()
+	vodPlotName := r.Get("vod_plot_name").String()
+	vodPlotDetail := r.Get("vod_plot_detail").String()
+
+	data := g.Map{
+		"vod_name":         r.Get("vod_name").String(),
+		"vod_sub":          r.Get("vod_sub").String(),
+		"vod_en":           r.Get("vod_en").String(),
+		"vod_tag":          r.Get("vod_tag").String(),
+		"vod_remarks":      r.Get("vod_remarks").String(),
+		"vod_director":     r.Get("vod_director").String(),
+		"vod_actor":        r.Get("vod_actor").String(),
+		"vod_pic":          r.Get("vod_pic").String(),
+		"vod_pic_thumb":    r.Get("vod_pic_thumb").String(),
+		"vod_content":      vodContent,
+		"vod_pic_original": "",
+		"vod_hits":         r.Get("vod_hits").Int(),
+		"vod_score":        r.Get("vod_score").Float64(),
+		"vod_douban_id":    r.Get("vod_douban_id").Int(),
+		"vod_douban_score": r.Get("vod_douban_score").Float64(),
+		"type_id":          r.Get("type_id").Int(),
+		"type_id_1":        0,
+		"vod_status":       r.Get("vod_status").Int(),
+		"vod_lock":         r.Get("vod_lock").Int(),
+		"vod_isend":        r.Get("vod_isend").Int(),
+		"vod_level":        r.Get("vod_level").Int(),
+		"vod_year":         r.Get("vod_year").String(),
+		"vod_area":         r.Get("vod_area").String(),
+		"vod_lang":         r.Get("vod_lang").String(),
+		"vod_play_from": SerializeSourceList(
+			r.Get("vod_play_from").Strings(),
+			r.Get("vod_play_url").Strings(),
+			r.Get("vod_play_server").Strings(),
+			r.Get("vod_play_note").Strings(),
+		),
+		"vod_down_from": SerializeSourceList(
+			r.Get("vod_down_from").Strings(),
+			r.Get("vod_down_url").Strings(),
+			r.Get("vod_down_server").Strings(),
+			r.Get("vod_down_note").Strings(),
+		),
+		"vod_play_url":       vodPlayUrl,
+		"vod_down_url":       vodDownUrl,
+		"vod_play_server":    r.Get("vod_play_server").String(),
+		"vod_play_note":      r.Get("vod_play_note").String(),
+		"vod_down_server":    r.Get("vod_down_server").String(),
+		"vod_down_note":      r.Get("vod_down_note").String(),
+		"vod_serial":         "",
+		"vod_version":        "",
+		"vod_state":          "",
+		"vod_author":         "",
+		"vod_jumpurl":        "",
+		"vod_tpl":            "",
+		"vod_tpl_play":       "",
+		"vod_tpl_down":       "",
+		"vod_plot":           r.Get("vod_plot").Int(),
+		"vod_plot_name":      vodPlotName,
+		"vod_plot_detail":    vodPlotDetail,
+		"vod_tv":             "",
+		"vod_weekday":        "",
+		"vod_up":             0,
+		"vod_down":           0,
+		"vod_score_all":      0,
+		"vod_score_num":      0,
+		"vod_time_hits":      0,
+		"vod_time_make":      0,
+		"vod_recycle_time":   0,
+		"vod_trysee":         0,
+		"vod_pwd":            "",
+		"vod_pwd_url":        "",
+		"vod_pwd_play":       "",
+		"vod_pwd_play_url":   "",
+		"vod_pwd_down":       "",
+		"vod_pwd_down_url":   "",
+		"vod_audit_remark":   "",
+		"vod_share_count":    0,
+		"vod_class":          "",
+		"vod_pic_screenshot": "",
+		"vod_reurl":          "",
+		"vod_rel_vod":        "",
+		"vod_rel_art":        "",
+	}
+
+	if data["vod_name"].(string) == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "视频名称不能为空"})
+		return
+	}
+
+	// 查询父分类 ID (type_id_1)
+	typeID := data["type_id"].(int)
+	if typeID > 0 {
+		typeTable := cfg.Database.Prefix + "type"
+		typeRecord, _ := db.Model(typeTable).Where("type_id", typeID).One()
+		if typeRecord != nil {
+			data["type_id_1"] = typeRecord["type_pid"].Int()
+		}
+	}
+
+	if id > 0 {
+		data["vod_time"] = time.Now().Unix()
+		_, err = db.Model(tableName).Where("vod_id", id).Data(data).Update()
+	} else {
+		data["vod_time"] = time.Now().Unix()
+		data["vod_time_add"] = time.Now().Unix()
+		_, err = db.Model(tableName).Data(data).Insert()
+	}
+
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+}
+
+func (c *VodController) Del(r *ghttp.Request) {
+	ids := r.Get("ids").Ints()
+	if len(ids) == 0 {
+		id := r.Get("id").Int()
+		if id > 0 {
+			ids = []int{id}
+		}
+	}
+
+	if len(ids) == 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要删除的记录"})
+		return
+	}
+
+	cfg := config.GetInstance()
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	tableName := cfg.Database.Prefix + "vod"
+	_, err = db.Model(tableName).WhereIn("vod_id", ids).Delete()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
+}
+
+// Field updates a single field for one or more vod records.
+// Used by the admin list page switches (e.g. vod_level, vod_status).
+func (c *VodController) Field(r *ghttp.Request) {
+	ids := r.Get("ids").String()
+	col := r.Get("col").String()
+	val := r.Get("val").String()
+
+	if ids == "" {
+		ids = r.Get("id").String()
+	}
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+
+	// Only allow safe columns
+	allowedCols := map[string]bool{
+		"vod_level":  true,
+		"vod_status": true,
+		"vod_lock":   true,
+		"vod_isend":  true,
+		"type_id":    true,
+	}
+	if !allowedCols[col] {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "不允许更新该字段"})
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	cfg := config.GetInstance()
+	tableName := cfg.Database.Prefix + "vod"
+	idList := strings.Split(ids, ",")
+
+	data := g.Map{col: val}
+
+	// If updating type_id, also update type_id_1 (parent category)
+	if col == "type_id" {
+		typeID := gconv.Int(val)
+		if typeID > 0 {
+			typeTable := cfg.Database.Prefix + "type"
+			typeRecord, _ := db.Model(typeTable).Where("type_id", typeID).One()
+			if typeRecord != nil {
+				data["type_id_1"] = typeRecord["type_pid"].Int()
+			}
+		}
+	}
+
+	_, err = db.Model(tableName).WhereIn("vod_id", idList).Data(data).Update()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "更新失败: " + err.Error()})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "更新成功"})
+}
+
+// BatchPage renders the batch operations form page for vod (mid=1, 视频).
+// Provides type_tree with video categories (type_mid=1), player_list and downer_list
+// (already auto-injected by RenderAdminTpl from config).
+func (c *VodController) BatchPage(r *ghttp.Request) {
+	RenderAdminTpl(r, "admin/vod/batch.html", g.Map{
+		"type_tree": GetTypeTree(),
+	})
+}
+
+// Batch POST handler for vod – applies field updates to a set of vod_id records.
+// Mirrors DramaController.Batch: accepts ids[], ct (column), val (new value).
+func (c *VodController) Batch(r *ghttp.Request) {
+	ids := r.Get("ids").Strings()
+	if len(ids) == 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要操作的记录"})
+		return
+	}
+
+	cfg := config.GetInstance()
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	tableName := cfg.Database.Prefix + "vod"
+	ct := r.Get("ct").String()
+	val := r.Get("val").String()
+
+	if ct == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+
+	_, err = db.Model(tableName).WhereIn("vod_id", ids).Data(g.Map{ct: val}).Update()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "批量操作失败: " + err.Error()})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "批量操作成功"})
+}
+
+func GetTypeTree() []g.Map {
+	return getTypeTree()
+}
+
+func getTypeTree() []g.Map {
+	var result []g.Map
+	cfg := config.GetInstance()
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return result
+	}
+
+	typeTable := cfg.Database.Prefix + "type"
+	records, _ := db.Model(typeTable).Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id").All()
+	for _, record := range records {
+		item := g.Map{
+			"type_id":   record["type_id"].String(),
+			"type_name": record["type_name"].String(),
+			"type_mid":  record["type_mid"].Int(),
+		}
+		children, _ := db.Model(typeTable).Where("type_pid", record["type_id"]).OrderAsc("type_sort").OrderAsc("type_id").All()
+		var childList []g.Map
+		for _, child := range children {
+			childList = append(childList, g.Map{
+				"type_id":   child["type_id"].String(),
+				"type_name": child["type_name"].String(),
+				"type_mid":  child["type_mid"].Int(),
+			})
+		}
+		item["child"] = childList
+		result = append(result, item)
+	}
+	return result
+}
+
+func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, typeID int, wd string) string {
+	var typeOptions string
+	typeOptions += `<option value="">全部分类</option>`
+	for _, t := range typeTree {
+		tid := t["type_id"]
+		tname := html.EscapeString(fmt.Sprintf("%v", t["type_name"]))
+		selected := ""
+		if fmt.Sprintf("%v", tid) == fmt.Sprintf("%v", typeID) {
+			selected = "selected"
+		}
+		typeOptions += fmt.Sprintf(`<option value="%v" %s>%v</option>`, tid, selected, tname)
+		if children, ok := t["child"].([]g.Map); ok {
+			for _, c := range children {
+				cid := c["type_id"]
+				cname := html.EscapeString(fmt.Sprintf("%v", c["type_name"]))
+				childSelected := ""
+				if fmt.Sprintf("%v", cid) == fmt.Sprintf("%v", typeID) {
+					childSelected = "selected"
+				}
+				typeOptions += fmt.Sprintf(`<option value="%v" %s>└ %v</option>`, cid, childSelected, cname)
+			}
+		}
+	}
+
+	var rowsHTML string
+	for _, item := range list {
+		id := item["vod_id"]
+		name := html.EscapeString(fmt.Sprintf("%v", item["vod_name"]))
+		sub := item["vod_sub"]
+		typeId := item["type_id"]
+		pic := item["vod_pic"]
+		hits := item["vod_hits"]
+		score := item["vod_score"]
+		remarks := item["vod_remarks"]
+		time := html.EscapeString(fmt.Sprintf("%v", item["vod_time"]))
+
+		picHTML := ""
+		if pic != nil && fmt.Sprintf("%v", pic) != "" {
+			picHTML = fmt.Sprintf(`<img src="%v" alt="" style="width:50px;height:50px;object-fit:cover;border-radius:3px;">`, pic)
+		}
+
+		subHTML := ""
+		if sub != nil && fmt.Sprintf("%v", sub) != "" {
+			subHTML = fmt.Sprintf(`<span style="color:#999;font-size:12px;">%v</span>`, html.EscapeString(fmt.Sprintf("%v", sub)))
+		}
+
+		rowsHTML += fmt.Sprintf(`<tr>
+            <td><input type="checkbox" class="row-checkbox" value="%v"></td>
+            <td>%v</td>
+            <td><a href="/admin/vod/info?id=%v" style="color:#ffb800;">%v</a> %v</td>
+            <td>%v</td>
+            <td>%s</td>
+            <td>%v</td>
+            <td>%v</td>
+            <td>%v</td>
+            <td>%v</td>
+            <td>
+                <a href="/admin/vod/info?id=%v" class="btn btn-default btn-sm">编辑</a>
+                <button class="btn btn-danger btn-sm" onclick="deleteVod(%v)">删除</button>
+            </td>
+        </tr>`, id, id, id, name, subHTML, typeId, picHTML, hits, score, remarks, time, id, id)
+	}
+
+	if rowsHTML == "" {
+		rowsHTML = `<tr><td colspan="10" style="text-align:center;color:#999;padding:40px;">暂无数据</td></tr>`
+	}
+
+	totalPages := total / limit
+	if total%limit > 0 {
+		totalPages++
+	}
+	if totalPages == 0 {
+		totalPages = 1
+	}
+
+	var paginationHTML string
+	if page > 1 {
+		paginationHTML += fmt.Sprintf(`<a href="?page=%d&wd=%s&type_id=%d">上一页</a>`, page-1, html.EscapeString(wd), typeID)
+	}
+	if page < totalPages {
+		paginationHTML += fmt.Sprintf(`<a href="?page=%d&wd=%s&type_id=%d">下一页</a>`, page+1, html.EscapeString(wd), typeID)
+	}
+	paginationHTML += fmt.Sprintf(`<span>共 %d 条记录 / 第 %d/%d 页</span>`, total, page, totalPages)
+
+	return fmt.Sprintf(`<div class="content-card">
+    <div class="card-header"><h3>视频管理</h3></div>
+    <div class="search-form">
+        <input type="text" id="search-wd" placeholder="请输入视频名称" value="%s">
+        <select id="search-type">%s</select>
+        <button class="btn btn-primary" onclick="searchVod()"><i class="layui-icon layui-icon-search"></i> 搜索</button>
+        <button class="btn btn-default" onclick="resetSearch()">重置</button>
+    </div>
+    <div class="table-toolbar">
+        <a href="/admin/vod/info" class="btn btn-primary"><i class="layui-icon layui-icon-add-1"></i> 新增视频</a>
+        <button class="btn btn-danger" onclick="batchDelete()"><i class="layui-icon layui-icon-delete"></i> 批量删除</button>
+    </div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th width="40"><input type="checkbox" id="select-all"></th>
+                <th width="60">ID</th>
+                <th>视频名称</th>
+                <th width="100">分类</th>
+                <th width="100">图片</th>
+                <th width="80">点击</th>
+                <th width="80">评分</th>
+                <th width="100">备注</th>
+                <th width="140">更新时间</th>
+                <th width="140">操作</th>
+            </tr>
+        </thead>
+        <tbody>%s</tbody>
+    </table>
+    <div class="pagination">%s</div>
+</div>
+<script>
+    function searchVod() {
+        var wd = document.getElementById('search-wd').value;
+        var typeId = document.getElementById('search-type').value;
+        var url = '/admin/vod/data?page=1';
+        if (wd) url += '&wd=' + encodeURIComponent(wd);
+        if (typeId) url += '&type_id=' + typeId;
+        window.location.href = url;
+    }
+    function resetSearch() { window.location.href = '/admin/vod/data'; }
+    function deleteVod(id) {
+        if (confirm('确定删除此视频吗？')) {
+            fetch('/admin/vod/del', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: 'ids=' + id
+            }).then(r => r.json()).then(data => {
+                if (data.code === 1) location.reload();
+                else alert(data.msg);
+            });
+        }
+    }
+    function batchDelete() {
+        var ids = [];
+        document.querySelectorAll('.row-checkbox:checked').forEach(cb => ids.push(cb.value));
+        if (ids.length === 0) { alert('请先选择要删除的记录'); return; }
+        if (confirm('确定删除选中的 ' + ids.length + ' 条记录吗？')) {
+            fetch('/admin/vod/del', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: 'ids=' + ids.join(',')
+            }).then(r => r.json()).then(data => {
+                if (data.code === 1) location.reload();
+                else alert(data.msg);
+            });
+        }
+    }
+    document.getElementById('select-all').addEventListener('change', function(){
+        document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = this.checked);
+    });
+</script>`, html.EscapeString(wd), typeOptions, rowsHTML, paginationHTML)
+}
+
+func buildVodFormPage(info g.Map, typeTree []g.Map) string {
+	var typeOptions string
+	for _, t := range typeTree {
+		tid := t["type_id"]
+		tname := html.EscapeString(fmt.Sprintf("%v", t["type_name"]))
+		selected := ""
+		if info != nil && info["type_id"] == tid {
+			selected = "selected"
+		}
+		typeOptions += fmt.Sprintf(`<option value="%v" %s>%v</option>`, tid, selected, tname)
+		if children, ok := t["child"].([]g.Map); ok {
+			for _, c := range children {
+				cid := c["type_id"]
+				cname := html.EscapeString(fmt.Sprintf("%v", c["type_name"]))
+				childSelected := ""
+				if info != nil && info["type_id"] == cid {
+					childSelected = "selected"
+				}
+				typeOptions += fmt.Sprintf(`<option value="%v" %s>└ %v</option>`, cid, childSelected, cname)
+			}
+		}
+	}
+
+	var id, name, sub, en, pic, picThumb, content, remarks, director, actor, year, area, lang string
+	var hits int
+	var score float64
+	var status, lock, isend int
+
+	if info != nil {
+		id = fmt.Sprintf("%v", info["vod_id"])
+		name = html.EscapeString(fmt.Sprintf("%v", info["vod_name"]))
+		sub = html.EscapeString(fmt.Sprintf("%v", info["vod_sub"]))
+		en = html.EscapeString(fmt.Sprintf("%v", info["vod_en"]))
+		pic = html.EscapeString(fmt.Sprintf("%v", info["vod_pic"]))
+		picThumb = html.EscapeString(fmt.Sprintf("%v", info["vod_pic_thumb"]))
+		content = html.EscapeString(fmt.Sprintf("%v", info["vod_content"]))
+		remarks = html.EscapeString(fmt.Sprintf("%v", info["vod_remarks"]))
+		director = html.EscapeString(fmt.Sprintf("%v", info["vod_director"]))
+		actor = html.EscapeString(fmt.Sprintf("%v", info["vod_actor"]))
+		year = html.EscapeString(fmt.Sprintf("%v", info["vod_year"]))
+		area = html.EscapeString(fmt.Sprintf("%v", info["vod_area"]))
+		lang = html.EscapeString(fmt.Sprintf("%v", info["vod_lang"]))
+		if v, ok := info["vod_hits"]; ok {
+			hits = toInt(v)
+		}
+		if v, ok := info["vod_score"]; ok {
+			score = toFloat64(v)
+		}
+		if v, ok := info["vod_status"]; ok {
+			status = toInt(v)
+		}
+		if v, ok := info["vod_lock"]; ok {
+			lock = toInt(v)
+		}
+		if v, ok := info["vod_isend"]; ok {
+			isend = toInt(v)
+		}
+	}
+
+	statusOptions := ""
+	if status == 1 {
+		statusOptions = `<option value="1" selected>正常</option><option value="0">禁用</option>`
+	} else {
+		statusOptions = `<option value="1">正常</option><option value="0" selected>禁用</option>`
+	}
+
+	lockOptions := ""
+	if lock == 1 {
+		lockOptions = `<option value="0">未锁定</option><option value="1" selected>已锁定</option>`
+	} else {
+		lockOptions = `<option value="0" selected>未锁定</option><option value="1">已锁定</option>`
+	}
+
+	isendOptions := ""
+	if isend == 1 {
+		isendOptions = `<option value="0">连载</option><option value="1" selected>完结</option>`
+	} else {
+		isendOptions = `<option value="0" selected>连载</option><option value="1">完结</option>`
+	}
+
+	title := "新增"
+	if info != nil && info["vod_id"] != nil {
+		title = "编辑"
+	}
+
+	return fmt.Sprintf(`<div class="content-card">
+    <div class="card-header"><h3>%s视频</h3></div>
+    <form id="vod-form" onsubmit="return saveVod(event)">
+        <input type="hidden" name="vod_id" value="%s">
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:20px;">
+            <div>
+                <div class="form-group"><label>视频名称 *</label><input type="text" name="vod_name" value="%s" required></div>
+                <div class="form-group"><label>副标题</label><input type="text" name="vod_sub" value="%s"></div>
+                <div class="form-group"><label>拼音</label><input type="text" name="vod_en" value="%s"></div>
+                <div class="form-group"><label>分类</label><select name="type_id">%s</select></div>
+                <div class="form-group"><label>视频图片</label><input type="text" name="vod_pic" value="%s"></div>
+                <div class="form-group"><label>缩略图</label><input type="text" name="vod_pic_thumb" value="%s"></div>
+            </div>
+            <div>
+                <div class="form-group"><label>导演</label><input type="text" name="vod_director" value="%s"></div>
+                <div class="form-group"><label>演员</label><input type="text" name="vod_actor" value="%s"></div>
+                <div class="form-group"><label>地区</label><input type="text" name="vod_area" value="%s"></div>
+                <div class="form-group"><label>语言</label><input type="text" name="vod_lang" value="%s"></div>
+                <div class="form-group"><label>年份</label><input type="text" name="vod_year" value="%s"></div>
+                <div class="form-group"><label>评分</label><input type="number" step="0.1" name="vod_score" value="%.1f" style="width:100px;"></div>
+                <div class="form-group"><label>点击量</label><input type="number" name="vod_hits" value="%d" style="width:100px;"></div>
+            </div>
+        </div>
+        <div class="form-group"><label>状态</label><select name="vod_status">%s</select></div>
+        <div class="form-group"><label>锁定</label><select name="vod_lock">%s</select></div>
+        <div class="form-group"><label>是否完结</label><select name="vod_isend">%s</select></div>
+        <div class="form-group"><label>备注</label><input type="text" name="vod_remarks" value="%s"></div>
+        <div class="form-group"><label>视频介绍</label><textarea name="vod_content">%s</textarea></div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">保存</button>
+            <a href="/admin/vod/data" class="btn btn-default">取消</a>
+        </div>
+    </form>
+</div>
+<script>
+    function saveVod(e) {
+        e.preventDefault();
+        var form = document.getElementById('vod-form');
+        var formData = new FormData(form);
+        fetch('/admin/vod/save', {
+            method: 'POST',
+            body: formData
+        }).then(r => r.json()).then(data => {
+            if (data.code === 1) {
+                alert('保存成功');
+                window.location.href = '/admin/vod/data';
+            } else {
+                alert(data.msg);
+            }
+        });
+        return false;
+    }
+</script>`, title, id, name, sub, en, typeOptions, pic, picThumb, director, actor, area, lang, year, score, hits, statusOptions, lockOptions, isendOptions, remarks, content)
+}
+
+func toInt(v interface{}) int {
+	switch val := v.(type) {
+	case int:
+		return val
+	case int64:
+		return int(val)
+	case float64:
+		return int(val)
+	case string:
+		var i int
+		fmt.Sscanf(val, "%d", &i)
+		return i
+	}
+	return 0
+}
+
+func toFloat64(v interface{}) float64 {
+	switch val := v.(type) {
+	case float64:
+		return val
+	case int:
+		return float64(val)
+	case int64:
+		return float64(val)
+	case string:
+		var f float64
+		fmt.Sscanf(val, "%f", &f)
+		return f
+	}
+	return 0
+}

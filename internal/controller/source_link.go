@@ -1,0 +1,81 @@
+package controller
+
+import (
+	"encoding/base64"
+	"strings"
+)
+
+// normalizeSourceFrom keeps source/player codes stable and maps placeholder
+// values used by the admin forms to an explicit "direct" source.
+//
+// Video sources use the configurable player code stored in the *_from field.
+// Novel and manga sources additionally allow a direct link, which is stored
+// with the reserved code "direct" so readers can render it without a parser.
+func normalizeSourceFrom(from string) string {
+	from = strings.TrimSpace(from)
+	if from == "" || from == "no" || strings.EqualFold(from, "direct") {
+		return "direct"
+	}
+	return from
+}
+
+// decodeSourceURL decodes a single URL that was stored in an encoded form.
+// Supported encoded forms:
+//   - PLAYER-CODE-base64(<url>)
+//   - raw base64 of an http(s) URL
+//
+// Plain/direct URLs are returned unchanged.
+func decodeSourceURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+
+	encoded := raw
+	if idx := strings.Index(encoded, "-base64("); idx >= 0 {
+		if strings.HasSuffix(encoded, ")") {
+			encoded = strings.TrimSpace(encoded[idx+len("-base64(") : len(encoded)-1])
+		}
+	}
+
+	if encoded == "" || strings.HasPrefix(encoded, "http://") || strings.HasPrefix(encoded, "https://") {
+		return raw
+	}
+
+	// Try standard and URL-safe base64 variants.
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		decoded, err := enc.DecodeString(encoded)
+		if err != nil {
+			continue
+		}
+		url := strings.TrimSpace(string(decoded))
+		if strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://") {
+			return url
+		}
+	}
+
+	return raw
+}
+
+// decodeSourceURLs decodes every episode/chapter URL in a source group.
+// URLs are separated by "#" (the storage format used by MacCMS).
+func decodeSourceURLs(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	parts := strings.Split(strings.ReplaceAll(raw, "\r", ""), "#")
+	for i, part := range parts {
+		parts[i] = decodeSourceURL(part)
+	}
+	return strings.Join(parts, "#")
+}
+
+// decodeSourceList normalizes a parsed source list so API consumers always
+// receive usable direct/encoded URLs and a valid source code.
+func decodeSourceList(list []map[string]string) []map[string]string {
+	for i := range list {
+		list[i]["from"] = normalizeSourceFrom(list[i]["from"])
+		list[i]["url"] = decodeSourceURLs(list[i]["url"])
+	}
+	return list
+}

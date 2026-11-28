@@ -1,0 +1,858 @@
+package controller
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/util/gconv"
+
+	"maccms-go/internal/config"
+	"maccms-go/internal/i18n"
+	"maccms-go/internal/service"
+)
+
+// ReceiveController handles external collection data import (站外入库).
+// External crawlers POST data to /api.php/receive/{type} with a password.
+// The interface.mid config determines which module the data is imported to,
+// overriding the URL type if needed.
+type ReceiveController struct{}
+
+func NewReceiveController() *ReceiveController {
+	return &ReceiveController{}
+}
+
+// receiveResponse is the JSON response sent back to the crawler.
+type receiveResponse struct {
+	Code int    `json:"code"`
+	Msg  string `json:"msg"`
+}
+
+func (c *ReceiveController) writeResp(r *ghttp.Request, code int, msg string) {
+	r.Response.WriteJson(receiveResponse{Code: code, Msg: msg})
+}
+
+// postGet safely retrieves a POST parameter:
+// 1. From GoFrame parsed values (r.Get) for simple types
+// 2. Falls back to raw PostForm for PHP-style array names like interface[pass] or mmkey with $ chars
+func postGet(r *ghttp.Request, key string) string {
+	// Try GoFrame's parsed values first (handles most simple cases)
+	val := r.Get(key).String()
+	if val != "" {
+		return val
+	}
+	// Fallback to raw net/http PostForm to bypass GoFrame's nested-map parsing
+	if r.Request.PostForm == nil {
+		_ = r.Request.ParseMultipartForm(32 << 20)
+	}
+	if r.Request.PostForm != nil {
+		if vals, ok := r.Request.PostForm[key]; ok && len(vals) > 0 {
+			return vals[0]
+		}
+	}
+	return ""
+}
+
+// checkPass verifies the collection password against the interface.pass config.
+func (c *ReceiveController) checkPass(r *ghttp.Request) bool {
+	pass := postGet(r, "pass")
+	if pass == "" {
+		pass = postGet(r, "mmkey")
+	}
+
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil {
+		return false
+	}
+
+	iface, ok := cfgData["interface"].(map[string]interface{})
+	if !ok {
+		return false
+	}
+
+	status := gconv.String(iface["status"])
+	if status != "1" {
+		return false
+	}
+
+	correctPass := gconv.String(iface["pass"])
+	return pass == correctPass
+}
+
+// resolveMid determines the actual import target module based on the URL endpoint.
+// This matches the original maccmsv10 behavior: the module is determined by
+// which API endpoint the crawler posts to, NOT by a config field.
+// URL type → mid: vod=1, art=2, actor=8, role=9, website=11, manga=12, drama=13.
+func (c *ReceiveController) resolveMid(urlType string) string {
+	switch urlType {
+	case "vod":
+		return "1"
+	case "art":
+		return "2"
+	case "actor":
+		return "8"
+	case "role":
+		return "9"
+	case "website":
+		return "11"
+	case "manga":
+		return "12"
+	case "drama":
+		return "13"
+	default:
+		return "1"
+	}
+}
+
+// ReceiveVod handles /api.php/receive/vod - imports video data.
+func (c *ReceiveController) ReceiveVod(r *ghttp.Request) {
+	c.receiveData(r, "vod")
+}
+
+// ReceiveArt handles /api.php/receive/art - imports novel/article data.
+func (c *ReceiveController) ReceiveArt(r *ghttp.Request) {
+	c.receiveData(r, "art")
+}
+
+// ReceiveActor handles /api.php/receive/actor - imports actor data.
+func (c *ReceiveController) ReceiveActor(r *ghttp.Request) {
+	c.receiveData(r, "actor")
+}
+
+// ReceiveRole handles /api.php/receive/role - imports role data.
+func (c *ReceiveController) ReceiveRole(r *ghttp.Request) {
+	c.receiveData(r, "role")
+}
+
+// ReceiveManga handles /api.php/receive/manga - imports manga data.
+func (c *ReceiveController) ReceiveManga(r *ghttp.Request) {
+	c.receiveData(r, "manga")
+}
+
+// ReceiveWebsite handles /api.php/receive/website - imports website data.
+func (c *ReceiveController) ReceiveWebsite(r *ghttp.Request) {
+	c.receiveData(r, "website")
+}
+
+// ReceiveDrama handles /api.php/receive/drama - imports drama data.
+func (c *ReceiveController) ReceiveDrama(r *ghttp.Request) {
+	c.receiveData(r, "drama")
+}
+
+// receiveData is the core import handler. It:
+// 1. Verifies the password
+// 2. Determines the target module from the URL endpoint
+// 3. Parses the POST data (JSON or form-encoded)
+// 4. Imports the data to the appropriate table
+func (c *ReceiveController) receiveData(r *ghttp.Request, urlType string) {
+	i18nInst := i18n.GetInstance()
+
+	// Check password
+	if !c.checkPass(r) {
+		c.writeResp(r, 0, i18nInst.T("receive/pass_err"))
+		return
+	}
+
+	// Determine target module from URL endpoint (matches maccmsv10 behavior)
+	mid := c.resolveMid(urlType)
+
+	// ---------- 1) Try "data" JSON payload parameter ----------
+	dataStr := postGet(r, "data")
+
+	// ---------- 2) If no "data" param, try raw POST body as JSON ----------
+	if dataStr == "" {
+		body := r.GetBody()
+		if len(body) > 0 {
+			trimmed := strings.TrimSpace(string(body))
+			if strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{") {
+				dataStr = trimmed
+			}
+		}
+	}
+
+	// ---------- 3) Parse items ----------
+	var items []map[string]interface{}
+	if dataStr != "" {
+		dataStr = strings.TrimSpace(dataStr)
+		if strings.HasPrefix(dataStr, "[") {
+			if err := json.Unmarshal([]byte(dataStr), &items); err != nil {
+				c.writeResp(r, 0, i18nInst.Tf("receive/json_parse_err", err.Error()))
+				return
+			}
+		} else if strings.HasPrefix(dataStr, "{") {
+			var item map[string]interface{}
+			if err := json.Unmarshal([]byte(dataStr), &item); err != nil {
+				c.writeResp(r, 0, i18nInst.Tf("receive/json_parse_err", err.Error()))
+				return
+			}
+			items = []map[string]interface{}{item}
+		}
+	}
+
+	// ---------- 4) Fallback: parse individual POST form fields (single item) ----------
+	// This is the main mode used by 喵物动漫 caiji.php / jcy cms-style crawlers
+	if len(items) == 0 {
+		// Try multiple parsing methods
+		if r.Request.PostForm == nil {
+			_ = r.Request.ParseMultipartForm(32 << 20)
+		}
+		if r.Request.PostForm == nil {
+			_ = r.Request.ParseForm()
+		}
+
+		item := g.Map{}
+		if r.Request.PostForm != nil {
+			g.Log().Debugf(r.GetCtx(), "[Receive] PostForm has %d fields", len(r.Request.PostForm))
+			for k, vals := range r.Request.PostForm {
+				// Skip control keys that aren't data
+				if k == "pass" || k == "mmkey" || k == "data" || k == "mid" || k == "ac" {
+					continue
+				}
+				if len(vals) > 0 && vals[0] != "" {
+					item[k] = vals[0]
+				}
+			}
+		}
+		// Supplement from GoFrame's parsed fields (catches ones with numeric names etc.)
+		for k, v := range r.GetMap() {
+			if _, exists := item[k]; exists {
+				continue
+			}
+			if k == "pass" || k == "mmkey" || k == "data" || k == "mid" || k == "ac" {
+				continue
+			}
+			strVal := gconv.String(v)
+			if strVal != "" {
+				item[k] = strVal
+			}
+		}
+		g.Log().Debugf(r.GetCtx(), "[Receive] Parsed item with %d fields, name=%v", len(item), item["vod_name"])
+		if len(item) > 0 {
+			items = []map[string]interface{}{item}
+		}
+	}
+
+	if len(items) == 0 {
+		c.writeResp(r, 0, i18nInst.T("receive/data_empty"))
+		return
+	}
+
+	// Import data to the appropriate table based on mid
+	successCount := 0
+	failCount := 0
+	for _, item := range items {
+		err := c.importItem(item, mid)
+		if err != nil {
+			g.Log().Errorf(r.GetCtx(), "[Receive] import FAILED mid=%s name=%v err=%v", mid, item["vod_name"], err)
+			fmt.Printf("[Receive] import FAILED mid=%s name=%v err=%v\n", mid, item["vod_name"], err)
+			failCount++
+		} else {
+			successCount++
+		}
+	}
+
+	c.writeResp(r, 1, i18nInst.Tf("receive/result", successCount, failCount))
+}
+
+// truncateStr truncates a string to maxLen characters, adding "..." if truncated.
+func truncateStr(s string, maxLen int) string {
+	if maxLen <= 0 || len(s) <= maxLen {
+		return s
+	}
+	return s[:maxLen]
+}
+
+// normalizeUrl fixes common URL escaping issues that appear when external APIs
+// (or crawlers via form fields) pass JSON-encoded strings without decoding.
+// Typical symptom: image URLs stored as `https:\/\/img.example.com\/a.jpg`
+// with literal backslash-slash sequences instead of plain slashes.
+func normalizeUrl(s string) string {
+	if s == "" {
+		return s
+	}
+	// Handle PHP / JSON style `\/` literal escape sequences that sometimes leak
+	// through when a crawler sends already-JSON-encoded data via form fields.
+	s = strings.ReplaceAll(s, `\/`, `/`)
+	// Collapse any leftover escaped backslashes
+	s = strings.ReplaceAll(s, `\\`, `\`)
+	return strings.TrimSpace(s)
+}
+
+// normalizePicFields applies normalizeUrl to all picture-related fields in an
+// item map, modifying the map in place and also returning the fixed values.
+func normalizePicFields(item map[string]interface{}) (pic, slide, thumb, screenshot string) {
+	pic = normalizeUrl(gconv.String(item["vod_pic"]))
+	slide = normalizeUrl(gconv.String(item["vod_pic_slide"]))
+	thumb = normalizeUrl(gconv.String(item["vod_pic_thumb"]))
+	screenshot = normalizeUrl(gconv.String(item["vod_pic_screenshot"]))
+	// If slide/thumb are empty but pic exists, default them to pic (mirrors caiji.php behavior).
+	if slide == "" {
+		slide = pic
+	}
+	if thumb == "" {
+		thumb = pic
+	}
+	item["vod_pic"] = pic
+	item["vod_pic_slide"] = slide
+	item["vod_pic_thumb"] = thumb
+	item["vod_pic_screenshot"] = screenshot
+	return
+}
+
+// importItem imports a single data item to the appropriate table based on mid.
+func (c *ReceiveController) importItem(item map[string]interface{}, mid string) error {
+	cfg := config.GetInstance()
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return err
+	}
+
+	now := time.Now().Unix()
+
+	// Fix escaped-slash image URLs (e.g. "https:\/\/img.example.com\/a.jpg")
+	// for modules that use vod_pic_* fields.  Also falls back slide/thumb to
+	// vod_pic if empty, matching what caiji.php already does on the crawler
+	// side so the DB ends up consistent even if the crawler skips them.
+	normalizePicFields(item)
+
+	switch mid {
+	case "1":
+		// Video (vod table)
+		return c.importVodData(db, cfg, item, now)
+	case "13":
+		// Drama (drama table, same field structure as vod)
+		return c.importDramaData(db, cfg, item, now)
+	case "2":
+		// Novel/Art (art table)
+		return c.importArtData(db, cfg, item, now)
+	case "12":
+		// Manga (manga table)
+		return c.importMangaData(db, cfg, item, now)
+	case "8":
+		// Actor (actor table)
+		return c.importActorData(db, cfg, item, now)
+	case "9":
+		// Role (role table)
+		return c.importRoleData(db, cfg, item, now)
+	case "11":
+		// Website (website table)
+		return c.importWebsiteData(db, cfg, item, now)
+	default:
+		// Default to vod
+		return c.importVodData(db, cfg, item, now)
+	}
+}
+
+// importActorData imports an actor item to the actor table.
+func (c *ReceiveController) importActorData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
+	tableName := cfg.Database.Prefix + "actor"
+	name := gconv.String(item["vod_name"])
+	if name == "" {
+		name = gconv.String(item["actor_name"])
+	}
+	if name == "" {
+		return errEmptyName
+	}
+
+	data := g.Map{
+		"type_id":       gconv.Int(item["type_id"]),
+		"actor_name":    name,
+		"actor_en":      gconv.String(item["vod_en"]),
+		"actor_pic":     gconv.String(item["vod_pic"]),
+		"actor_sex":     gconv.Int(item["vod_sex"]),
+		"actor_blood":   gconv.String(item["vod_blood"]),
+		"actor_height":  gconv.String(item["vod_height"]),
+		"actor_weight":  gconv.String(item["vod_weight"]),
+		"actor_birth":   gconv.String(item["vod_year"]),
+		"actor_area":    gconv.String(item["vod_area"]),
+		"actor_content": gconv.String(item["vod_content"]),
+		"actor_status":  1,
+	}
+
+	record, _ := db.Model(tableName).Where("actor_name", name).One()
+	if record == nil || record.IsEmpty() {
+		data["actor_time"] = now
+		data["actor_time_add"] = now
+		data["actor_time_update"] = now
+		_, err := db.Model(tableName).Data(data).Insert()
+		return err
+	}
+	data["actor_time_update"] = now
+	_, err := db.Model(tableName).Where("actor_name", name).Data(data).Update()
+	return err
+}
+
+// importRoleData imports a role item to the role table.
+func (c *ReceiveController) importRoleData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
+	tableName := cfg.Database.Prefix + "role"
+	name := gconv.String(item["vod_name"])
+	if name == "" {
+		name = gconv.String(item["role_name"])
+	}
+	if name == "" {
+		return errEmptyName
+	}
+
+	data := g.Map{
+		"type_id":      gconv.Int(item["type_id"]),
+		"role_name":    name,
+		"role_en":      gconv.String(item["vod_en"]),
+		"role_pic":     gconv.String(item["vod_pic"]),
+		"role_actor":   gconv.String(item["vod_actor"]),
+		"role_content": gconv.String(item["vod_content"]),
+		"role_status":  1,
+	}
+
+	record, _ := db.Model(tableName).Where("role_name", name).One()
+	if record == nil || record.IsEmpty() {
+		data["role_time"] = now
+		data["role_time_add"] = now
+		data["role_time_update"] = now
+		_, err := db.Model(tableName).Data(data).Insert()
+		return err
+	}
+	data["role_time_update"] = now
+	_, err := db.Model(tableName).Where("role_name", name).Data(data).Update()
+	return err
+}
+
+// importWebsiteData imports a website item to the website table.
+func (c *ReceiveController) importWebsiteData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
+	tableName := cfg.Database.Prefix + "website"
+	name := gconv.String(item["vod_name"])
+	if name == "" {
+		name = gconv.String(item["website_name"])
+	}
+	if name == "" {
+		return errEmptyName
+	}
+
+	data := g.Map{
+		"type_id":         gconv.Int(item["type_id"]),
+		"website_name":    name,
+		"website_en":      gconv.String(item["vod_en"]),
+		"website_pic":     gconv.String(item["vod_pic"]),
+		"website_url":     gconv.String(item["vod_jumpurl"]),
+		"website_grade":   gconv.Int(item["vod_score"]),
+		"website_tag":     gconv.String(item["vod_tag"]),
+		"website_content": gconv.String(item["vod_content"]),
+		"website_status":  1,
+	}
+
+	record, _ := db.Model(tableName).Where("website_name", name).One()
+	if record == nil || record.IsEmpty() {
+		data["website_time"] = now
+		data["website_time_add"] = now
+		data["website_time_update"] = now
+		_, err := db.Model(tableName).Data(data).Insert()
+		return err
+	}
+	data["website_time_update"] = now
+	_, err := db.Model(tableName).Where("website_name", name).Data(data).Update()
+	return err
+}
+
+// filterPlaySourcesByPlayers removes play sources whose player code doesn't
+// exist in the vodplayer config or has status != "1".
+// playFrom and playUrl are both $$$ separated with corresponding indices.
+// If all players are filtered out, the original unfiltered values are returned.
+func filterPlaySourcesByPlayers(playFrom, playUrl string) (string, string) {
+	if playFrom == "" {
+		return playFrom, playUrl
+	}
+
+	playerCfg := loadPlayerConfigMap()
+	if len(playerCfg) == 0 {
+		g.Log().Debugf(nil, "[filterPlay] no player config found, returning original")
+		return playFrom, playUrl
+	}
+
+	g.Log().Debugf(nil, "[filterPlay] playFrom=%s, playerCfg keys=%v", truncateStr(playFrom, 200), func() []string {
+		keys := make([]string, 0, len(playerCfg))
+		for k := range playerCfg {
+			keys = append(keys, k)
+		}
+		return keys
+	}())
+
+	froms := strings.Split(playFrom, "$$$")
+	urls := strings.Split(playUrl, "$$$")
+
+	var validFroms []string
+	var validUrls []string
+	for i, f := range froms {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		pcfg, exists := playerCfg[f]
+		if !exists {
+			continue
+		}
+		status := gconv.String(pcfg["status"])
+		if status != "1" {
+			continue
+		}
+		validFroms = append(validFroms, f)
+		if i < len(urls) {
+			validUrls = append(validUrls, urls[i])
+		}
+	}
+
+	if len(validFroms) == 0 {
+		return playFrom, playUrl
+	}
+
+	return strings.Join(validFroms, "$$$"), strings.Join(validUrls, "$$$")
+}
+
+// importVodData imports a video item to the vod table.
+func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
+	tableName := cfg.Database.Prefix + "vod"
+	name := gconv.String(item["vod_name"])
+	if name == "" {
+		return errEmptyName
+	}
+
+	// Normalize remaining URL fields that may also contain JSON-style `\/` escapes.
+	// Image fields (vod_pic etc) are handled already by normalizePicFields in importItem.
+	jumpurl := normalizeUrl(gconv.String(item["vod_jumpurl"]))
+	reurl := normalizeUrl(gconv.String(item["vod_reurl"]))
+	playFrom := normalizeUrl(gconv.String(item["vod_play_from"]))
+	playServer := normalizeUrl(gconv.String(item["vod_play_server"]))
+	playNote := normalizeUrl(gconv.String(item["vod_play_note"]))
+	// play_url may have legitimate `$` and `#` separators; only fix escaped slashes.
+	playUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
+	playFrom, playUrl = filterPlaySourcesByPlayers(playFrom, playUrl)
+	downFrom := normalizeUrl(gconv.String(item["vod_down_from"]))
+	downServer := normalizeUrl(gconv.String(item["vod_down_server"]))
+	downNote := normalizeUrl(gconv.String(item["vod_down_note"]))
+	downUrl := normalizeUrl(gconv.String(item["vod_down_url"]))
+
+	data := g.Map{
+		"type_id":            gconv.Int(item["type_id"]),
+		"type_id_1":          0,
+		"vod_name":           name,
+		"vod_sub":            gconv.String(item["vod_sub"]),
+		"vod_en":             gconv.String(item["vod_en"]),
+		"vod_status":         gconv.Int(item["vod_status"]),
+		"vod_letter":         gconv.String(item["vod_letter"]),
+		"vod_color":          gconv.String(item["vod_color"]),
+		"vod_tag":            gconv.String(item["vod_tag"]),
+		"vod_class":          gconv.String(item["vod_class"]),
+		"vod_pic":            gconv.String(item["vod_pic"]),
+		"vod_pic_slide":      gconv.String(item["vod_pic_slide"]),
+		"vod_pic_thumb":      gconv.String(item["vod_pic_thumb"]),
+		"vod_pic_original":   "",
+		"vod_pic_screenshot": gconv.String(item["vod_pic_screenshot"]),
+		"vod_actor":          gconv.String(item["vod_actor"]),
+		"vod_director":       gconv.String(item["vod_director"]),
+		"vod_writer":         gconv.String(item["vod_writer"]),
+		"vod_behind":         gconv.String(item["vod_behind"]),
+		"vod_blurb":          truncateStr(gconv.String(item["vod_blurb"]), 500),
+		"vod_remarks":        truncateStr(gconv.String(item["vod_remarks"]), 255),
+		"vod_pubdate":        gconv.String(item["vod_pubdate"]),
+		"vod_total":          gconv.Int(item["vod_total"]),
+		"vod_serial":         "",
+		"vod_tv":             "",
+		"vod_weekday":        "",
+		"vod_title":          gconv.String(item["vod_title"]),
+		"vod_keywords":       truncateStr(gconv.String(item["vod_keywords"]), 255),
+		"vod_description":    truncateStr(gconv.String(item["vod_description"]), 500),
+		"vod_duration":       gconv.String(item["vod_duration"]),
+		"vod_year":           gconv.String(item["vod_year"]),
+		"vod_area":           gconv.String(item["vod_area"]),
+		"vod_lang":           gconv.String(item["vod_lang"]),
+		"vod_version":        gconv.String(item["vod_version"]),
+		"vod_state":          gconv.String(item["vod_state"]),
+		"vod_author":         gconv.String(item["vod_author"]),
+		"vod_jumpurl":        jumpurl,
+		"vod_tpl":            gconv.String(item["vod_tpl"]),
+		"vod_tpl_play":       gconv.String(item["vod_tpl_play"]),
+		"vod_tpl_down":       gconv.String(item["vod_tpl_down"]),
+		"vod_isend":          gconv.Int(item["vod_isend"]),
+		"vod_lock":           gconv.Int(item["vod_lock"]),
+		"vod_level":          gconv.Int(item["vod_level"]),
+		"vod_copyright":      gconv.Int(item["vod_copyright"]),
+		"vod_points":         gconv.Int(item["vod_points"]),
+		"vod_points_play":    gconv.Int(item["vod_points_play"]),
+		"vod_points_down":    gconv.Int(item["vod_points_down"]),
+		"vod_hits":           gconv.Int(item["vod_hits"]),
+		"vod_hits_day":       gconv.Int(item["vod_hits_day"]),
+		"vod_hits_week":      gconv.Int(item["vod_hits_week"]),
+		"vod_hits_month":     gconv.Int(item["vod_hits_month"]),
+		"vod_up":             0,
+		"vod_down":           0,
+		"vod_score":          gconv.Float64(item["vod_score"]),
+		"vod_score_all":      gconv.Int(item["vod_score_all"]),
+		"vod_score_num":      gconv.Int(item["vod_score_num"]),
+		"vod_upurl":          gconv.String(item["vod_upurl"]),
+		"vod_content":        truncateStr(gconv.String(item["vod_content"]), 5000),
+		"vod_play_from":      playFrom,
+		"vod_play_server":    playServer,
+		"vod_play_note":      playNote,
+		"vod_play_url":       playUrl,
+		"vod_down_from":      downFrom,
+		"vod_down_server":    downServer,
+		"vod_down_note":      downNote,
+		"vod_down_url":       downUrl,
+		"vod_reurl":          reurl,
+		"vod_rel_vod":        gconv.String(item["vod_rel_vod"]),
+		"vod_rel_art":        gconv.String(item["vod_rel_art"]),
+		"vod_extend":         gconv.String(item["vod_extend"]),
+		"vod_douban_id":      gconv.Int(item["vod_douban_id"]),
+		"vod_douban_score":   gconv.Float64(item["vod_douban_score"]),
+		"vod_trysee":         gconv.Int(item["vod_trysee"]),
+		"vod_plot":           gconv.Int(item["vod_plot"]),
+		"vod_plot_name":      gconv.String(item["vod_plot_name"]),
+		"vod_plot_detail":    gconv.String(item["vod_plot_detail"]),
+		"vod_recycle_time":   0,
+		"vod_share_count":    0,
+	}
+
+	// 查询父分类 ID (type_id_1)
+	typeID := data["type_id"].(int)
+	if typeID > 0 {
+		typeTable := cfg.Database.Prefix + "type"
+		typeRecord, _ := db.Model(typeTable).Where("type_id", typeID).One()
+		if typeRecord != nil {
+			data["type_id_1"] = typeRecord["type_pid"].Int()
+		}
+	}
+
+	record, _ := db.Model(tableName).Where("vod_name", name).One()
+	if record == nil || record.IsEmpty() {
+		data["vod_time"] = now
+		data["vod_time_add"] = now
+		data["vod_time_update"] = now
+		_, err := db.Model(tableName).Data(data).Insert()
+		if err != nil {
+			g.Log().Errorf(nil, "[Receive] Insert failed for %s: %v", name, err)
+		}
+		return err
+	}
+	// Update existing
+	data["vod_time_update"] = now
+	_, err := db.Model(tableName).Where("vod_name", name).Data(data).Update()
+	if err != nil {
+		g.Log().Errorf(nil, "[Receive] Update failed for %s: %v", name, err)
+	}
+	return err
+}
+
+// importDramaData imports a drama item to the drama table (same structure as vod).
+func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
+	tableName := cfg.Database.Prefix + "drama"
+	name := gconv.String(item["vod_name"])
+	if name == "" {
+		return errEmptyName
+	}
+
+	jumpurl := normalizeUrl(gconv.String(item["vod_jumpurl"]))
+	reurl := normalizeUrl(gconv.String(item["vod_reurl"]))
+	playFrom := normalizeUrl(gconv.String(item["vod_play_from"]))
+	playServer := normalizeUrl(gconv.String(item["vod_play_server"]))
+	playNote := normalizeUrl(gconv.String(item["vod_play_note"]))
+	playUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
+	downFrom := normalizeUrl(gconv.String(item["vod_down_from"]))
+	downServer := normalizeUrl(gconv.String(item["vod_down_server"]))
+	downNote := normalizeUrl(gconv.String(item["vod_down_note"]))
+	downUrl := normalizeUrl(gconv.String(item["vod_down_url"]))
+
+	data := g.Map{
+		"type_id":            gconv.Int(item["type_id"]),
+		"type_id_1":          0,
+		"vod_name":           name,
+		"vod_sub":            gconv.String(item["vod_sub"]),
+		"vod_en":             gconv.String(item["vod_en"]),
+		"vod_status":         gconv.Int(item["vod_status"]),
+		"vod_tag":            gconv.String(item["vod_tag"]),
+		"vod_class":          gconv.String(item["vod_class"]),
+		"vod_pic":            gconv.String(item["vod_pic"]),
+		"vod_pic_slide":      gconv.String(item["vod_pic_slide"]),
+		"vod_pic_thumb":      gconv.String(item["vod_pic_thumb"]),
+		"vod_pic_screenshot": gconv.String(item["vod_pic_screenshot"]),
+		"vod_actor":          gconv.String(item["vod_actor"]),
+		"vod_director":       gconv.String(item["vod_director"]),
+		"vod_writer":         gconv.String(item["vod_writer"]),
+		"vod_blurb":          gconv.String(item["vod_blurb"]),
+		"vod_remarks":        gconv.String(item["vod_remarks"]),
+		"vod_pubdate":        gconv.String(item["vod_pubdate"]),
+		"vod_year":           gconv.String(item["vod_year"]),
+		"vod_area":           gconv.String(item["vod_area"]),
+		"vod_lang":           gconv.String(item["vod_lang"]),
+		"vod_version":        gconv.String(item["vod_version"]),
+		"vod_state":          gconv.String(item["vod_state"]),
+		"vod_author":         gconv.String(item["vod_author"]),
+		"vod_jumpurl":        jumpurl,
+		"vod_tpl":            gconv.String(item["vod_tpl"]),
+		"vod_tpl_play":       gconv.String(item["vod_tpl_play"]),
+		"vod_tpl_down":       gconv.String(item["vod_tpl_down"]),
+		"vod_isend":          gconv.Int(item["vod_isend"]),
+		"vod_lock":           gconv.Int(item["vod_lock"]),
+		"vod_level":          gconv.Int(item["vod_level"]),
+		"vod_copyright":      gconv.Int(item["vod_copyright"]),
+		"vod_points":         gconv.Int(item["vod_points"]),
+		"vod_points_play":    gconv.Int(item["vod_points_play"]),
+		"vod_points_down":    gconv.Int(item["vod_points_down"]),
+		"vod_hits":           gconv.Int(item["vod_hits"]),
+		"vod_score":          gconv.Float64(item["vod_score"]),
+		"vod_score_all":      gconv.Int(item["vod_score_all"]),
+		"vod_score_num":      gconv.Int(item["vod_score_num"]),
+		"vod_content":        gconv.String(item["vod_content"]),
+		"vod_play_from":      playFrom,
+		"vod_play_server":    playServer,
+		"vod_play_note":      playNote,
+		"vod_play_url":       playUrl,
+		"vod_down_from":      downFrom,
+		"vod_down_server":    downServer,
+		"vod_down_note":      downNote,
+		"vod_down_url":       downUrl,
+		"vod_reurl":          reurl,
+		"vod_extend":         gconv.String(item["vod_extend"]),
+		"vod_douban_id":      gconv.Int(item["vod_douban_id"]),
+		"vod_douban_score":   gconv.Float64(item["vod_douban_score"]),
+		"vod_trysee":         gconv.Int(item["vod_trysee"]),
+		"vod_plot":           gconv.Int(item["vod_plot"]),
+		"vod_plot_name":      gconv.String(item["vod_plot_name"]),
+		"vod_plot_detail":    gconv.String(item["vod_plot_detail"]),
+	}
+
+	// Resolve the parent category using drama (type_mid=13) types only.
+	if typeID := gconv.Int(data["type_id"]); typeID > 0 {
+		typeRecord, _ := db.Model(cfg.Database.Prefix+"type").
+			Where("type_id", typeID).Where("type_mid", 13).One()
+		if typeRecord != nil {
+			data["type_id_1"] = typeRecord["type_pid"].Int()
+		}
+	}
+
+	record, _ := db.Model(tableName).Where("vod_name", name).One()
+	if record == nil || record.IsEmpty() {
+		data["vod_time"] = now
+		data["vod_time_add"] = now
+		data["vod_time_update"] = now
+		result, err := db.Model(tableName).Data(data).Insert()
+		if err == nil {
+			syncDramaVodID(db, tableName, result)
+		}
+		return err
+	}
+	data["vod_time_update"] = now
+	_, err := db.Model(tableName).Where("vod_name", name).Data(data).Update()
+	return err
+}
+
+// importArtData imports a novel/article item to the art table.
+func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
+	tableName := cfg.Database.Prefix + "art"
+	title := gconv.String(item["vod_name"])
+	if title == "" {
+		title = gconv.String(item["art_title"])
+	}
+	if title == "" {
+		return errEmptyName
+	}
+
+	chapterFrom := normalizeUrl(gconv.String(item["vod_play_from"]))
+	chapterUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
+	chapterNote := normalizeUrl(gconv.String(item["vod_play_note"]))
+
+	data := g.Map{
+		"type_id":          gconv.Int(item["type_id"]),
+		"art_title":        title,
+		"art_sub":          gconv.String(item["vod_sub"]),
+		"art_en":           gconv.String(item["vod_en"]),
+		"art_tag":          gconv.String(item["vod_tag"]),
+		"art_remarks":      gconv.String(item["vod_remarks"]),
+		"art_pic":          gconv.String(item["vod_pic"]),
+		"art_pic_slide":    gconv.String(item["vod_pic_slide"]),
+		"art_pic_thumb":    gconv.String(item["vod_pic_thumb"]),
+		"art_content":      gconv.String(item["vod_content"]),
+		"art_author":       gconv.String(item["vod_director"]),
+		"art_chapter_from": chapterFrom,
+		"art_chapter_url":  chapterUrl,
+		"art_chapter_note": chapterNote,
+		"art_status":       1,
+		"art_isend":        gconv.Int(item["vod_isend"]),
+		"art_level":        gconv.Int(item["vod_level"]),
+		"art_points":       gconv.Int(item["vod_points"]),
+		"art_hits":         gconv.Int(item["vod_hits"]),
+		"art_score":        gconv.Float64(item["vod_score"]),
+	}
+
+	record, _ := db.Model(tableName).Where("art_title", title).One()
+	if record == nil || record.IsEmpty() {
+		data["art_time"] = now
+		data["art_time_add"] = now
+		data["art_time_update"] = now
+		_, err := db.Model(tableName).Data(data).Insert()
+		return err
+	}
+	data["art_time_update"] = now
+	_, err := db.Model(tableName).Where("art_title", title).Data(data).Update()
+	return err
+}
+
+// importMangaData imports a manga item to the manga table.
+func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
+	tableName := cfg.Database.Prefix + "manga"
+	name := gconv.String(item["vod_name"])
+	if name == "" {
+		name = gconv.String(item["manga_name"])
+	}
+	if name == "" {
+		return errEmptyName
+	}
+
+	data := g.Map{
+		"type_id":            gconv.Int(item["type_id"]),
+		"manga_name":         name,
+		"manga_sub":          gconv.String(item["vod_sub"]),
+		"manga_en":           gconv.String(item["vod_en"]),
+		"manga_tag":          gconv.String(item["vod_tag"]),
+		"manga_class":        gconv.String(item["vod_class"]),
+		"manga_pic":          gconv.String(item["vod_pic"]),
+		"manga_pic_slide":    gconv.String(item["vod_pic_slide"]),
+		"manga_pic_thumb":    gconv.String(item["vod_pic_thumb"]),
+		"manga_actor":        gconv.String(item["vod_actor"]),
+		"manga_director":     gconv.String(item["vod_director"]),
+		"manga_author":       gconv.String(item["vod_director"]),
+		"manga_content":      gconv.String(item["vod_content"]),
+		"manga_remarks":      gconv.String(item["vod_remarks"]),
+		"manga_year":         gconv.String(item["vod_year"]),
+		"manga_area":         gconv.String(item["vod_area"]),
+		"manga_lang":         gconv.String(item["vod_lang"]),
+		"manga_chapter_from": gconv.String(item["vod_play_from"]),
+		"manga_chapter_url":  gconv.String(item["vod_play_url"]),
+		"manga_chapter_note": gconv.String(item["vod_play_note"]),
+		"manga_status":       1,
+		"manga_isend":        gconv.Int(item["vod_isend"]),
+		"manga_level":        gconv.Int(item["vod_level"]),
+		"manga_points":       gconv.Int(item["vod_points"]),
+		"manga_hits":         gconv.Int(item["vod_hits"]),
+		"manga_score":        gconv.Float64(item["vod_score"]),
+	}
+
+	record, _ := db.Model(tableName).Where("manga_name", name).One()
+	if record == nil || record.IsEmpty() {
+		data["manga_time"] = now
+		data["manga_time_add"] = now
+		data["manga_time_update"] = now
+		_, err := db.Model(tableName).Data(data).Insert()
+		return err
+	}
+	data["manga_time_update"] = now
+	_, err := db.Model(tableName).Where("manga_name", name).Data(data).Update()
+	return err
+}
+
+var errEmptyName = &receiveErr{msg: i18n.GetInstance().T("receive/empty_name")}
+
+type receiveErr struct{ msg string }
+
+func (e *receiveErr) Error() string { return e.msg }

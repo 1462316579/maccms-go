@@ -1,0 +1,95 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a class="layui-btn layui-btn-primary" data-type="batchdel"><i class="layui-icon">&#xe640;</i>删除</a>
+            <a class="layui-btn layui-btn-primary" data-type="disable"><i class="layui-icon">&#xe601;</i>禁用</a>
+            <a class="layui-btn layui-btn-primary" data-type="enable"><i class="layui-icon">&#xe605;</i>启用</a>
+            <a class="layui-btn" data-type="add"><i class="layui-icon">&#xe654;</i>添加</a>
+        </div>
+    </div>
+    <table id="LAY-custom-menu-list" lay-filter="LAY-custom-menu-list"></table>
+    <script type="text/html" id="table-custom-menu-list">
+        <a class="layui-badge-rim" lay-event="edit">编辑</a>
+        <a class="layui-badge-rim" lay-event="del">删除</a>
+    </script>
+</div>
+
+<script>
+layui.use(['table', 'form'], function () {
+    var table = layui.table, form = layui.form, $ = layui.$;
+    table.render({
+        elem: '#LAY-custom-menu-list', url: 'view_custom_menu_list_json', page: true, size: 'sm',
+        cols: [[
+            {type: 'checkbox'},
+            {field: 'id', title: 'ID', width: 80},
+            {field: 'icon', title: '图标', width: 80, templet: function(d){ return d.icon ? '<img src="'+d.icon+'" style="width:30px;height:30px;border-radius:4px">' : ''; }},
+            {field: 'name', title: '菜单名称', width: 200},
+            {field: 'url', title: '跳转链接', width: 300},
+            {field: 'sort', title: '排序', width: 80},
+            {field: 'status', title: '状态', width: 80, templet: function(d){ return d.status == 1 ? '<span style="color:green">启用</span>' : '<span style="color:red">禁用</span>'; }},
+            {title: '操作', width: 150, align: 'center', toolbar: '#table-custom-menu-list'}
+        ]]
+    });
+    var active = {
+        batchdel: function () {
+            var checkStatus = table.checkStatus('LAY-custom-menu-list'), checkData = checkStatus.data;
+            if (checkData.length === 0) return layer.msg('请选择数据');
+            layer.confirm('确定删除吗？', function (index) {
+                var reqData = checkData.map(item => item.id).join(",");
+                $.ajax({ url: "custom_menu_delete", type: 'post', data: { ids: reqData },
+                    success: function () { layer.msg("删除成功"); table.reload('LAY-custom-menu-list'); layer.close(index); },
+                    error: function () { layer.msg("删除失败"); }
+                });
+            });
+        },
+        disable: function () {
+            var checkStatus = table.checkStatus('LAY-custom-menu-list'), checkData = checkStatus.data;
+            if (checkData.length === 0) return layer.msg('请选择数据');
+            var reqData = checkData.map(item => item.id).join(",");
+            $.ajax({ url: "custom_menu_status", type: 'post', data: { ids: reqData, status: 0 },
+                success: function () { layer.msg("操作成功"); table.reload('LAY-custom-menu-list'); },
+                error: function () { layer.msg("操作失败"); }
+            });
+        },
+        enable: function () {
+            var checkStatus = table.checkStatus('LAY-custom-menu-list'), checkData = checkStatus.data;
+            if (checkData.length === 0) return layer.msg('请选择数据');
+            var reqData = checkData.map(item => item.id).join(",");
+            $.ajax({ url: "custom_menu_status", type: 'post', data: { ids: reqData, status: 1 },
+                success: function () { layer.msg("操作成功"); table.reload('LAY-custom-menu-list'); },
+                error: function () { layer.msg("操作失败"); }
+            });
+        },
+        add: function () {
+            layer.open({
+                type: 2, title: '添加自定义菜单', content: 'view_custom_menu_form', maxmin: true, area: ['800px', '500px'],
+                btn: ['确定', '取消'],
+                yes: function (index, layero) {
+                    var submit = layero.find('iframe').contents().find("#layuiadmin-app-form-submit");
+                    submit.click();
+                }
+            });
+        }
+    };
+    $('.my-toolbar-box .layui-btn').on('click', function () {
+        var type = $(this).data('type');
+        active[type] ? active[type].call(this) : '';
+    });
+    table.on('tool(LAY-custom-menu-list)', function (obj) {
+        if (obj.event === 'del') {
+            layer.confirm('确定删除吗？', function (index) {
+                $.ajax({ url: "custom_menu_delete", type: 'post', data: { ids: obj.data.id },
+                    success: function () { layer.msg("删除成功"); table.reload('LAY-custom-menu-list'); layer.close(index); }
+                });
+            });
+        } else if (obj.event === 'edit') {
+            layer.open({ type: 2, title: '编辑自定义菜单', content: 'view_custom_menu_form?id=' + obj.data.id, maxmin: true, area: ['800px', '500px'],
+                btn: ['确定', '取消'],
+                yes: function (index, layero) { var submit = layero.find('iframe').contents().find("#layuiadmin-app-form-submit"); submit.click(); }
+            });
+        }
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}

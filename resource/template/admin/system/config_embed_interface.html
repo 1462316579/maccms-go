@@ -1,0 +1,96 @@
+                    <blockquote class="layui-elem-quote layui-quote-nm">
+                        {{lang "admin/system/configinterface/tip"}}
+                    </blockquote>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/status"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="interface[status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "interface") "status")) 1}}checked {{end}}>
+                            <input type="radio" name="interface[status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "interface") "status")) 1}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/pass"}}：</label>
+                        <div class="layui-input-inline w400">
+                            <div style="display:flex;">
+                                <input type="text" name="interface[pass]" placeholder=""
+                                    value="{{.config.interface.pass}}" class="layui-input" id="interface_pass" style="flex:1;">
+                                <button type="button" class="layui-btn layui-btn-normal" id="btn_reset_pass" style="margin-left:8px;">{{lang "admin/system/configinterface/pass_reset"}}</button>
+                            </div>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configinterface/pass_tip"}}
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/vod_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[vodtype]" class="layui-textarea"
+                                rows="20">{{.config.interface.vodtype}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/drama_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[dramatype]" class="layui-textarea"
+                                rows="20">{{.config.interface.dramatype}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/art_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[arttype]" class="layui-textarea"
+                                rows="20">{{.config.interface.arttype}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/actor_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[actortype]" class="layui-textarea"
+                                rows="20">{{.config.interface.actortype}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/website_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[websitetype]" class="layui-textarea"
+                                rows="20">{{.config.interface.websitetype}}</textarea>
+                        </div>
+                        <label class="layui-form-label">{{lang "admin/system/configinterface/manga_type"}}：</label>
+                        <div class="layui-input-inline" style="width:230px !important;">
+                            <textarea name="interface[mangatype]" class="layui-textarea"
+                                rows="20">{{.config.interface.mangatype}}</textarea>
+                        </div>
+                    </div>
+
+                    <div class="layui-form-item">
+
+                    </div>
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit=""
+                    lay-filter="formSubmit">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+
+<script>
+layui.use(['form', 'jquery'], function () {
+    var $ = layui.jquery;
+    // 重置入库密码 - 随机生成18位包含大小写字母数字及特殊符号
+    $('#btn_reset_pass').on('click', function () {
+        var upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        var lower = 'abcdefghijkmnpqrstuvwxyz';
+        var nums = '23456789';
+        var symbols = '!@#$%^&*_+-=<>?';
+        function pick(str) {
+            return str.charAt(Math.floor(Math.random() * str.length));
+        }
+        var arr = [];
+        for (var i = 0; i < 6; i++) arr.push(pick(upper));
+        for (var i = 0; i < 6; i++) arr.push(pick(lower));
+        for (var i = 0; i < 3; i++) arr.push(pick(nums));
+        for (var i = 0; i < 3; i++) arr.push(pick(symbols));
+        // shuffle
+        for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+        }
+        var newPass = arr.join('');
+        $('#interface_pass').val(newPass);
+        layer.msg('已生成新密码，记得点击保存！');
+    });
+});
+</script>
