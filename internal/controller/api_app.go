@@ -279,6 +279,525 @@ func appUserID(r *ghttp.Request) int {
 	return validateAppToken(token)
 }
 
+// ==================== Task center (APP) ====================
+
+// appTaskDate formats a date the same way the PHP task tables do.
+func appTaskDate(t time.Time) string { return t.Format("2006-01-02") }
+
+// appAppendPointsLog writes the same plog_type=11 record used by PHP task rewards.
+func appAppendPointsLog(db gdb.DB, prefix string, userID int, points int, remark string) {
+	if points <= 0 {
+		return
+	}
+	_, _ = db.Model(prefix + "plog").Data(g.Map{
+		"user_id":      userID,
+		"plog_type":    11,
+		"plog_points":  points,
+		"plog_time":    time.Now().Unix(),
+		"plog_remarks": remark,
+	}).Insert()
+}
+
+// appDailySignPoints reads the reward configured for the daily_sign task.
+func appDailySignPoints(db gdb.DB, prefix string) int {
+	record, err := db.Model(prefix+"task").
+		Where("task_action", "daily_sign").
+		Where("task_status", 1).
+		Fields("task_points").One()
+	if err != nil || record == nil {
+		return 5
+	}
+	points := gconv.Int(record["task_points"])
+	if points <= 0 {
+		return 5
+	}
+	return points
+}
+
+// appSignMilestones returns enabled milestones with claim state for the user.
+func appSignMilestones(db gdb.DB, prefix string, userID, serialDays int) []g.Map {
+	result := make([]g.Map, 0)
+	claimed := make([]int, 0)
+	rows, err := db.Model(prefix+"sign_milestone_log").
+		Where("user_id", userID).Fields("milestone_id").All()
+	if err == nil {
+		for _, row := range rows {
+			claimed = append(claimed, gconv.Int(row["milestone_id"]))
+		}
+	}
+	claimedSet := make(map[int]bool, len(claimed))
+	for _, id := range claimed {
+		claimedSet[id] = true
+	}
+
+	milestones, err := db.Model(prefix+"sign_milestone").
+		Where("milestone_status", 1).
+		OrderAsc("milestone_days").
+		Fields("milestone_id,milestone_name,milestone_days,milestone_points,milestone_desc").All()
+	if err != nil {
+		return result
+	}
+	for _, row := range milestones {
+		id := gconv.Int(row["milestone_id"])
+		status := 0
+		if claimedSet[id] {
+			status = 2
+		} else if serialDays >= gconv.Int(row["milestone_days"]) {
+			status = 1
+		}
+		result = append(result, g.Map{
+			"id":           id,
+			"milestone_id": id,
+			"days":         gconv.Int(row["milestone_days"]),
+			"points":       gconv.Int(row["milestone_points"]),
+			"title":        gconv.String(row["milestone_name"]),
+			"description":  gconv.String(row["milestone_desc"]),
+			"claimed":      status == 2,
+			"status":       status,
+		})
+	}
+	return result
+}
+
+// appSignInfo builds the sign-in summary including milestones.
+func appSignInfo(db gdb.DB, prefix string, userID int) g.Map {
+	now := time.Now()
+	today := appTaskDate(now)
+	yesterday := appTaskDate(now.AddDate(0, 0, -1))
+
+	serialDays := 0
+	signed := false
+	todayRow, _ := db.Model(prefix+"sign_log").
+		Where("user_id", userID).Where("sign_date", today).One()
+	if todayRow != nil {
+		signed = true
+		serialDays = gconv.Int(todayRow["sign_serial_days"])
+	} else {
+		previous, _ := db.Model(prefix+"sign_log").
+			Where("user_id", userID).Where("sign_date", yesterday).One()
+		if previous != nil {
+			serialDays = gconv.Int(previous["sign_serial_days"])
+		}
+	}
+
+	totalSigns, _ := db.Model(prefix+"sign_log").Where("user_id", userID).Count()
+	monthSigns, _ := db.Model(prefix+"sign_log").
+		Where("user_id", userID).
+		WhereBetween("sign_date", appTaskDate(time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())), today).
+		Count()
+
+	return g.Map{
+		"signed":     signed,
+		"is_signed":  signed,
+		"continuous": serialDays,
+		"days":       totalSigns,
+		"month":      monthSigns,
+		"reward":     appDailySignPoints(db, prefix),
+		"milestones": appSignMilestones(db, prefix, userID, serialDays),
+	}
+}
+
+// appNewbieTaskDone mirrors PHP TaskLog::detectNewbieCompletion.
+func appNewbieTaskDone(db gdb.DB, prefix string, action string, user gdb.Record) bool {
+	switch action {
+	case "bind_phone":
+		return strings.TrimSpace(gconv.String(user["user_phone"])) != ""
+	case "bind_email":
+		return strings.TrimSpace(gconv.String(user["user_email"])) != ""
+	case "set_portrait":
+		return strings.TrimSpace(gconv.String(user["user_portrait"])) != ""
+	case "complete_profile":
+		return strings.TrimSpace(gconv.String(user["user_nick_name"])) != ""
+	case "first_pay":
+		count, _ := db.Model(prefix+"order").
+			Where("user_id", gconv.Int(user["user_id"])).
+			Where("order_status", 1).Count()
+		return count > 0
+	}
+	return false
+}
+
+// appEnsureTaskLog creates a task_log row when a newbie task is auto-detected.
+func appEnsureTaskLog(db gdb.DB, prefix string, userID, taskID, target int, action, date string) {
+	exists, _ := db.Model(prefix+"task_log").
+		Where("user_id", userID).Where("task_id", taskID).Where("log_date", date).Count()
+	if exists > 0 {
+		return
+	}
+	_, _ = db.Model(prefix + "task_log").Data(g.Map{
+		"user_id":      userID,
+		"task_id":      taskID,
+		"task_action":  action,
+		"log_progress": 0,
+		"log_status":   0,
+		"log_points":   0,
+		"log_date":     date,
+		"log_time":     time.Now().Unix(),
+	}).Insert()
+}
+
+// GetTaskCenter GET /v1/task/list
+func (c *AppApiController) GetTaskCenter(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	prefix := cfg.Database.Prefix
+
+	user, _ := db.Model(prefix+"user").Where("user_id", userID).One()
+	today := appTaskDate(time.Now())
+	sign := appSignInfo(db, prefix, userID)
+
+	var dailyLogs, newbieLogs gdb.Result
+	dailyLogs, _ = db.Model(prefix+"task_log").
+		Where("user_id", userID).Where("log_date", today).All()
+	newbieLogs, _ = db.Model(prefix+"task_log").
+		Where("user_id", userID).Where("log_date", "2000-01-01").All()
+	logMap := make(map[string]gdb.Record)
+	for _, row := range dailyLogs {
+		logMap[fmt.Sprintf("%d-%s", gconv.Int(row["task_id"]), today)] = row
+	}
+	for _, row := range newbieLogs {
+		logMap[fmt.Sprintf("%d-2000-01-01", gconv.Int(row["task_id"]))] = row
+	}
+
+	tasks := make([]g.Map, 0)
+	todayEarned := 0
+	rows, _ := db.Model(prefix+"task").
+		Where("task_status", 1).
+		OrderAsc("task_type").OrderAsc("task_sort").
+		Fields("*").All()
+	for _, row := range rows {
+		taskID := gconv.Int(row["task_id"])
+		action := gconv.String(row["task_action"])
+		taskType := gconv.Int(row["task_type"])
+		date := today
+		if taskType != 1 {
+			date = "2000-01-01"
+		}
+		log := logMap[fmt.Sprintf("%d-%s", taskID, date)]
+
+		progress := 0
+		status := 0
+		if log != nil {
+			progress = gconv.Int(log["log_progress"])
+			status = gconv.Int(log["log_status"])
+			if status == 2 {
+				todayEarned += gconv.Int(log["log_points"])
+			}
+		}
+
+		// 新手任务按用户资料自动判定完成，和 PHP 逻辑保持一致。
+		if taskType != 1 && status == 0 && user != nil && appNewbieTaskDone(db, prefix, action, user) {
+			appEnsureTaskLog(db, prefix, userID, taskID, gconv.Int(row["task_target"]), action, date)
+			_, _ = db.Model(prefix+"task_log").
+				Where("user_id", userID).Where("task_id", taskID).Where("log_date", date).
+				Data(g.Map{"log_progress": gconv.Int(row["task_target"]), "log_status": 1}).Update()
+			progress = gconv.Int(row["task_target"])
+			status = 1
+		}
+
+		// 任务几率：数据库有对应列才返回，老结构保持兼容。
+		probability := ""
+		for _, key := range []string{"task_probability", "task_rate", "probability"} {
+			if value, ok := row[key]; ok && value != nil {
+				probability = gconv.String(value)
+				break
+			}
+		}
+
+		tasks = append(tasks, g.Map{
+			"id":          taskID,
+			"task_id":     taskID,
+			"title":       gconv.String(row["task_name"]),
+			"description": gconv.String(row["task_desc"]),
+			"points":      gconv.Int(row["task_points"]),
+			"target":      gconv.Int(row["task_target"]),
+			"progress":    progress,
+			"status":      status,
+			"type":        taskType,
+			"action":      action,
+			"probability": probability,
+		})
+	}
+
+	points := 0
+	if user != nil {
+		points = gconv.Int(user["user_points"])
+	}
+	c.writeAppJSON(r, 1, "ok", g.Map{
+		"points":       points,
+		"today_earned": todayEarned,
+		"sign":         sign,
+		"tasks":        tasks,
+		"milestones":   sign["milestones"],
+	})
+}
+
+// DailySign POST /v1/task/sign
+func (c *AppApiController) DailySign(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	prefix := cfg.Database.Prefix
+	now := time.Now()
+	today := appTaskDate(now)
+
+	exists, _ := db.Model(prefix+"sign_log").
+		Where("user_id", userID).Where("sign_date", today).Count()
+	if exists > 0 {
+		c.writeAppJSON(r, 0, "今日已签到", nil)
+		return
+	}
+
+	serialDays := 1
+	previous, _ := db.Model(prefix+"sign_log").
+		Where("user_id", userID).Where("sign_date", appTaskDate(now.AddDate(0, 0, -1))).One()
+	if previous != nil {
+		serialDays = gconv.Int(previous["sign_serial_days"]) + 1
+	}
+	points := appDailySignPoints(db, prefix)
+	task, _ := db.Model(prefix+"task").Where("task_action", "daily_sign").One()
+
+	if _, err = db.Model(prefix + "sign_log").Data(g.Map{
+		"user_id":          userID,
+		"sign_date":        today,
+		"sign_time":        now.Unix(),
+		"sign_points":      points,
+		"sign_serial_days": serialDays,
+	}).Insert(); err != nil {
+		c.writeAppJSON(r, 0, "签到失败", nil)
+		return
+	}
+	if _, err = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points); err != nil {
+		c.writeAppJSON(r, 0, "签到失败", nil)
+		return
+	}
+	remark := "每日签到奖励"
+	if task != nil && gconv.String(task["task_name"]) != "" {
+		remark = fmt.Sprintf("%s 奖励 %d 积分", gconv.String(task["task_name"]), points)
+	}
+	appAppendPointsLog(db, prefix, userID, points, remark)
+
+	if task != nil {
+		taskID := gconv.Int(task["task_id"])
+		appEnsureTaskLog(db, prefix, userID, taskID, gconv.Int(task["task_target"]), "daily_sign", today)
+		_, _ = db.Model(prefix+"task_log").
+			Where("user_id", userID).Where("task_id", taskID).Where("log_date", today).
+			Data(g.Map{
+				"log_progress":   gconv.Int(task["task_target"]),
+				"log_status":     2,
+				"log_points":     gconv.Int(task["task_points"]),
+				"log_claim_time": now.Unix(),
+			}).Update()
+	}
+
+	sign := appSignInfo(db, prefix, userID)
+	c.writeAppJSON(r, 1, "签到成功", g.Map{
+		"points":      points,
+		"reward":      points,
+		"serial_days": serialDays,
+		"continuous":  serialDays,
+		"claimable":   len(appClaimableMilestones(sign["milestones"])),
+	})
+}
+
+// appClaimableMilestones counts milestones that can be claimed now.
+func appClaimableMilestones(value interface{}) []g.Map {
+	list, _ := value.([]g.Map)
+	result := make([]g.Map, 0)
+	for _, item := range list {
+		if gconv.Int(item["status"]) == 1 {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+// ClaimTask POST /v1/task/claim
+func (c *AppApiController) ClaimTask(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	taskID := r.Get("task_id").Int()
+	if taskID <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	prefix := cfg.Database.Prefix
+
+	task, _ := db.Model(prefix+"task").Where("task_id", taskID).Where("task_status", 1).One()
+	if task == nil {
+		c.writeAppJSON(r, 0, "任务不存在", nil)
+		return
+	}
+	date := appTaskDate(time.Now())
+	if gconv.Int(task["task_type"]) != 1 {
+		date = "2000-01-01"
+	}
+	log, _ := db.Model(prefix+"task_log").
+		Where("user_id", userID).Where("task_id", taskID).Where("log_date", date).One()
+	if log == nil {
+		c.writeAppJSON(r, 0, "任务未完成", nil)
+		return
+	}
+	switch gconv.Int(log["log_status"]) {
+	case 0:
+		c.writeAppJSON(r, 0, "任务未完成", nil)
+		return
+	case 2:
+		c.writeAppJSON(r, 0, "奖励已领取", nil)
+		return
+	}
+
+	points := gconv.Int(task["task_points"])
+	if _, err = db.Model(prefix+"task_log").Where("log_id", log["log_id"]).Data(g.Map{
+		"log_status":     2,
+		"log_points":     points,
+		"log_claim_time": time.Now().Unix(),
+	}).Update(); err != nil {
+		c.writeAppJSON(r, 0, "领取失败", nil)
+		return
+	}
+	if _, err = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points); err != nil {
+		c.writeAppJSON(r, 0, "领取失败", nil)
+		return
+	}
+	appAppendPointsLog(db, prefix, userID, points,
+		fmt.Sprintf("%s 奖励 %d 积分", gconv.String(task["task_name"]), points))
+	c.writeAppJSON(r, 1, "领取成功", g.Map{"points": points})
+}
+
+// ClaimMilestone POST /v1/task/claim_milestone
+func (c *AppApiController) ClaimMilestone(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	milestoneID := r.Get("milestone_id").Int()
+	if milestoneID <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	prefix := cfg.Database.Prefix
+
+	milestone, _ := db.Model(prefix+"sign_milestone").
+		Where("milestone_id", milestoneID).Where("milestone_status", 1).One()
+	if milestone == nil {
+		c.writeAppJSON(r, 0, "里程碑不存在", nil)
+		return
+	}
+	exists, _ := db.Model(prefix+"sign_milestone_log").
+		Where("user_id", userID).Where("milestone_id", milestoneID).Count()
+	if exists > 0 {
+		c.writeAppJSON(r, 0, "奖励已领取", nil)
+		return
+	}
+	sign := appSignInfo(db, prefix, userID)
+	if gconv.Int(sign["continuous"]) < gconv.Int(milestone["milestone_days"]) {
+		c.writeAppJSON(r, 0, "连续签到天数不足", nil)
+		return
+	}
+
+	points := gconv.Int(milestone["milestone_points"])
+	if _, err = db.Model(prefix + "sign_milestone_log").Data(g.Map{
+		"user_id":        userID,
+		"milestone_id":   milestoneID,
+		"milestone_days": gconv.Int(milestone["milestone_days"]),
+		"log_points":     points,
+		"log_time":       time.Now().Unix(),
+	}).Insert(); err != nil {
+		c.writeAppJSON(r, 0, "领取失败", nil)
+		return
+	}
+	if _, err = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points); err != nil {
+		c.writeAppJSON(r, 0, "领取失败", nil)
+		return
+	}
+	appAppendPointsLog(db, prefix, userID, points,
+		fmt.Sprintf("%s 奖励 %d 积分", gconv.String(milestone["milestone_name"]), points))
+	c.writeAppJSON(r, 1, "领取成功", g.Map{"points": points})
+}
+
+// ReportTaskProgress POST /v1/task/report
+func (c *AppApiController) ReportTaskProgress(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	action := strings.TrimSpace(r.Get("task_action").String())
+	allowed := map[string]bool{"watch_vod": true, "share_vod": true, "post_comment": true}
+	if !allowed[action] {
+		c.writeAppJSON(r, 0, "任务动作不支持", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	prefix := cfg.Database.Prefix
+	task, _ := db.Model(prefix+"task").Where("task_action", action).Where("task_status", 1).One()
+	if task == nil {
+		c.writeAppJSON(r, 0, "任务不存在", nil)
+		return
+	}
+	today := appTaskDate(time.Now())
+	appEnsureTaskLog(db, prefix, userID, gconv.Int(task["task_id"]), gconv.Int(task["task_target"]), action, today)
+	log, _ := db.Model(prefix+"task_log").
+		Where("user_id", userID).Where("task_id", task["task_id"]).Where("log_date", today).One()
+	if log == nil || gconv.Int(log["log_status"]) > 0 {
+		c.writeAppJSON(r, 1, "ok", nil)
+		return
+	}
+	progress := gconv.Int(log["log_progress"]) + 1
+	target := gconv.Int(task["task_target"])
+	if progress > target {
+		progress = target
+	}
+	status := 0
+	if progress >= target {
+		status = 1
+	}
+	_, _ = db.Model(prefix+"task_log").Where("log_id", log["log_id"]).Data(g.Map{
+		"log_progress": progress,
+		"log_status":   status,
+	}).Update()
+	c.writeAppJSON(r, 1, "ok", g.Map{"progress": progress, "status": status})
+}
+
 // ==================== Database helpers ====================
 
 // vodToAppItem converts a vod record to the app's expected format.

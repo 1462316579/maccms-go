@@ -2397,6 +2397,13 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.POST("/v1/comment/likeComment", appApi.LikeComment)
 				group.POST("/v1/comment/deleteComment", appApi.DeleteComment)
 
+				// Task center
+				group.GET("/v1/task/list", appApi.GetTaskCenter)
+				group.POST("/v1/task/sign", appApi.DailySign)
+				group.POST("/v1/task/claim", appApi.ClaimTask)
+				group.POST("/v1/task/claim_milestone", appApi.ClaimMilestone)
+				group.POST("/v1/task/report", appApi.ReportTaskProgress)
+
 				// Scores
 				group.GET("/v1/score/average", appApi.GetScoreAverage)
 				group.GET("/v1/score/details", appApi.GetScoreDetails)
