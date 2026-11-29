@@ -119,6 +119,11 @@ var migrations = []Migration{
 		Name: "reconcile_schema_from_install_sql",
 		Up:   migrateReconcileSchemaFromInstallSQL,
 	},
+	{
+		ID:   "20261201_000013",
+		Name: "reconcile_collection_schema_from_install_sql",
+		Up:   migrateReconcileSchemaFromInstallSQL,
+	},
 }
 
 // MigrationStatus 记录最近一次迁移结果，便于部署后确认数据库是否真的更新。

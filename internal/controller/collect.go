@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
@@ -29,8 +30,92 @@ func NewCollectController() *CollectController {
 	return &CollectController{}
 }
 
+var legacyCollectBindMigrationOnce sync.Once
+
+// collectBindFlag returns the bind key prefix for a collection source.
+// Bindings must be isolated per source: several sources may share the same
+// collection URL but must not share category bindings. Sources opened without
+// an id (the "add collection interface" preview) keep the legacy URL hash so
+// that bindings already configured for that URL are still displayed there.
+func collectBindFlag(collectID string) string {
+	if collectID == "" || collectID == "0" {
+		return ""
+	}
+	return "c" + collectID
+}
+
+// migrateLegacyCollectBindings copies URL-hash bindings to the per-source
+// namespace for sources whose URL is unique. Sources sharing a URL are left
+// untouched so their bindings can no longer leak into each other.
+func migrateLegacyCollectBindings() {
+	legacyCollectBindMigrationOnce.Do(func() {
+		cfgData := loadMaccmsConfig()
+		if cfgData == nil {
+			return
+		}
+		bind, ok := cfgData["bind"].(map[string]interface{})
+		if !ok || len(bind) == 0 {
+			return
+		}
+
+		cfg := config.GetInstance()
+		db, err := service.GetDB()
+		if err != nil || db == nil {
+			return
+		}
+		records, err := db.Model(cfg.Database.Prefix+"collect").Fields("collect_id", "collect_url").All()
+		if err != nil {
+			return
+		}
+
+		type source struct {
+			id  string
+			url string
+		}
+		sources := make([]source, 0, len(records))
+		urlCount := map[string]int{}
+		for _, record := range records {
+			u := record["collect_url"].String()
+			if u == "" {
+				continue
+			}
+			id := record["collect_id"].String()
+			sources = append(sources, source{id: id, url: u})
+			urlCount[u]++
+		}
+
+		changed := false
+		for _, s := range sources {
+			if urlCount[s.url] != 1 {
+				continue
+			}
+			legacyPrefix := fmt.Sprintf("%x_", md5.Sum([]byte(s.url)))
+			targetPrefix := collectBindFlag(s.id) + "_"
+			for key, value := range bind {
+				if !strings.HasPrefix(key, legacyPrefix) {
+					continue
+				}
+				newKey := targetPrefix + strings.TrimPrefix(key, legacyPrefix)
+				if _, exists := bind[newKey]; exists {
+					continue
+				}
+				bind[newKey] = value
+				changed = true
+			}
+		}
+		if changed {
+			cfgData["bind"] = bind
+			if saveMaccmsConfig(cfgData) == nil {
+				ResetMaccmsConfigCache()
+			}
+		}
+	})
+}
+
 // Index lists all collect sources. Mirrors Collect::index() in PHP.
 func (c *CollectController) Index(r *ghttp.Request) {
+	migrateLegacyCollectBindings()
+
 	page := r.Get("page").Int()
 	limit := r.Get("limit").Int()
 	if page < 1 {
@@ -63,14 +148,9 @@ func (c *CollectController) Index(r *ghttp.Request) {
 			item["collect_opt"] = record["collect_opt"].String()
 			item["collect_filter"] = record["collect_filter"].String()
 			item["collect_sync_pic_opt"] = record["collect_sync_pic_opt"].String()
-			// Compute cjflag = md5(cjurl) for binding support
-			cjurl := record["collect_url"].String()
-			if cjurl != "" {
-				h := md5.Sum([]byte(cjurl))
-				item["cjflag"] = fmt.Sprintf("%x", h)
-			} else {
-				item["cjflag"] = ""
-			}
+			// Bindings are scoped to the source id. Sources sharing the same
+			// URL must not display each other's bound categories.
+			item["cjflag"] = collectBindFlag(record["collect_id"].String())
 			// Base64 encode collect_param (matches PHP base64_encode($vo.collect_param))
 			cp := record["collect_param"].String()
 			if cp != "" {
@@ -213,19 +293,39 @@ func (c *CollectController) Del(r *ghttp.Request) {
 
 // ClearBind clears category bindings. Mirrors Collect::clearbind().
 func (c *CollectController) ClearBind(r *ghttp.Request) {
+	ids := r.Get("ids").Strings()
+	ids = append(ids, r.Get("ids[]").Strings()...)
 	cjflag := r.Get("cjflag").String()
-	if cjflag != "" {
-		cfgData := loadMaccmsConfig()
-		if cfgData != nil {
-			if bind, ok := cfgData["bind"].(map[string]interface{}); ok {
+	if len(ids) == 0 && cjflag == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要清空绑定的采集接口"})
+		return
+	}
+
+	cfgData := loadMaccmsConfig()
+	if cfgData != nil {
+		if bind, ok := cfgData["bind"].(map[string]interface{}); ok {
+			for _, id := range ids {
+				prefix := collectBindFlag(strings.TrimSpace(id)) + "_"
 				for k := range bind {
-					if strings.Contains(k, cjflag) {
+					if strings.HasPrefix(k, prefix) {
 						delete(bind, k)
 					}
 				}
-				cfgData["bind"] = bind
-				saveMaccmsConfig(cfgData)
 			}
+			if cjflag != "" {
+				prefix := cjflag + "_"
+				for k := range bind {
+					if strings.HasPrefix(k, prefix) {
+						delete(bind, k)
+					}
+				}
+			}
+			cfgData["bind"] = bind
+			if err := saveMaccmsConfig(cfgData); err != nil {
+				r.Response.WriteJson(g.Map{"code": 0, "msg": "清空失败: " + err.Error()})
+				return
+			}
+			ResetMaccmsConfigCache()
 		}
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "分类绑定已清空"})
@@ -409,29 +509,18 @@ func (c *CollectController) buildCollectParam(r *ghttp.Request, cjurl, defaultTy
 	}
 
 	cjflag := r.Get("cjflag").String()
-	// Auto-set cjflag = md5(cjurl) if not provided (mirrors PHP behavior)
-	if cjflag == "" && cjurl != "" {
-		h := md5.Sum([]byte(cjurl))
-		cjflag = fmt.Sprintf("%x", h)
-	}
 
-	// collect_id for DB lookup (avoids passing cjurl through query strings)
+	// Only an explicit id scopes the bindings to one source. Requests without
+	// an id (the add/preview flow) keep the URL-hash binding namespace.
 	collectIDStr := r.Get("id").String()
 	if collectIDStr == "0" {
 		collectIDStr = ""
 	}
-	// If id is empty but cjurl is provided, look up collect_id from database
-	// so that pagination links can use id instead of passing long cjurl
-	if collectIDStr == "" && cjurl != "" {
-		cfg := config.GetInstance()
-		db, dbErr := service.GetDB()
-		if dbErr == nil && db != nil {
-			tableName := cfg.Database.Prefix + "collect"
-			record, err := db.Model(tableName).Where("collect_url", cjurl).One()
-			if err == nil && record != nil && !record.IsEmpty() {
-				collectIDStr = record["collect_id"].String()
-			}
-		}
+	if flag := collectBindFlag(collectIDStr); flag != "" {
+		cjflag = flag
+	} else if cjflag == "" && cjurl != "" {
+		h := md5.Sum([]byte(cjurl))
+		cjflag = fmt.Sprintf("%x", h)
 	}
 
 	param := g.Map{
@@ -457,6 +546,17 @@ func (c *CollectController) buildCollectParam(r *ghttp.Request, cjurl, defaultTy
 		param["mid"] = defaultType
 	}
 	return param
+}
+
+// filterTypeListByMid keeps only local categories belonging to one module.
+// Collection binding must never resolve a novel/comic/drama category from a
+// different module.
+func filterTypeListByMid(typeList map[string]map[string]interface{}, mid string) {
+	for id, item := range typeList {
+		if gconv.String(item["type_mid"]) != mid {
+			delete(typeList, id)
+		}
+	}
 }
 
 // applyBindLogic applies the bind configuration to the type list, marking
@@ -729,6 +829,47 @@ func (c *CollectController) Test(r *ghttp.Request) {
 	r.Response.WriteJson(res)
 }
 
+// dramaColumnSuffixes lists vod_* fields that have a canonical drama_* column
+// in install.sql. The drama table keeps vod_* columns for APP APIs but MySQL
+// requires the drama_* text columns to be populated explicitly on INSERT.
+var dramaColumnSuffixes = []string{
+	"name", "sub", "en", "status", "audit_remark", "letter", "color", "tag",
+	"class", "pic", "pic_thumb", "pic_slide", "pic_original", "pic_screenshot",
+	"actor", "director", "writer", "behind", "blurb", "remarks", "pubdate",
+	"publish_time", "total", "serial", "tv", "weekday", "area", "lang", "year",
+	"version", "state", "author", "jumpurl", "tpl", "tpl_play", "tpl_down",
+	"isend", "lock", "level", "copyright", "points", "points_play",
+	"points_down", "hits", "hits_day", "hits_week", "hits_month", "duration",
+	"up", "down", "score", "score_all", "score_num", "time", "time_add",
+	"time_hits", "time_make", "recycle_time", "trysee", "douban_id",
+	"douban_score", "reurl", "rel_vod", "rel_art", "pwd", "pwd_url", "pwd_play",
+	"pwd_play_url", "pwd_down", "pwd_down_url", "content", "play_from",
+	"play_server", "play_note", "play_url", "down_from", "down_server",
+	"down_note", "down_url", "plot", "plot_name", "plot_detail", "share_count",
+}
+
+// withDramaFields mirrors vod_* values into the corresponding drama_* columns
+// without removing the vod_* values (the APP drama APIs read vod_* fields).
+func withDramaFields(data g.Map) g.Map {
+	out := make(g.Map, len(data)*2)
+	for key, value := range data {
+		out[key] = value
+	}
+	for _, suffix := range dramaColumnSuffixes {
+		if value, ok := data["vod_"+suffix]; ok {
+			out["drama_"+suffix] = value
+		}
+	}
+	// These drama_* columns are NOT NULL without a default value. Supply them
+	// even when the remote API returns an empty string.
+	for _, suffix := range []string{"content", "play_url", "down_url", "plot_name", "plot_detail"} {
+		if _, ok := out["drama_"+suffix]; !ok {
+			out["drama_"+suffix] = ""
+		}
+	}
+	return out
+}
+
 // collectVodData mirrors PHP model('Collect')->vod_data(). It fetches data
 // from the remote API, saves each video to the database, streams progress
 // to the browser, and auto-paginates for cjday/cjall.
@@ -786,11 +927,7 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 	typeList := loadTypeList()
 	if mid == "13" {
 		// Drama only resolves its own (type_mid=13) categories.
-		for id, t := range typeList {
-			if gconv.String(t["type_mid"]) != "13" {
-				delete(typeList, id)
-			}
-		}
+		filterTypeListByMid(typeList, "13")
 	}
 
 	// Get database
@@ -978,6 +1115,9 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 				} else if vodIsend == 0 {
 					insertData["vod_isend"] = 1
 				}
+				if mid == "13" {
+					insertData = withDramaFields(insertData)
+				}
 				result, insertErr := db.Model(vodTable).Data(insertData).Insert()
 				err = insertErr
 				if err == nil {
@@ -1043,6 +1183,9 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 					des = "无需更新"
 				}
 
+				if mid == "13" {
+					updateData = withDramaFields(updateData)
+				}
 				_, err := db.Model(vodTable).Where("vod_id", record["vod_id"]).Data(updateData).Update()
 				if err != nil {
 					des = "更新失败: " + err.Error()
@@ -1129,6 +1272,7 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 	r.Response.Flush()
 
 	typeList := loadTypeList()
+	filterTypeListByMid(typeList, "2")
 	cfg := config.GetInstance()
 	db, err := service.GetDB()
 	if err != nil || db == nil {
@@ -1177,12 +1321,17 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 			chapterNote := gconv.String(v["vod_play_note"])
 
 			now := time.Now().Unix()
-			record, _ := db.Model(artTable).Where("art_title", artTitle).One()
+			record, _ := db.Model(artTable).Where("art_name", artTitle).One()
+			if record == nil || record.IsEmpty() {
+				record, _ = db.Model(artTable).Where("art_title", artTitle).One()
+			}
 			if record == nil || record.IsEmpty() {
 				insertData := g.Map{
 					"type_id":          typeID,
 					"type_id_1":        typeID1,
+					"art_name":         artTitle,
 					"art_title":        artTitle,
+					"art_note":         "",
 					"art_sub":          artSub,
 					"art_en":           artEn,
 					"art_tag":          artTag,
@@ -1214,6 +1363,8 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 				updateData := g.Map{
 					"type_id":          typeID,
 					"type_id_1":        typeID1,
+					"art_name":         artTitle,
+					"art_title":        artTitle,
 					"art_remarks":      artRemarks,
 					"art_pic":          artPic,
 					"art_content":      artContent,
@@ -1222,7 +1373,7 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 					"art_chapter_note": chapterNote,
 					"art_time_update":  now,
 				}
-				_, err := db.Model(artTable).Where("art_title", artTitle).Data(updateData).Update()
+				_, err := db.Model(artTable).Where("art_id", record["art_id"]).Data(updateData).Update()
 				if err == nil {
 					color = "blue"
 					des = "更新成功"
@@ -1303,6 +1454,7 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 	r.Response.Flush()
 
 	typeList := loadTypeList()
+	filterTypeListByMid(typeList, "12")
 	cfg := config.GetInstance()
 	db, err := service.GetDB()
 	if err != nil || db == nil {
@@ -1353,6 +1505,8 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 			mangaArea := gconv.String(v["vod_area"])
 			mangaLang := gconv.String(v["vod_lang"])
 			mangaAuthor := gconv.String(v["vod_director"])
+			mangaSerial := gconv.String(v["vod_serial"])
+			mangaTotal := gconv.Int(v["vod_total"])
 			chapterFrom := gconv.String(v["vod_play_from"])
 			chapterURL := gconv.String(v["vod_play_url"])
 			chapterNote := gconv.String(v["vod_play_note"])
@@ -1377,6 +1531,8 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 					"manga_area":         mangaArea,
 					"manga_lang":         mangaLang,
 					"manga_author":       mangaAuthor,
+					"manga_serial":       mangaSerial,
+					"manga_total":        mangaTotal,
 					"manga_chapter_from": chapterFrom,
 					"manga_chapter_url":  chapterURL,
 					"manga_chapter_note": chapterNote,

@@ -838,11 +838,15 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		}
 	}
 
+	data = withDramaFields(data)
+
 	record, _ := db.Model(tableName).Where("vod_name", name).One()
 	if record == nil || record.IsEmpty() {
 		data["vod_time"] = now
 		data["vod_time_add"] = now
 		data["vod_time_update"] = now
+		data["drama_time"] = now
+		data["drama_time_add"] = now
 		result, err := db.Model(tableName).Data(data).Insert()
 		if err == nil {
 			syncDramaVodID(db, tableName, result)
@@ -871,7 +875,9 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 
 	data := g.Map{
 		"type_id":          gconv.Int(item["type_id"]),
+		"art_name":         title,
 		"art_title":        title,
+		"art_note":         "",
 		"art_sub":          gconv.String(item["vod_sub"]),
 		"art_en":           gconv.String(item["vod_en"]),
 		"art_tag":          gconv.String(item["vod_tag"]),
@@ -885,14 +891,16 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 		"art_chapter_url":  chapterUrl,
 		"art_chapter_note": chapterNote,
 		"art_status":       1,
-		"art_isend":        gconv.Int(item["vod_isend"]),
 		"art_level":        gconv.Int(item["vod_level"]),
 		"art_points":       gconv.Int(item["vod_points"]),
 		"art_hits":         gconv.Int(item["vod_hits"]),
 		"art_score":        gconv.Float64(item["vod_score"]),
 	}
 
-	record, _ := db.Model(tableName).Where("art_title", title).One()
+	record, _ := db.Model(tableName).Where("art_name", title).One()
+	if record == nil || record.IsEmpty() {
+		record, _ = db.Model(tableName).Where("art_title", title).One()
+	}
 	if record == nil || record.IsEmpty() {
 		data["art_time"] = now
 		data["art_time_add"] = now
@@ -901,7 +909,7 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 		return err
 	}
 	data["art_time_update"] = now
-	_, err := db.Model(tableName).Where("art_title", title).Data(data).Update()
+	_, err := db.Model(tableName).Where("art_id", record["art_id"]).Data(data).Update()
 	return err
 }
 
@@ -938,7 +946,6 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 		"manga_chapter_url":  gconv.String(item["vod_play_url"]),
 		"manga_chapter_note": gconv.String(item["vod_play_note"]),
 		"manga_status":       1,
-		"manga_isend":        gconv.Int(item["vod_isend"]),
 		"manga_level":        gconv.Int(item["vod_level"]),
 		"manga_points":       gconv.Int(item["vod_points"]),
 		"manga_hits":         gconv.Int(item["vod_hits"]),
