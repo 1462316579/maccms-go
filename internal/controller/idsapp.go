@@ -30,6 +30,48 @@ func idsappDB() (gdb.DB, error) {
 	return service.GetDB()
 }
 
+func advertPositionText(position int) string {
+	switch position {
+	case 0:
+		return "首页轮播下方广告"
+	case 1:
+		return "首页轮播下方图标"
+	case 2:
+		return "首页轮播"
+	case 3:
+		return "播放页选集下方"
+	case 4:
+		return "播放页详情顶部"
+	case 5:
+		return "播放页评论顶部"
+	default:
+		return "未知"
+	}
+}
+
+func advertUIModeText(mode int) string {
+	switch mode {
+	case 1:
+		return "正常模式"
+	case 2:
+		return "深色模式"
+	default:
+		return "不区分"
+	}
+}
+
+// parseAdminTime 把后台表单的 yyyy-MM-dd HH:mm:ss 转成 Unix 秒；空值返回 0。
+func parseAdminTime(value string) int64 {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if ts, err := time.ParseInLocation("2006-01-02 15:04:05", value, time.Local); err == nil {
+		return ts.Unix()
+	}
+	return gconv.Int64(value)
+}
+
 // idsappConfigMap 读取 idsapp_config 表，返回 param_name => value 的映射
 func idsappConfigMap() map[string]string {
 	result := make(map[string]string)
@@ -158,7 +200,7 @@ func (c *IdsappController) ViewDanmuListJson(r *ghttp.Request) {
 	if err == nil && db != nil {
 		m := db.Model("idsapp_danmu")
 		total, _ := m.Count()
-		rows, _ := m.Page(page, limit).All()
+		rows, _ := m.OrderDesc("id").Page(page, limit).All()
 		out["count"] = total
 		out["data"] = rows
 	}
@@ -548,6 +590,9 @@ func (c *IdsappController) ViewAdvertForm(r *ghttp.Request) {
 				info["name"] = record["name"].String()
 				info["content"] = record["content"].String()
 				info["req_content"] = record["req_content"].String()
+				info["req_type"] = record["req_type"].Int()
+				info["start_time"] = utils.FormatTime(record["start_time"].Int64())
+				info["end_time"] = utils.FormatTime(record["end_time"].Int64())
 				info["sort"] = record["sort"].Int()
 			}
 		}
@@ -654,8 +699,13 @@ func (c *IdsappController) ViewFeedbackForm(r *ghttp.Request) {
 			record, _ := db.Model("idsapp_user_suggest").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
-				info["user_name"] = record["user_name"].String()
 				info["content"] = record["content"].String()
+				if record["user_id"].Int() > 0 {
+					user, _ := db.Model("idsapp_user").Where("id", record["user_id"].Int()).One()
+					if user != nil {
+						info["user_name"] = user["user_name"].String()
+					}
+				}
 			}
 		}
 	}
@@ -682,9 +732,14 @@ func (c *IdsappController) ViewPieceForm(r *ghttp.Request) {
 			record, _ := db.Model("idsapp_user_find").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
-				info["user_name"] = record["user_name"].String()
 				info["name"] = record["name"].String()
 				info["remark"] = record["remark"].String()
+				if record["user_id"].Int() > 0 {
+					user, _ := db.Model("idsapp_user").Where("id", record["user_id"].Int()).One()
+					if user != nil {
+						info["user_name"] = user["user_name"].String()
+					}
+				}
 			}
 		}
 	}
@@ -929,6 +984,12 @@ func (c *IdsappController) ViewAdvertListJson(r *ghttp.Request) {
 	}
 
 	model := db.Model("idsapp_advert")
+	if name := r.Get("name").String(); name != "" {
+		model = model.WhereLike("name", "%"+name+"%")
+	}
+	if status := r.Get("status").String(); status != "" {
+		model = model.Where("status", status)
+	}
 	total, _ := model.Count()
 	offset := (page - 1) * limit
 	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
@@ -936,17 +997,20 @@ func (c *IdsappController) ViewAdvertListJson(r *ghttp.Request) {
 	var list []interface{}
 	for _, record := range records {
 		list = append(list, g.Map{
-			"id":          record["id"].Int(),
-			"name":        record["name"].String(),
-			"position":    record["position"].Int(),
-			"content":     record["content"].String(),
-			"req_type":    record["req_type"].Int(),
-			"req_content": record["req_content"].String(),
-			"start_time":  record["start_time"].Int(),
-			"end_time":    record["end_time"].Int(),
-			"status":      record["status"].Int(),
-			"sort":        record["sort"].Int(),
-			"ui_mode":     record["ui_mode"].Int(),
+			"id":            record["id"].Int(),
+			"name":          record["name"].String(),
+			"position":      record["position"].Int(),
+			"position_text": advertPositionText(record["position"].Int()),
+			"content":       record["content"].String(),
+			"pic":           record["content"].String(),
+			"req_type":      record["req_type"].Int(),
+			"req_content":   record["req_content"].String(),
+			"start_time":    utils.FormatTime(record["start_time"].Int64()),
+			"end_time":      utils.FormatTime(record["end_time"].Int64()),
+			"status":        record["status"].Int(),
+			"sort":          record["sort"].Int(),
+			"ui_mode":       record["ui_mode"].Int(),
+			"ui_mode_text":  advertUIModeText(record["ui_mode"].Int()),
 		})
 	}
 	if list == nil {
@@ -973,18 +1037,36 @@ func (c *IdsappController) ViewPieceListJson(r *ghttp.Request) {
 	}
 
 	model := db.Model("idsapp_user_find")
+	if name := r.Get("name").String(); name != "" {
+		model = model.WhereLike("name", "%"+name+"%")
+	}
 	total, _ := model.Count()
 	offset := (page - 1) * limit
 	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
 
 	var list []interface{}
 	for _, record := range records {
+		userID := record["user_id"].Int()
+		userName := ""
+		if userID > 0 {
+			user, _ := db.Model("idsapp_user").Where("id", userID).One()
+			if user != nil {
+				userName = user["user_name"].String()
+			}
+		}
+		replyContent := ""
+		notice, _ := db.Model("idsapp_user_notice").Where("from_id", record["id"].Int()).Where("from_type", 2).OrderDesc("id").One()
+		if notice != nil {
+			replyContent = notice["reply_content"].String()
+		}
 		list = append(list, g.Map{
-			"id":          record["id"].Int(),
-			"user_id":     record["user_id"].Int(),
-			"name":        record["name"].String(),
-			"remark":      record["remark"].String(),
-			"create_time": record["create_time"].Int(),
+			"id":            record["id"].Int(),
+			"user_id":       userID,
+			"user_name":     userName,
+			"name":          record["name"].String(),
+			"remark":        record["remark"].String(),
+			"reply_content": replyContent,
+			"create_time":   record["create_time"].Int(),
 		})
 	}
 	if list == nil {
@@ -1011,17 +1093,35 @@ func (c *IdsappController) ViewFeedbackListJson(r *ghttp.Request) {
 	}
 
 	model := db.Model("idsapp_user_suggest")
+	if content := r.Get("content").String(); content != "" {
+		model = model.WhereLike("content", "%"+content+"%")
+	}
 	total, _ := model.Count()
 	offset := (page - 1) * limit
 	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
 
 	var list []interface{}
 	for _, record := range records {
+		userID := record["user_id"].Int()
+		userName := ""
+		if userID > 0 {
+			user, _ := db.Model("idsapp_user").Where("id", userID).One()
+			if user != nil {
+				userName = user["user_name"].String()
+			}
+		}
+		replyContent := ""
+		notice, _ := db.Model("idsapp_user_notice").Where("from_id", record["id"].Int()).Where("from_type", 1).OrderDesc("id").One()
+		if notice != nil {
+			replyContent = notice["reply_content"].String()
+		}
 		list = append(list, g.Map{
-			"id":          record["id"].Int(),
-			"user_id":     record["user_id"].Int(),
-			"content":     record["content"].String(),
-			"create_time": record["create_time"].Int(),
+			"id":            record["id"].Int(),
+			"user_id":       userID,
+			"user_name":     userName,
+			"content":       record["content"].String(),
+			"reply_content": replyContent,
+			"create_time":   record["create_time"].Int(),
 		})
 	}
 	if list == nil {
@@ -1674,18 +1774,16 @@ func (c *IdsappController) AdvertFormSave(r *ghttp.Request) {
 	}
 	id := r.Get("id").Int()
 	data := g.Map{
-		"name":       r.Get("name").String(),
-		"position":   r.Get("position").Int(),
-		"ui_mode":    r.Get("ui_mode").Int(),
-		"pic":        r.Get("pic").String(),
-		"pic_dark":   r.Get("pic_dark").String(),
-		"url":        r.Get("url").String(),
-		"sort":       r.Get("sort").Int(),
-		"status":     r.Get("status").Int(),
-		"time":       r.Get("time").Int(),
-		"skip_time":  r.Get("skip_time").Int(),
-		"start_time": r.Get("start_time").Int64(),
-		"end_time":   r.Get("end_time").Int64(),
+		"name":        r.Get("name").String(),
+		"position":    r.Get("position").Int(),
+		"ui_mode":     r.Get("ui_mode").Int(),
+		"content":     r.Get("content").String(),
+		"req_type":    r.Get("req_type").Int(),
+		"req_content": r.Get("req_content").String(),
+		"sort":        r.Get("sort").Int(),
+		"status":      r.Get("status").Int(),
+		"start_time":  parseAdminTime(r.Get("start_time").String()),
+		"end_time":    parseAdminTime(r.Get("end_time").String()),
 	}
 	db, err := idsappDB()
 	if err != nil || db == nil {

@@ -25,9 +25,18 @@
     if (!token) return;
     window.MAC_CSRF_TOKEN = token;
 
+    // 相对路径（如 view_danmu_list_json）也要按当前页面位置解析后再判断，
+    // 否则 layui.table / $.ajax 的相对请求不会带 CSRF Token，被中间件 403。
     function isAdminUrl(u) {
-        u = String(u || '').replace(/^[a-z]+:\/\//i, '').replace(/^[^/]+/, '');
-        return /^\/admin(\/|$)/.test(u);
+        var raw = String(u || '');
+        if (!raw || /^(?:javascript|mailto|tel|data):/i.test(raw)) return false;
+        try {
+            var pathname = new URL(raw, location.href).pathname;
+            var adminPath = window.ADMIN_PATH || '/admin';
+            return pathname === adminPath || pathname.indexOf(adminPath + '/') === 0;
+        } catch (e) {
+            return /^\/admin(\/|$)/.test(raw);
+        }
     }
 
     if (window.jQuery) {

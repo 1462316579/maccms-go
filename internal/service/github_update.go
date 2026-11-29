@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const GitHubReleaseRepo = "1462316579/maccms-go"
+const GitHubReleaseRepo = "1462316579/maccms10-go"
 
 type GitHubReleaseAsset struct {
 	Name               string `json:"name"`

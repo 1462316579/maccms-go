@@ -48,6 +48,11 @@ var migrations = []Migration{
 		Name: "ensure_task_probability_column",
 		Up:   migrateTaskProbabilityColumn,
 	},
+	{
+		ID:   "20261129_000006",
+		Name: "ensure_idsapp_feedback_columns",
+		Up:   migrateIdsappFeedbackColumns,
+	},
 }
 
 func RunMigrations(ctx context.Context) error {
@@ -190,6 +195,29 @@ func migrateTaskProbabilityColumn(ctx context.Context, db gdb.DB, prefix string)
 		return nil
 	}
 	return addColumnIfMissing(ctx, db, t, "task_probability", "tinyint(3) unsigned NOT NULL DEFAULT 100 COMMENT '任务几率 1-100'")
+}
+
+// migrateIdsappFeedbackColumns 统一 APP 反馈/催更表字段，保证后台可正常展示与回复。
+func migrateIdsappFeedbackColumns(ctx context.Context, db gdb.DB, prefix string) error {
+	suggest := prefix + "idsapp_user_suggest"
+	if tableExists(ctx, db, suggest) {
+		for column, definition := range map[string]string{
+			"email":  "varchar(255) NOT NULL DEFAULT '' COMMENT '联系邮箱'",
+			"ip":     "varchar(50) NOT NULL DEFAULT '' COMMENT 'IP地址'",
+			"status": "tinyint(1) NOT NULL DEFAULT 0 COMMENT '处理状态'",
+		} {
+			if err := addColumnIfMissing(ctx, db, suggest, column, definition); err != nil {
+				return err
+			}
+		}
+	}
+	requestUpdate := prefix + "idsapp_request_update"
+	if tableExists(ctx, db, requestUpdate) {
+		if err := addColumnIfMissing(ctx, db, requestUpdate, "content", "varchar(500) NOT NULL DEFAULT '' COMMENT '催更内容'"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) error {

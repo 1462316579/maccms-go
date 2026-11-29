@@ -1563,19 +1563,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						addonCtrl.Config(r)
 					})
 
-					// ==== 系统升级 / 热更新路由 ====
-					updateCtrl := controller.NewUpdateController()
-					// 页面
-					adminGroup.GET("/index/update", func(r *ghttp.Request) { updateCtrl.Index(r) })
-					// 状态检查（JSON）
-					adminGroup.GET("/update/status", func(r *ghttp.Request) { updateCtrl.CheckStatus(r) })
-					// 上传新二进制
-					adminGroup.POST("/update/upload", func(r *ghttp.Request) { updateCtrl.UploadAndStage(r) })
-					// 触发优雅重启
-					adminGroup.POST("/update/restart", func(r *ghttp.Request) { updateCtrl.TriggerRestart(r) })
-					// 一键完整升级（可选上传文件 + 重启）
-					adminGroup.POST("/update/full", func(r *ghttp.Request) { updateCtrl.FullUpdate(r) })
-
 					// ==== idsapp（APP管理）路由 ====
 					// 注册在 catch-all 之前，确保 idsapp 控制器方法优先匹配。
 					idsappCtrl := controller.NewIdsappController()
@@ -1591,6 +1578,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					adminGroup.GET("/idsapp/view_advert_list_banner", func(r *ghttp.Request) { idsappCtrl.ViewAdvertListBanner(r) })
 					adminGroup.GET("/idsapp/view_notice_list", func(r *ghttp.Request) { idsappCtrl.ViewNoticeList(r) })
 					adminGroup.GET("/idsapp/view_notice_form", func(r *ghttp.Request) { idsappCtrl.ViewNoticeForm(r) })
+					adminGroup.GET("/idsapp/view_notice_sort", func(r *ghttp.Request) { idsappCtrl.ViewNoticeSort(r) })
+					adminGroup.GET("/idsapp/view_notice_top", func(r *ghttp.Request) { idsappCtrl.ViewNoticeTop(r) })
 					adminGroup.GET("/idsapp/view_danmu_list", func(r *ghttp.Request) { idsappCtrl.ViewDanmuList(r) })
 					adminGroup.GET("/idsapp/view_piece_list", func(r *ghttp.Request) { idsappCtrl.ViewPieceList(r) })
 					adminGroup.GET("/idsapp/view_feedback_list", func(r *ghttp.Request) { idsappCtrl.ViewFeedbackList(r) })
@@ -2584,7 +2573,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 			if err := huMgr.Start(); err != nil {
 				g.Log().Warningf(ctx, "[Bootstrap] Hot update manager failed to start: %v", err)
 			}
-			controller.SetCmdStartTime(StartTime)
 
 			fmt.Printf("========================================\n")
 			fmt.Printf("  MacCMS Go Server Starting\n")

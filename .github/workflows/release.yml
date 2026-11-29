@@ -36,20 +36,21 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.26'
 
       - name: Set artifact name
         id: artifact
         shell: bash
         run: |
-          echo "name=maccms-${{ matrix.goos }}-${{ github.ref_name }}-${{ matrix.goarch }}${{ matrix.ext }}" >> "$GITHUB_OUTPUT"
+          echo "name=maccms-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" >> "$GITHUB_OUTPUT"
 
       - name: Build
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: 0
         run: |
-          go build -ldflags="-s -w" -o ${{ steps.artifact.outputs.name }} .
+          go build -trimpath -ldflags="-s -w" -o ${{ steps.artifact.outputs.name }} .
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
@@ -66,6 +67,12 @@ jobs:
         with:
           path: artifacts
 
+      - name: Generate checksums
+        shell: bash
+        run: |
+          sha256sum artifacts/*/* | sed 's#artifacts/[^/]*/##' > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -74,15 +81,19 @@ jobs:
           generate_release_notes: true
           files: |
             artifacts/**/*
+            SHA256SUMS
           body: |
             ## MacCMS Go ${{ github.ref_name }}
-            
+
+            APP 的「版本管理」会自动读取本仓库 Releases，检查更新与下载安装包。
+
             ### 下载说明
-            - **linux-amd64**: Linux 64位服务器
-            - **linux-arm64**: Linux ARM64 (如树莓派4)
-            - **windows-amd64**: Windows 64位
-            - **darwin-amd64**: macOS Intel
-            - **darwin-arm64**: macOS Apple Silicon (M1/M2/M3)
-            
+            - **maccms-linux-amd64**: Linux 64位服务器
+            - **maccms-linux-arm64**: Linux ARM64 (如树莓派4)
+            - **maccms-windows-amd64.exe**: Windows 64位
+            - **maccms-darwin-amd64**: macOS Intel
+            - **maccms-darwin-arm64**: macOS Apple Silicon (M1/M2/M3)
+            - **SHA256SUMS**: 所有二进制的 SHA-256 校验值
+
             ### 更新日志
             请查看提交记录了解详细更新内容。

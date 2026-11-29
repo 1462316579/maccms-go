@@ -3026,10 +3026,12 @@ func (c *AppApiController) SendFeedback(r *ghttp.Request) {
 		return
 	}
 
-	tableName := "idsapp_feedback"
+	// 与后台「意见反馈」列表统一数据源，保证提交后后台可见、可回复。
+	tableName := "idsapp_user_suggest"
 	now := time.Now().Unix()
 
 	data := g.Map{
+		"user_id":     appUserID(r),
 		"content":     content,
 		"email":       email,
 		"create_time": now,
@@ -3453,55 +3455,24 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	})
 }
 
-// CheckUpdate GET /v1/check_update - 检查APP更新
+// CheckUpdate GET /v1/check_update - 检查APP更新（数据来自 maccms10-go 的 GitHub Releases）
 func (c *AppApiController) CheckUpdate(r *ghttp.Request) {
 	platform := r.Get("platform").String()
 	version := r.Get("version").String()
 
-	// Check GitHub Releases for latest version
-	hasUpdate := false
-	updateURL := ""
-	updateContent := ""
-	latestVersion := version
-
-	type ghRelease struct {
-		TagName string `json:"tag_name"`
-		Assets  []struct {
-			Name               string `json:"name"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
-		Body string `json:"body"`
-	}
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get("https://api.github.com/repos/1462316579/maccms-go/releases/latest")
-	if err == nil {
-		defer resp.Body.Close()
-		var release ghRelease
-		if json.NewDecoder(resp.Body).Decode(&release) == nil && release.TagName != "" {
-			latestVersion = strings.TrimPrefix(release.TagName, "v")
-			if latestVersion != version {
-				hasUpdate = true
-				updateContent = release.Body
-				// Find the binary package
-				for _, asset := range release.Assets {
-					if strings.HasSuffix(asset.Name, ".exe") || strings.HasSuffix(asset.Name, "amd64") || strings.HasSuffix(asset.Name, "arm64") {
-						updateURL = asset.BrowserDownloadURL
-						break
-					}
-				}
-			}
-		}
-	}
+	info := service.CheckGitHubUpdate(version)
 
 	c.writeAppJSON(r, 1, "success", g.Map{
-		"has_update":     hasUpdate,
+		"has_update":     info.HasUpdate,
 		"force_update":   false,
-		"update_url":     updateURL,
-		"update_method":  "direct",
-		"version":        latestVersion,
-		"update_content": updateContent,
+		"update_url":     info.DownloadURL,
+		"update_method":  "browser",
+		"version":        info.Latest,
+		"update_content": info.Body,
 		"platform":       platform,
+		"tag_name":       info.Tag,
+		"release_url":    info.ReleaseURL,
+		"checked_at":     info.CheckedAt,
 	})
 }
 

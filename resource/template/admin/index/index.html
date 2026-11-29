@@ -1,5 +1,4 @@
 {{template "admin/public/head.html" .}}
-<link rel="stylesheet" href="/static/css/update.css">
 <link rel="stylesheet" href="/static/css/admin_index_shell.css?v10">
 <div id="adminShell" class="admin-shell admin-shell--light">
     <!-- 移动端顶栏 -->
@@ -12,9 +11,6 @@
             <span class="admin-mobile-brand__text">{{lang "admin/index/index/name"}}</span>
         </div>
         <div class="admin-mobile-actions">
-            <a href="javascript:;" class="admin-mobile-action admin-mobile-action--update" id="update-notification-mobile" style="display: none;" onclick="showUpdateDialog()" title="{{lang "admin/index/index/update_available"}}" aria-label="{{lang "admin/index/index/update_available"}}">
-                <i class="layui-icon layui-icon-refresh-1"></i>
-            </a>
             <a href="/" class="admin-mobile-action" target="_blank" title="{{lang "admin/index/index/menu_index"}}" aria-label="{{lang "admin/index/index/menu_index"}}">
                 <i class="layui-icon layui-icon-home"></i>
             </a>
@@ -38,10 +34,6 @@
             </nav>
         </div>
         <div class="admin-header__tools">
-            <a href="javascript:;" class="admin-chip admin-chip--update" id="update-notification" style="display: none;" onclick="showUpdateDialog()" title="{{lang "admin/index/index/update_available"}}">
-                <i class="layui-icon layui-icon-refresh-2"></i>
-                <span>{{lang "admin/index/index/update_btn"}}</span>
-            </a>
             <div class="layui-form language-select-wrap language-select-wrap--plain" id="languageSelectWrap">
                 <label for="languageSelect" class="layui-hide">{{lang "install/select_lang"}}</label>
                 <select id="languageSelect" name="app[lang]" lay-filter="lang">
@@ -218,7 +210,7 @@
     })();
 </script>
 <script>
-    var MAC_VERSION='{{.version.code}}',PHP_VERSION='',THINK_VERSION='';MAC_LANG='{{.mac_lang}}';
+    var MAC_LANG='{{.mac_lang}}';
 </script>
 <script type="text/javascript">
     window.ADMIN_LANG_META = {
@@ -654,37 +646,6 @@
             setMobileNavOpen(false);
         });
 
-        /* ── 版本更新检测（从 GitHub Releases） ── */
-        if (typeof MAC_VERSION !== 'undefined') {
-            $.ajax({
-                url: 'https://api.github.com/repos/1462316579/maccms-go/releases/latest',
-                type: 'GET',
-                dataType: 'json',
-                success: function (release) {
-                    if (!release || !release.tag_name) return;
-                    var latestVersion = release.tag_name.replace('v', '');
-                    if (latestVersion > MAC_VERSION) {
-                        var updateContent = (release.body || '').replace(/\n/g, '<br>');
-                        // 找到二进制下载链接
-                         var downloadURL = '';
-                         for (var i = 0; i < (release.assets || []).length; i++) {
-                             var name = release.assets[i].name;
-                             if (name.indexOf('amd64') !== -1 || name.indexOf('arm64') !== -1 || name.indexOf('.exe') !== -1) {
-                                 downloadURL = release.assets[i].browser_download_url;
-                                 break;
-                             }
-                         }
-                        window.updateInfo = {
-                            newV: latestVersion,
-                            update_content: updateContent,
-                            downloadURL: downloadURL,
-                            releaseURL: release.html_url
-                        };
-                        $('#update-notification, #update-notification-mobile').show();
-                    }
-                }
-            });
-        }
     });
     $(function () {
         setInterval("checkCache()", 30 * 1000);
@@ -703,62 +664,6 @@
         });
     }
 
-    // 显示更新对话框的函数
-    function showUpdateDialog() {
-        if (!window.updateInfo) {
-            layer.msg('{{lang "admin/index/index/update_no_info"}}', { time: 2000 });
-            return;
-        }
-
-        var newV = window.updateInfo.newV;
-        var update_content = window.updateInfo.update_content;
-        var downloadURL = window.updateInfo.downloadURL || '#';
-        var releaseURL = window.updateInfo.releaseURL || '#';
-
-        // js 判断是否移动端
-        var area = ['460px', '638px']
-        var agent = navigator.userAgent.toLowerCase();
-        var isMobile = /android|iphone|ipod|ipad|ios/.test(agent)
-        if (isMobile) {
-            area = ['95%', '638px']
-        }
-
-        layer.open({
-            type: 1,
-            area, // 宽高
-            title: false, // 不显示标题栏
-            closeBtn: 0,
-            btn: ['{{lang "admin/index/index/update_close"}}'],
-            btnAlign: 'c',
-            shadeClose: true, // 点击遮罩关闭层
-            skin: 'skin_updae_from', // 加上边框
-            content: `
-                <div class="updae_from">
-                    <img class="update_bg" src="/static/images/upgrade_pop_rocket_bg@2x.png" alt="" srcset="">
-                    <div class="update_content">
-                    <div class="update_title">
-                        <p>{{lang "admin/index/index/update_title"}}</p>
-                        <p>${newV}>>></p>
-                    </div>
-                    <div class="flex-col flex my-[20px] gap-1">
-                        <a class="j-iframe text-[#53D19C]" title="系统更新"
-                        href="{{url "index/update"}}">
-                        【进入系统更新】
-                        </a>
-                        <a href="${downloadURL}" target="_blank">
-                        【{{lang "admin/index/index/download_linux"}} v${newV}】
-                        </a>
-                        <a href="${releaseURL}" target="_blank">
-                        【{{lang "admin/index/index/view_release"}}】
-                        </a>
-                    </div>
-                    <div class="update_list">
-                        ${update_content}
-                    </div>
-                </div>
-            `
-        });
-    }
 </script>
 
 </body>

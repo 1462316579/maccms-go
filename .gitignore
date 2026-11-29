@@ -20,4 +20,5 @@ bin
 *.exe
 updates/
 maccms_config.json
-config.jsondist/
+config.json
+dist/

@@ -631,7 +631,6 @@ func RenderAdminTpl(r *ghttp.Request, tplPath string, data ...g.Map) {
 	if paramMap == nil {
 		paramMap = g.Map{}
 	}
-	ghUpdate := service.CheckGitHubUpdate(consts.AppVersion)
 	tplData := g.Map{
 		"title":       "MacCMS 管理后台",
 		"menus":       GetMenus(),
@@ -651,9 +650,6 @@ func RenderAdminTpl(r *ghttp.Request, tplPath string, data ...g.Map) {
 		"page":        1,
 		"type_tree":   []interface{}{},
 		"group_list":  map[string]interface{}{},
-		"github_update": ghUpdate,
-		"new_version":   ghUpdate.Latest,
-		"has_update":    ghUpdate.HasUpdate,
 	}
 
 	// Extract config.app values as top-level variables for template compatibility.

@@ -9,7 +9,7 @@ import (
 
 const (
 	AppName     = "MacCMS"
-	AppVersion  = "1.0.2"
+	AppVersion  = "1.0.0"
 	DefaultPort = 9290
 
 	InstallLockFile = "install.lock"
@@ -153,7 +153,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--站群导入", "controller": "domain", "action": "import"},
 			{"show": 1, "name": "API 文档", "controller": "api_doc", "action": "index"},
 			{"show": 0, "name": "--OpenAPI 规范", "controller": "api_doc", "action": "openapi"},
-			{"show": 1, "name": "系统更新", "controller": "index", "action": "update"},
 		},
 	},
 	{
@@ -581,8 +580,8 @@ var MenuItems = []map[string]interface{}{
 			{"show": 1, "name": "版本管理", "controller": "idsapp", "action": "view_version"},
 			{"show": 1, "name": "启动页设置", "controller": "idsapp", "action": "view_welcome_form"},
 			{"show": 1, "name": "页面设置", "controller": "idsapp", "action": "view_app_page_setting"},
-			{"show": 1, "name": "应用打包", "controller": "idsapp", "action": "view_app_build_form"},
-			{"show": 1, "name": "解析规则", "controller": "idsapp", "action": "view_player_parse"},
+			{"show": 0, "name": "--应用打包", "controller": "idsapp", "action": "view_app_build_form"},
+			{"show": 0, "name": "--解析规则", "controller": "idsapp", "action": "view_player_parse"},
 			{"show": 1, "name": "弹幕管理", "controller": "idsapp", "action": "view_danmu_list"},
 			{"show": 1, "name": "系统配置", "controller": "idsapp", "action": "view_system_form"},
 			{"show": 1, "name": "自定义菜单", "controller": "idsapp", "action": "view_custom_menu_list"},

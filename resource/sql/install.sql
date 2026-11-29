@@ -2534,6 +2534,7 @@ CREATE TABLE `idsapp_request_update` (
     `user_id` int(11) NOT NULL DEFAULT '0',
     `update_time` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '更新时间',
     `times` int(10) unsigned NOT NULL DEFAULT '1' COMMENT '催更次数',
+    `content` varchar(500) NOT NULL DEFAULT '' COMMENT '催更内容',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 CREATE TABLE `idsapp_update` (
@@ -2571,6 +2572,9 @@ CREATE TABLE `idsapp_user_suggest` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `user_id` int(10) unsigned NOT NULL DEFAULT '0',
     `content` varchar(255) NOT NULL DEFAULT '',
+    `email` varchar(255) NOT NULL DEFAULT '' COMMENT '联系邮箱',
+    `ip` varchar(50) NOT NULL DEFAULT '' COMMENT 'IP地址',
+    `status` tinyint(1) NOT NULL DEFAULT 0 COMMENT '处理状态',
     `create_time` int(10) unsigned NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
