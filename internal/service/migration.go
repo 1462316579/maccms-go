@@ -106,6 +106,11 @@ var migrations = []Migration{
 		Name: "set_canonical_drama_categories",
 		Up:   migrateDramaCategoriesV2,
 	},
+	{
+		ID:   "20261130_000011",
+		Name: "ensure_monitor_tables",
+		Up:   migrateMonitorTables,
+	},
 }
 
 func RunMigrations(ctx context.Context) error {
