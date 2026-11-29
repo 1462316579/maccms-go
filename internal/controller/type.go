@@ -172,13 +172,11 @@ func (c *TypeController) Index(r *ghttp.Request) {
 			"type_name":       record["type_name"].String(),
 			"type_pid":        record["type_pid"].String(),
 			"type_mid":        record["type_mid"].String(),
-			"type_icon":       record["type_icon"].String(),
 			"type_tpl":        record["type_tpl"].String(),
 			"type_tpl_list":   record["type_tpl_list"].String(),
 			"type_tpl_detail": record["type_tpl_detail"].String(),
 			"type_tpl_play":   record["type_tpl_play"].String(),
 			"type_tpl_down":   record["type_tpl_down"].String(),
-			"type_remark":     record["type_remark"].String(),
 			"type_sort":       record["type_sort"].String(),
 			"type_status":     record["type_status"].String(),
 			"type_en":         record["type_en"].String(),
@@ -189,6 +187,17 @@ func (c *TypeController) Index(r *ghttp.Request) {
 		flatList[id] = item
 		if pid == 0 {
 			parentIDs = append(parentIDs, id)
+		}
+	}
+	// 按 mid 过滤后，子分类的父分类可能不属于当前模块而被过滤掉。
+	// 这类“孤儿”分类需要提升为根节点，否则后台列表会显示为空。
+	for _, record := range records {
+		id := record["type_id"].Int()
+		pid := record["type_pid"].Int()
+		if pid > 0 {
+			if _, ok := flatList[pid]; !ok {
+				parentIDs = append(parentIDs, id)
+			}
 		}
 	}
 
@@ -273,6 +282,19 @@ func (c *TypeController) Index(r *ghttp.Request) {
 		Group("type_id_1, type_id").
 		All()
 	for _, row := range countManga {
+		id1 := row["type_id_1"].Int()
+		id := row["type_id"].Int()
+		cc := row["cc"].Int()
+		listCount[id1] += cc
+		listCount[id] = cc
+	}
+
+	dramaTable := cfg.Database.Prefix + "drama"
+	countDrama, _ := db.Model(dramaTable).
+		Fields("type_id_1, type_id, count(*) as cc").
+		Group("type_id_1, type_id").
+		All()
+	for _, row := range countDrama {
 		id1 := row["type_id_1"].Int()
 		id := row["type_id"].Int()
 		cc := row["cc"].Int()
@@ -444,13 +466,11 @@ func (c *TypeController) Save(r *ghttp.Request) {
 		"type_status":     r.Get("type_status").Int(),
 		"type_sort":       r.Get("type_sort").Int(),
 		"type_en":         typeEn,
-		"type_icon":       r.Get("type_icon").String(),
 		"type_tpl":        r.Get("type_tpl").String(),
 		"type_tpl_list":   r.Get("type_tpl_list").String(),
 		"type_tpl_detail": r.Get("type_tpl_detail").String(),
 		"type_tpl_play":   r.Get("type_tpl_play").String(),
 		"type_tpl_down":   r.Get("type_tpl_down").String(),
-		"type_remark":     r.Get("type_remark").String(),
 		"type_title":      r.Get("type_title").String(),
 		"type_key":        r.Get("type_key").String(),
 		"type_des":        r.Get("type_des").String(),

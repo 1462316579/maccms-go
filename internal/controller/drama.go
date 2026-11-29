@@ -237,22 +237,63 @@ func applyDramaAuditRules(db gdb.DB, prefix string, data g.Map) {
 }
 
 // getDramaTypeTree returns only type_mid=13 (短剧) categories for drama forms.
+// It queries the type table directly so categories whose parent belongs to
+// another module are still shown instead of silently disappearing from the
+// dropdown.
 func getDramaTypeTree() []g.Map {
 	result := []g.Map{}
-	for _, t := range GetTypeTree() {
-		if gconv.Int(t["type_mid"]) != 13 {
-			continue
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return result
+	}
+	cfg := config.GetInstance()
+	records, _ := db.Model(cfg.Database.Prefix+"type").
+		Where("type_mid", 13).
+		OrderAsc("type_sort").
+		OrderAsc("type_id").
+		All()
+
+	items := make(map[int]g.Map, len(records))
+	rootIDs := make([]int, 0, len(records))
+	for _, record := range records {
+		id := record["type_id"].Int()
+		pid := record["type_pid"].Int()
+		items[id] = g.Map{
+			"type_id":   record["type_id"].String(),
+			"type_name": record["type_name"].String(),
+			"type_mid":  record["type_mid"].String(),
+			"type_pid":  record["type_pid"].String(),
+			"child":     []g.Map{},
 		}
-		children := []g.Map{}
-		if list, ok := t["child"].([]g.Map); ok {
-			for _, c := range list {
-				if gconv.Int(c["type_mid"]) == 13 {
-					children = append(children, c)
-				}
+		if pid == 0 {
+			rootIDs = append(rootIDs, id)
+		}
+	}
+	// 父分类不属于短剧模块时，把它当作顶级分类展示。
+	for _, record := range records {
+		id := record["type_id"].Int()
+		pid := record["type_pid"].Int()
+		if pid > 0 {
+			if _, ok := items[pid]; !ok {
+				rootIDs = append(rootIDs, id)
 			}
 		}
-		t["child"] = children
-		result = append(result, t)
+	}
+	for _, record := range records {
+		parentID := record["type_pid"].Int()
+		childID := record["type_id"].Int()
+		if parentID <= 0 {
+			continue
+		}
+		if parent, ok := items[parentID]; ok {
+			children, _ := parent["child"].([]g.Map)
+			parent["child"] = append(children, items[childID])
+		}
+	}
+	for _, id := range rootIDs {
+		if item, ok := items[id]; ok {
+			result = append(result, item)
+		}
 	}
 	return result
 }

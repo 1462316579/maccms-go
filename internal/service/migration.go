@@ -63,6 +63,11 @@ var migrations = []Migration{
 		Name: "ensure_comment_score_column",
 		Up:   migrateCommentScoreColumn,
 	},
+	{
+		ID:   "20261130_000009",
+		Name: "seed_default_drama_categories",
+		Up:   migrateDramaCategories,
+	},
 }
 
 func RunMigrations(ctx context.Context) error {
@@ -244,6 +249,55 @@ func migrateCommentScoreColumn(ctx context.Context, db gdb.DB, prefix string) er
 		return nil
 	}
 	return addColumnIfMissing(ctx, db, t, "comment_score", "tinyint(3) unsigned NOT NULL DEFAULT 0 COMMENT '影评分值(1-10)'")
+}
+
+// migrateDramaCategories 给老库补一套默认短剧分类，避免后台“短剧分类”和 APP 短剧页为空。
+// 已有任意 type_mid=13 分类时不做任何改动，尊重用户自定义数据。
+func migrateDramaCategories(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "type"
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+
+	count, err := db.Model(table).Where("type_mid", 13).Count()
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+
+	defaults := []struct {
+		name string
+		en   string
+	}{
+		{"都市情感", "dushiqinggan"},
+		{"甜宠恋爱", "tianchonglianai"},
+		{"逆袭爽剧", "nixishuangju"},
+		{"豪门总裁", "haomenzongcai"},
+		{"古装言情", "guzhuangyanqing"},
+		{"悬疑推理", "xuanyituili"},
+		{"家庭伦理", "jiatinglunli"},
+		{"喜剧搞笑", "xijigaoxiao"},
+		{"科幻奇幻", "kehuanqihuan"},
+		{"其他短剧", "qitaduanju"},
+	}
+	extend := `{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}`
+	for i, item := range defaults {
+		_, err = db.Model(table).Insert(g.Map{
+			"type_name":   item.name,
+			"type_en":     item.en,
+			"type_sort":   i + 1,
+			"type_mid":    13,
+			"type_pid":    0,
+			"type_status": 1,
+			"type_extend": extend,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) error {
