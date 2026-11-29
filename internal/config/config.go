@@ -74,6 +74,9 @@ var (
 	instance *Config
 	once     sync.Once
 	mu       sync.RWMutex
+
+	configPathOnce     sync.Once
+	resolvedConfigPath string
 )
 
 func GetInstance() *Config {
@@ -130,9 +133,82 @@ func GetInstance() *Config {
 	return instance
 }
 
+// configCandidates 返回启动时可能使用的数据库配置文件位置。
+// 升级部署时常见情况是：新二进制被放到另一个目录，而 config.json 还在旧目录；
+// 或者 systemd 从符号链接启动，os.Executable() 指向真实路径。这里同时兼容
+// 可执行文件目录、当前工作目录、它们的上级目录以及显式环境变量。
+func configCandidates() []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if strings.TrimSpace(p) == "" {
+			return
+		}
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			abs = filepath.Clean(p)
+		}
+		if !seen[abs] {
+			seen[abs] = true
+			out = append(out, abs)
+		}
+	}
+
+	for _, envName := range []string{"MACCMS_CONFIG", "MACCMS_CONFIG_PATH"} {
+		if v := strings.TrimSpace(os.Getenv(envName)); v != "" {
+			add(v)
+		}
+	}
+
+	exeDir := ""
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		exeDir = filepath.Dir(exe)
+		if real, err := filepath.EvalSymlinks(exe); err == nil && real != "" {
+			add(filepath.Join(filepath.Dir(real), consts.ConfigFile))
+		}
+	}
+	add(filepath.Join(exeDir, consts.ConfigFile))
+	if exeDir != "" {
+		add(filepath.Join(filepath.Dir(exeDir), consts.ConfigFile))
+	}
+
+	wd, _ := os.Getwd()
+	add(filepath.Join(wd, consts.ConfigFile))
+	if wd != "" {
+		add(filepath.Join(filepath.Dir(wd), consts.ConfigFile))
+	}
+	return out
+}
+
+// ResolveConfigPath 返回实际存在的配置文件路径；都不存在时返回首选路径，
+// 保证安装流程仍能把新配置写到可执行文件旁边。
+func ResolveConfigPath() string {
+	configPathOnce.Do(func() {
+		for _, p := range configCandidates() {
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				resolvedConfigPath = p
+				return
+			}
+		}
+		if candidates := configCandidates(); len(candidates) > 0 {
+			resolvedConfigPath = candidates[0]
+		}
+	})
+	return resolvedConfigPath
+}
+
+// ConfigExists 判断任意候选位置是否已写入数据库配置。
+func ConfigExists() bool {
+	for _, p := range configCandidates() {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 func configFilePath() string {
-	execDir, _ := os.Executable()
-	return filepath.Join(filepath.Dir(execDir), consts.ConfigFile)
+	return ResolveConfigPath()
 }
 
 func (c *Config) Load() error {

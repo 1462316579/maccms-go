@@ -1,9 +1,13 @@
 package service
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +18,7 @@ import (
 	"github.com/gogf/gf/v2/os/gctx"
 
 	"maccms-go/internal/config"
+	"maccms-go/internal/consts"
 	"maccms-go/internal/i18n"
 )
 
@@ -111,6 +116,47 @@ func pendingDir() string {
 // PendingDir is the exported version of pendingDir for use by controllers.
 func PendingDir() string {
 	return pendingDir()
+}
+
+// appListenPort 返回服务实际监听端口。优先使用显式热更新端口，否则与
+// consts.GetAppPort() 保持一致，避免健康检查探测到 80/8080 上的其他服务。
+func appListenPort() int {
+	if v := strings.TrimSpace(os.Getenv("MACCMS_LISTEN_PORT")); v != "" {
+		if p, err := strconv.Atoi(v); err == nil && p > 0 && p < 65536 {
+			return p
+		}
+	}
+	return consts.GetAppPort()
+}
+
+var newProcessReadyTimeout = 30 * time.Second
+
+// waitForNewProcessReady 等待“新 PID”自己返回就绪响应。旧进程的 / 页面即使
+// 仍然可访问也不能算通过，否则会出现磁盘上是新二进制、内存中仍是旧进程。
+func waitForNewProcessReady(newPid int, port int) bool {
+	ctx := gctx.New()
+	url := fmt.Sprintf("http://127.0.0.1:%d/__maccms_ready?pid=%d", port, newPid)
+	deadline := time.Now().Add(newProcessReadyTimeout)
+	client := &http.Client{Timeout: 2 * time.Second}
+
+	for time.Now().Before(deadline) {
+		resp, err := client.Get(url)
+		if err == nil {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				var payload struct {
+					Pid int `json:"pid"`
+				}
+				if json.Unmarshal(body, &payload) == nil && payload.Pid == newPid {
+					return true
+				}
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	g.Log().Warningf(ctx, "[HotUpdate] new process (pid=%d) did not report ready via %s", newPid, url)
+	return false
 }
 
 // isExeFile reports whether name looks like a Windows executable.
@@ -589,14 +635,10 @@ func (m *HotUpdateManager) ApplyPendingUpdate() error {
 	// replace + restart AGAIN, creating an infinite restart loop.
 	_ = os.Remove(stagedPath)
 
-	// Apply DB migrations after replacing the executable and before restart.
-	// This ensures upgraded binaries can bring schema changes.
-	if err := RunMigrations(gctx.New()); err != nil {
-		m.mu.Lock()
-		m.status.LastError = "migration: " + err.Error()
-		m.mu.Unlock()
-		return fmt.Errorf("run migrations: %v", err)
-	}
+	// Do NOT run migrations here: this function still executes the OLD binary's
+	// in-memory code, which cannot know about migrations added by the new build.
+	// The restarted process runs RunMigrations() during startup and writes
+	// runtime/migration_status.json. That is the only reliable migration path.
 
 	m.mu.Lock()
 	m.status.PendingUpdate = false

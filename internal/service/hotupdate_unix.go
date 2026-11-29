@@ -4,8 +4,6 @@ package service
 
 import (
 	"fmt"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"syscall"
@@ -57,31 +55,13 @@ func restartServer() error {
 		_ = cmd.Process.Release()
 	}()
 
-	// Wait for the new process to become HTTP-ready
-	timeout := 30 * time.Second
-	deadline := time.Now().Add(timeout)
-	healthy := false
-	client := &http.Client{Timeout: 2 * time.Second}
-	healthURL := buildHealthCheckURLUnix()
-	g.Log().Infof(ctx, "[HotUpdate] probing %s for new-process readiness", healthURL)
-
-	for time.Now().Before(deadline) {
-		resp, err := client.Get(healthURL)
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode >= 200 && resp.StatusCode < 500 {
-				healthy = true
-				break
-			}
-			g.Log().Infof(ctx, "[HotUpdate] new process returned %d, waiting for 2xx", resp.StatusCode)
-		} else {
-			g.Log().Debugf(ctx, "[HotUpdate] health probe not ready: %v", err)
-		}
-		time.Sleep(500 * time.Millisecond)
+	port := appListenPort()
+	if port <= 0 {
+		return fmt.Errorf("invalid listen port %d", port)
 	}
-	if !healthy {
-		g.Log().Warningf(ctx, "[HotUpdate] new process (pid=%d) did not become ready within %v, keeping old process alive", newPid, timeout)
-		return fmt.Errorf("new process not ready after %v", timeout)
+	if !waitForNewProcessReady(newPid, port) {
+		g.Log().Warningf(ctx, "[HotUpdate] new process (pid=%d) did not become ready, keeping old process alive", newPid)
+		return fmt.Errorf("new process not ready after %s", newProcessReadyTimeout)
 	}
 
 	g.Log().Infof(ctx, "[HotUpdate] new process is serving HTTP. Shutting down old server gracefully")
@@ -103,47 +83,4 @@ func restartServer() error {
 
 	os.Exit(0)
 	return nil
-}
-
-func buildHealthCheckURLUnix() string {
-	port := "80"
-	if p := lookupAppPortUnix(); p != 0 {
-		port = fmt.Sprintf("%d", p)
-	}
-	return "http://127.0.0.1:" + port + "/"
-}
-
-func lookupAppPortUnix() int {
-	if v := os.Getenv("MACCMS_LISTEN_PORT"); v != "" {
-		if p := parseIntSafeUnix(v); p > 0 {
-			return p
-		}
-	}
-	if isPortListeningUnix(80) {
-		return 80
-	}
-	if isPortListeningUnix(8080) {
-		return 8080
-	}
-	return 0
-}
-
-func parseIntSafeUnix(s string) int {
-	var n int
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return 0
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n
-}
-
-func isPortListeningUnix(port int) bool {
-	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+fmt.Sprintf("%d", port), 200*time.Millisecond)
-	if err != nil {
-		return false
-	}
-	conn.Close()
-	return true
 }

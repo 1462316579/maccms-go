@@ -62,6 +62,19 @@ var (
 				g.Log().Warningf(ctx, "[Bootstrap] failed to sync embedded resources: %v", err)
 			}
 
+			// Allow `maccms-go migrate` / `maccms-go --migrate` to run database
+			// migrations only. Useful when an upgraded binary is uploaded over
+			// an existing installation and the service manager restarts it.
+			if parser.GetArg(0).String() == "migrate" || parser.GetOpt("migrate").Bool() {
+				fmt.Println("=== MacCMS Go migrate ===")
+				if err := service.RunMigrations(ctx); err != nil {
+					fmt.Println("[Migration] failed:", err)
+					return err
+				}
+				fmt.Println("[Migration] completed successfully")
+				return nil
+			}
+
 			// Set template path AFTER chdir and resource extraction.
 			// This must not be called in init() because the working
 			// directory hasn't been changed yet at that point.
@@ -81,11 +94,16 @@ var (
 			// One-time, idempotent migration of legacy APP favorite/like/comment
 			// rows into the PHP-compatible ulog/comment tables, then run DB
 			// migrations so upgrades apply schema changes automatically.
-			if utils.IsInstalled() {
+			// install.lock 可能在部署时被误删；只要数据库配置存在就必须迁移。
+			if utils.IsInstalled() || utils.IsConfigured() {
 				service.MigrateAppUserTables(ctx)
 				if err := service.RunMigrations(ctx); err != nil {
-					g.Log().Warningf(ctx, "[Migration] failed: %v", err)
+					g.Log().Errorf(ctx, "[Migration] failed: %v", err)
+				} else {
+					g.Log().Infof(ctx, "[Migration] database schema is up to date; status file: %s", service.MigrationStatusPath())
 				}
+			} else {
+				g.Log().Warning(ctx, "[Migration] skipped: no config.json or install.lock found; run installer first")
 			}
 
 			s := g.Server()
@@ -118,6 +136,15 @@ var (
 				group.Bind(
 					handleIndex,
 				)
+
+				// Hot-update readiness probe. It reports the real PID so the old
+				// process cannot satisfy the new process's health check by itself.
+				group.GET("/__maccms_ready", func(r *ghttp.Request) {
+					r.Response.WriteJson(g.Map{
+						"pid":     os.Getpid(),
+						"version": consts.AppVersion,
+					})
+				})
 
 				// Monitor cron endpoint is protected by a rotatable token instead of
 				// an admin session, so crontab can call it without login.

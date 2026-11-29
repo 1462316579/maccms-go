@@ -2,7 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -113,18 +116,46 @@ var migrations = []Migration{
 	},
 }
 
-func RunMigrations(ctx context.Context) error {
+// MigrationStatus 记录最近一次迁移结果，便于部署后确认数据库是否真的更新。
+type MigrationStatus struct {
+	LastRun    string   `json:"last_run"`
+	Success    bool     `json:"success"`
+	Applied    int      `json:"applied"`
+	Failed     int      `json:"failed"`
+	AppliedIDs []string `json:"applied_ids,omitempty"`
+	Errors     []string `json:"errors,omitempty"`
+	Version    string   `json:"version"`
+}
+
+func RunMigrations(ctx context.Context) (err error) {
 	if ctx == nil {
 		ctx = gctx.New()
 	}
+
+	status := MigrationStatus{
+		LastRun:    time.Now().Format("2006-01-02 15:04:05"),
+		AppliedIDs: []string{},
+		Version:    consts.AppVersion,
+	}
+	defer func() {
+		status.Success = err == nil
+		if err != nil {
+			status.Errors = append(status.Errors, err.Error())
+		}
+		writeMigrationStatus(status)
+	}()
+
 	db, err := GetDB()
 	if err != nil || db == nil {
+		if err == nil {
+			err = fmt.Errorf("database unavailable")
+		}
 		return fmt.Errorf("get db: %w", err)
 	}
 	cfg := config.GetInstance()
 	prefix := cfg.Database.Prefix
 
-	if err := ensureMigrationsTable(ctx, db, prefix); err != nil {
+	if err = ensureMigrationsTable(ctx, db, prefix); err != nil {
 		return err
 	}
 
@@ -136,17 +167,27 @@ func RunMigrations(ctx context.Context) error {
 	sorted := append([]Migration(nil), migrations...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 
+	// 一条迁移失败不能阻塞后续迁移。老库经常因为历史字段差异在某条迁移上
+	// 报错，如果直接 return，最关键的监控表迁移永远不会执行。
+	var failed []string
 	for _, m := range sorted {
 		if applied[m.ID] {
 			continue
 		}
 		g.Log().Infof(ctx, "[Migration] applying %s %s", m.ID, m.Name)
-		if err := m.Up(ctx, db, prefix); err != nil {
-			return fmt.Errorf("migration %s (%s): %w", m.ID, m.Name, err)
+		upErr := m.Up(ctx, db, prefix)
+		if upErr == nil {
+			upErr = markMigrationApplied(ctx, db, prefix, m)
 		}
-		if err := markMigrationApplied(ctx, db, prefix, m); err != nil {
-			return fmt.Errorf("record migration %s: %w", m.ID, err)
+		if upErr != nil {
+			status.Failed++
+			msg := fmt.Sprintf("migration %s (%s): %v", m.ID, m.Name, upErr)
+			failed = append(failed, msg)
+			g.Log().Errorf(ctx, "[Migration] %s", msg)
+			continue
 		}
+		status.Applied++
+		status.AppliedIDs = append(status.AppliedIDs, m.ID)
 		g.Log().Infof(ctx, "[Migration] applied %s %s", m.ID, m.Name)
 	}
 
@@ -155,7 +196,32 @@ func RunMigrations(ctx context.Context) error {
 		cfg.App.Version = consts.AppVersion
 		_ = cfg.Save()
 	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%s", strings.Join(failed, "; "))
+	}
 	return nil
+}
+
+// MigrationStatusPath 返回迁移诊断文件路径。部署后可直接查看该文件确认
+// 新二进制是否真的执行过数据库迁移、是否存在失败项。
+func MigrationStatusPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return filepath.Join("runtime", "migration_status.json")
+	}
+	return filepath.Join(filepath.Dir(exe), "runtime", "migration_status.json")
+}
+
+func writeMigrationStatus(status MigrationStatus) {
+	path := MigrationStatusPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return
+	}
+	b, err := json.MarshalIndent(status, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(path, b, 0644)
 }
 
 func ensureMigrationsTable(ctx context.Context, db gdb.DB, prefix string) error {
