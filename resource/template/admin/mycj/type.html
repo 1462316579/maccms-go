@@ -12,7 +12,7 @@
             <div class="layui-input-inline w400 m5">
                 <span data-id="{{index $vo "type_id"}}" class="select_type">{{$vo.type_name}}</span>
 				->
-                <a href="javascript:;" id="{{.param.cjflag}}_{{index $vo "type_id"}}" data-href="{{url "index/select"}}?tab=vod&col={{.param.cjflag}}_{{index $vo "type_id"}}&ids=1&tpl=select_type&refresh=no&url=collect/bind" data-width="270" data-height="100" class="j-select" >
+                <a href="javascript:;" id="{{.param.cjflag}}_{{index $vo "type_id"}}" data-href="{{url "index/select"}}?tab={{if .mid}}{{.mid}}{{else}}1{{end}}&col={{.param.cjflag}}_{{index $vo "type_id"}}&ids=1&tpl=select_type&refresh=no&url=collect/bind" data-width="270" data-height="100" class="j-select" >
                     {{if eq $vo.isbind "1"}}
                     <span class="red">[{{index $vo "local_type_name"}}]</span> {{index $vo "msg"}}
                     {{else}}

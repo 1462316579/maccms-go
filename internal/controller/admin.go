@@ -346,21 +346,26 @@ func (c *AdminController) Select(r *ghttp.Request) {
 		refresh = "yes"
 	}
 
-	// Determine mid from tab
+	// Determine mid from tab. Numeric tab values are used by custom collect
+	// pages so that non-video resources bind to their own categories.
 	mid := "1"
-	switch tab {
-	case "art":
-		mid = "2"
-	case "actor":
-		mid = "8"
-	case "role":
-		mid = "9"
-	case "website":
-		mid = "11"
-	case "manga":
-		mid = "12"
-	case "drama":
-		mid = "13"
+	if n := gconv.Int(tab); n > 0 {
+		mid = gconv.String(n)
+	} else {
+		switch tab {
+		case "art":
+			mid = "2"
+		case "actor":
+			mid = "8"
+		case "role":
+			mid = "9"
+		case "website":
+			mid = "11"
+		case "manga":
+			mid = "12"
+		case "drama":
+			mid = "13"
+		}
 	}
 
 	tplData := g.Map{
@@ -909,9 +914,12 @@ func loadTypeTree(mid string) []interface{} {
 					}
 				}
 			}
-			// Convert children to []interface{}
+			// Convert children to []interface{} and keep them in the same module.
 			children := []interface{}{}
 			for _, child := range childMap[id] {
+				if mid != "" && fmt.Sprintf("%v", child["type_mid"]) != mid {
+					continue
+				}
 				children = append(children, child)
 			}
 			t["child"] = children

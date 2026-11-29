@@ -8,7 +8,7 @@
             {{range $vo := .type}}
             <div class="layui-input-inline w150 m5">
                 <a href="javascript:;" data-id="{{index $vo "type_id"}}" class="select_type">{{index $vo "type_name"}}</a>
-                <a id="{{index $.param "cjflag"}}_{{index $vo "type_id"}}" data-href="{{url "index/select"}}?tab=vod&col={{index $.param "cjflag"}}_{{index $vo "type_id"}}&ids=1&tpl=select_type&refresh=no&url=collect/bind" data-width="270" data-height="100" class="j-select" >
+                <a id="{{index $.param "cjflag"}}_{{index $vo "type_id"}}" data-href="{{url "index/select"}}?tab={{if $.mid}}{{$.mid}}{{else}}1{{end}}&col={{index $.param "cjflag"}}_{{index $vo "type_id"}}&ids=1&tpl=select_type&refresh=no&url=collect/bind" data-width="270" data-height="100" class="j-select" >
                     {{if eq (index $vo "isbind") "1"}}
                     <span class="red">[{{index $vo "local_type_name"}}]</span>
                     {{else}}

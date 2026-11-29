@@ -866,6 +866,11 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 			vodWriter := gconv.String(v["vod_writer"])
 			vodTv := gconv.String(v["vod_tv"])
 			vodWeekday := gconv.Int(v["vod_weekday"])
+			// 采集接口可能直接下发推荐值：1-7 对应排期，9 对应轮播。
+			vodLevel := gconv.Int(v["vod_level"])
+			if vodLevel < 0 || vodLevel > 9 {
+				vodLevel = 0
+			}
 			vodTotal := gconv.Int(v["vod_total"])
 			vodIsend := gconv.Int(v["vod_isend"])
 			vodPlotName := gconv.String(v["vod_plot_name"])
@@ -947,7 +952,7 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 					"vod_serial":      vodSerial,
 					"vod_total":       vodTotal,
 					"vod_lock":        0,
-					"vod_level":       0,
+					"vod_level":       vodLevel,
 					"vod_up":          0,
 					"vod_down":        0,
 					"vod_score":       0,

@@ -34,9 +34,16 @@ func (c *ApiController) ApiTypeGetList(r *ghttp.Request) {
 		if err == nil && db != nil {
 			cfg := config.GetInstance()
 			tableName := cfg.Database.Prefix + "type"
+			typeMid := r.Get("type_mid").Int()
+			if typeMid <= 0 {
+				typeMid = r.Get("mid").Int()
+			}
 
-			records, err := db.Model(tableName).
-				Where("type_pid", 0).
+			model := db.Model(tableName).Where("type_pid", 0)
+			if typeMid > 0 {
+				model = model.Where("type_mid", typeMid)
+			}
+			records, err := model.
 				OrderAsc("type_sort").
 				OrderAsc("type_id").
 				All()
@@ -44,8 +51,11 @@ func (c *ApiController) ApiTypeGetList(r *ghttp.Request) {
 				for _, record := range records {
 					item := buildTypeItem(record)
 
-					children, err := db.Model(tableName).
-						Where("type_pid", record["type_id"]).
+					childModel := db.Model(tableName).Where("type_pid", record["type_id"])
+					if typeMid > 0 {
+						childModel = childModel.Where("type_mid", typeMid)
+					}
+					children, err := childModel.
 						OrderAsc("type_sort").
 						OrderAsc("type_id").
 						All()

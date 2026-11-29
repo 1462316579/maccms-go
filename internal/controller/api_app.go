@@ -1180,6 +1180,8 @@ func (c *AppApiController) GetVideoDetail(r *ghttp.Request) {
 	}
 
 	vodData := gconv.Map(record)
+	// APP uses rec as the schedule/recommendation alias of vod_level.
+	vodData["rec"] = gconv.Int(record["vod_level"])
 
 	// Parse play URLs
 	playFrom := gconv.String(record["vod_play_from"])
@@ -3168,8 +3170,54 @@ func (c *AppApiController) GetWatchingCount(r *ghttp.Request) {
 }
 
 // GetSchedule GET /v1/schedule
+// 视频详情的“推荐”字段 vod_level：9 为顶部轮播，1-7 分别对应周一到周日。
 func (c *AppApiController) GetSchedule(r *ghttp.Request) {
-	c.writeAppJSON(r, 0, "success", g.Map{"schedule": g.Map{}})
+	schedule := make(map[string]interface{}, 9)
+	for level := 1; level <= 9; level++ {
+		schedule[gconv.String(level)] = make([]g.Map, 0)
+	}
+	banner := make([]g.Map, 0)
+
+	db, err := service.GetDB()
+	if err == nil && db != nil {
+		cfg := config.GetInstance()
+		records, err := db.Model(cfg.Database.Prefix+"vod").
+			Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time").
+			Where("vod_status", 1).
+			Where("vod_recycle_time", 0).
+			WhereIn("vod_level", []int{1, 2, 3, 4, 5, 6, 7, 9}).
+			OrderDesc("vod_time").
+			Limit(300).
+			All()
+		if err == nil {
+			for _, record := range records {
+				level := gconv.Int(record["vod_level"])
+				if level < 1 || level > 9 {
+					continue
+				}
+				item := g.Map{
+					"vod_id":      record["vod_id"],
+					"vod_name":    record["vod_name"],
+					"vod_pic":     record["vod_pic"],
+					"vod_remarks": record["vod_remarks"],
+					"vod_level":   level,
+					"rec":         level,
+					"vod_time":    record["vod_time"],
+				}
+				key := gconv.String(level)
+				list, _ := schedule[key].([]g.Map)
+				schedule[key] = append(list, item)
+				if level == 9 {
+					banner = append(banner, item)
+				}
+			}
+		}
+	}
+
+	c.writeAppJSON(r, 1, "success", g.Map{
+		"schedule": schedule,
+		"banner":   banner,
+	})
 }
 
 // GetDanmaku GET /v1/user/danmaku
