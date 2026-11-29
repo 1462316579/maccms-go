@@ -107,6 +107,9 @@ var (
 			s.SetDumpRouterMap(false)
 			s.SetServerRoot(".")
 
+			// 请求指标只走内存计数器，监控 cron 负责每分钟落库。
+			s.Use(middleware.MonitorMetricsMiddleware)
+
 			s.Group("/", func(group *ghttp.RouterGroup) {
 				// Only CORS middleware - handleIndex writes HTML (install page) or redirects,
 				// MiddlewareHandlerResponse would wrap HTML responses as JSON.
@@ -115,6 +118,12 @@ var (
 				group.Bind(
 					handleIndex,
 				)
+
+				// Monitor cron endpoint is protected by a rotatable token instead of
+				// an admin session, so crontab can call it without login.
+				group.GET("/monitor/cron", func(r *ghttp.Request) {
+					controller.NewMonitorController().Cron(r)
+				})
 
 				// Public payment gateway callbacks. They verify gateway signatures
 				// themselves and must remain reachable without an admin session.
@@ -1370,6 +1379,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					adminGroup.GET("/monitor/realtime", func(r *ghttp.Request) { controller.NewMonitorController().Realtime(r) })
 					adminGroup.GET("/monitor/setting", func(r *ghttp.Request) { controller.NewMonitorController().Setting(r) })
 					adminGroup.POST("/monitor/setting_save", func(r *ghttp.Request) { controller.NewMonitorController().SettingSave(r) })
+					adminGroup.POST("/monitor/cron_token_reset", func(r *ghttp.Request) { controller.NewMonitorController().CronTokenReset(r) })
 					adminGroup.GET("/monitor/series", func(r *ghttp.Request) { controller.NewMonitorController().Series(r) })
 					adminGroup.GET("/monitor/live", func(r *ghttp.Request) { controller.NewMonitorController().Live(r) })
 					adminGroup.GET("/monitor/rule", func(r *ghttp.Request) { controller.NewMonitorController().Rule(r) })
@@ -1377,6 +1387,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					adminGroup.POST("/monitor/rule_save", func(r *ghttp.Request) { controller.NewMonitorController().RuleSave(r) })
 					adminGroup.POST("/monitor/rule_del", func(r *ghttp.Request) { controller.NewMonitorController().RuleDel(r) })
 					adminGroup.POST("/monitor/rule_field", func(r *ghttp.Request) { controller.NewMonitorController().RuleField(r) })
+					adminGroup.POST("/monitor/rule_enable_recommended", func(r *ghttp.Request) { controller.NewMonitorController().RuleEnableRecommended(r) })
+					adminGroup.POST("/monitor/rule_test", func(r *ghttp.Request) { controller.NewMonitorController().RuleTest(r) })
 					adminGroup.GET("/monitor/event", func(r *ghttp.Request) { controller.NewMonitorController().Event(r) })
 					adminGroup.POST("/monitor/event_ack", func(r *ghttp.Request) { controller.NewMonitorController().EventAck(r) })
 					adminGroup.GET("/monitor/access", func(r *ghttp.Request) { controller.NewMonitorController().Access(r) })
@@ -1586,11 +1598,9 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					// 注册在 catch-all 之前，确保 idsapp 控制器方法优先匹配。
 					idsappCtrl := controller.NewIdsappController()
 					// 视图页面
-					adminGroup.GET("/idsapp/view_welcome_form", func(r *ghttp.Request) { idsappCtrl.ViewWelcomeForm(r) })
 					adminGroup.GET("/idsapp/view_app_build_form", func(r *ghttp.Request) { idsappCtrl.ViewAppBuildForm(r) })
 					adminGroup.GET("/idsapp/view_version", func(r *ghttp.Request) { idsappCtrl.ViewVersion(r) })
 					adminGroup.GET("/idsapp/view_version_form", func(r *ghttp.Request) { idsappCtrl.ViewVersionForm(r) })
-					adminGroup.GET("/idsapp/view_app_page_setting", func(r *ghttp.Request) { idsappCtrl.ViewAppPageSetting(r) })
 					adminGroup.GET("/idsapp/view_system_form", func(r *ghttp.Request) { idsappCtrl.ViewSystemForm(r) })
 					adminGroup.GET("/idsapp/view_player_parse", func(r *ghttp.Request) { idsappCtrl.ViewPlayerParse(r) })
 					adminGroup.GET("/idsapp/view_advert_config_form", func(r *ghttp.Request) { idsappCtrl.ViewAdvertConfigForm(r) })
@@ -1634,10 +1644,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					adminGroup.GET("/idsapp/view_comment_list_json", func(r *ghttp.Request) { idsappCtrl.ViewCommentListJson(r) })
 					adminGroup.GET("/idsapp/view_player_parse_list_json", func(r *ghttp.Request) { idsappCtrl.ViewPlayerParseListJson(r) })
 					// 保存方法
-					adminGroup.POST("/idsapp/save_welcome_form", func(r *ghttp.Request) { idsappCtrl.SaveWelcomeForm(r) })
 					adminGroup.POST("/idsapp/save_system_form", func(r *ghttp.Request) { idsappCtrl.SaveSystemForm(r) })
 					adminGroup.POST("/idsapp/save_advert_config_form", func(r *ghttp.Request) { idsappCtrl.SaveAdvertConfigForm(r) })
-					adminGroup.POST("/idsapp/save_app_page_setting_form", func(r *ghttp.Request) { idsappCtrl.SaveAppPageSettingForm(r) })
 					adminGroup.POST("/idsapp/save_app_build_form", func(r *ghttp.Request) { idsappCtrl.SaveAppBuildForm(r) })
 					adminGroup.POST("/idsapp/save_version_form", func(r *ghttp.Request) { idsappCtrl.SaveVersionForm(r) })
 					adminGroup.POST("/idsapp/save_notice_form", func(r *ghttp.Request) { idsappCtrl.SaveNoticeForm(r) })

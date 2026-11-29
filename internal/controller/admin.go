@@ -2460,7 +2460,17 @@ func (c *AdminController) ConfigUserAccess(r *ghttp.Request) {
 		if cfgData == nil {
 			cfgData = g.Map{}
 		}
-		monitorCfg := parseFormSection(r, "monitor")
+		// 访问风控页只提交 monitor[anonymize_days] / monitor[retain_days]，
+		// 直接整体替换会清掉监控告警的其它配置，这里改为合并。
+		monitorCfg := g.Map{}
+		if existing, ok := cfgData["monitor"].(map[string]interface{}); ok {
+			for k, v := range existing {
+				monitorCfg[k] = v
+			}
+		}
+		for k, v := range parseFormSection(r, "monitor") {
+			monitorCfg[k] = v
+		}
 		// 强制不变量 anonymize < retain
 		anon := toint(fmt.Sprintf("%v", monitorCfg["anonymize_days"]))
 		ret := toint(fmt.Sprintf("%v", monitorCfg["retain_days"]))

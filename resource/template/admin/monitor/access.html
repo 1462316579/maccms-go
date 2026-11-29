@@ -10,13 +10,13 @@
 
     <div class="my-toolbar-box mb-2">
         <div class="flex gap-5 overflow-x-auto">
-            <a class="layui-btn {{if eq (toint .hours) 1}}{{else}}layui-btn-primary{{end}}" href="">1h</a>
-            <a class="layui-btn {{if eq (toint .hours) 24}}{{else}}layui-btn-primary{{end}}" href="">24h</a>
-            <a class="layui-btn {{if eq (toint .hours) 168}}{{else}}layui-btn-primary{{end}}" href="">7d</a>
+            <a class="layui-btn {{if eq (toint .hours) 1}}{{else}}layui-btn-primary{{end}}" href="{{url "access"}}?hours=1&level={{.level}}">1h</a>
+            <a class="layui-btn {{if eq (toint .hours) 24}}{{else}}layui-btn-primary{{end}}" href="{{url "access"}}?hours=24&level={{.level}}">24h</a>
+            <a class="layui-btn {{if eq (toint .hours) 168}}{{else}}layui-btn-primary{{end}}" href="{{url "access"}}?hours=168&level={{.level}}">7d</a>
             <span style="width:16px;"></span>
-            <a class="layui-btn {{if eq .level -1}}{{else}}layui-btn-primary{{end}}" href="">{{lang "all"}}</a>
-            <a class="layui-btn {{if eq (toint .level) 2}}layui-btn-danger{{else}}layui-btn-primary{{end}}" href="">{{lang "admin/monitor/lv_high"}}</a>
-            <a class="layui-btn {{if eq (toint .level) 1}}layui-btn-warm{{else}}layui-btn-primary{{end}}" href="">{{lang "admin/monitor/lv_mid"}}</a>
+            <a class="layui-btn {{if eq (toint .level) -1}}{{else}}layui-btn-primary{{end}}" href="{{url "access"}}?hours={{.hours}}&level=-1">{{lang "all"}}</a>
+            <a class="layui-btn {{if eq (toint .level) 2}}layui-btn-danger{{else}}layui-btn-primary{{end}}" href="{{url "access"}}?hours={{.hours}}&level=2">{{lang "admin/monitor/lv_high"}}</a>
+            <a class="layui-btn {{if eq (toint .level) 1}}layui-btn-warm{{else}}layui-btn-primary{{end}}" href="{{url "access"}}?hours={{.hours}}&level=1">{{lang "admin/monitor/lv_mid"}}</a>
             <span style="align-self:center;color:#666;margin-left:12px;">
                 {{lang "admin/monitor/banned_count"}}: <b>{{.banned_count}}</b>
             </span>
@@ -94,8 +94,9 @@
             elem: 'pager', count: {{.total}}, limit: {{.limit}}, curr: {{.page}},
             jump: function (obj, first) {
                 if (!first) {
-                    location.href = "" +
-                        (location.search.indexOf('?') >= 0 ? '&' : '?') + 'page=' + obj.curr;
+                    var params = new URLSearchParams(location.search);
+                    params.set('page', obj.curr);
+                    location.href = location.pathname + '?' + params.toString();
                 }
             }
         });

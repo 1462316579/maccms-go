@@ -4,12 +4,12 @@
     <div class="my-toolbar-box mb-2">
         <div class="flex gap-5 overflow-x-auto">
             <a class="layui-btn {{if eq (toint .status) 0}}{{else}}layui-btn-primary{{end}}" href="{{url "event"}}">{{lang "all"}}</a>
-            <a class="layui-btn {{if eq (toint .status) 1}}{{else}}layui-btn-primary{{end}}" href="">
+            <a class="layui-btn {{if eq (toint .status) 1}}{{else}}layui-btn-primary{{end}}" href="{{url "event"}}?status=1">
                 {{lang "admin/monitor/ev_firing"}}
                 {{if gt (toint .firing) 0}}<span class="layui-badge">{{.firing}}</span>{{end}}
             </a>
-            <a class="layui-btn {{if eq (toint .status) 2}}{{else}}layui-btn-primary{{end}}" href="">{{lang "admin/monitor/ev_resolved"}}</a>
-            <a class="layui-btn {{if eq (toint .status) 3}}{{else}}layui-btn-primary{{end}}" href="">{{lang "admin/monitor/ev_acked"}}</a>
+            <a class="layui-btn {{if eq (toint .status) 2}}{{else}}layui-btn-primary{{end}}" href="{{url "event"}}?status=2">{{lang "admin/monitor/ev_resolved"}}</a>
+            <a class="layui-btn {{if eq (toint .status) 3}}{{else}}layui-btn-primary{{end}}" href="{{url "event"}}?status=3">{{lang "admin/monitor/ev_acked"}}</a>
             <a class="layui-btn layui-btn-primary" href="{{url "rule"}}">{{lang "admin/monitor/title_rule"}}</a>
         </div>
     </div>
@@ -74,7 +74,9 @@
             curr: {{.page}},
             jump: function (obj, first) {
                 if (!first) {
-                    location.href = "" + (location.search.indexOf('?') >= 0 ? '&' : '?') + 'page=' + obj.curr;
+                    var params = new URLSearchParams(location.search);
+                    params.set('page', obj.curr);
+                    location.href = location.pathname + '?' + params.toString();
                 }
             }
         });

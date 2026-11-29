@@ -578,8 +578,6 @@ var MenuItems = []map[string]interface{}{
 		"icon": "xe621",
 		"sub": []map[string]interface{}{
 			{"show": 1, "name": "版本管理", "controller": "idsapp", "action": "view_version"},
-			{"show": 1, "name": "启动页设置", "controller": "idsapp", "action": "view_welcome_form"},
-			{"show": 1, "name": "页面设置", "controller": "idsapp", "action": "view_app_page_setting"},
 			{"show": 0, "name": "--应用打包", "controller": "idsapp", "action": "view_app_build_form"},
 			{"show": 0, "name": "--解析规则", "controller": "idsapp", "action": "view_player_parse"},
 			{"show": 1, "name": "弹幕管理", "controller": "idsapp", "action": "view_danmu_list"},

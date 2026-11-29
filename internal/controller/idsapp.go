@@ -123,29 +123,11 @@ func setappConfigValue(name, value string) {
 
 // ─── 视图页面方法 ──────────────────────────────────────────────
 
-// ViewWelcomeForm 欢迎/引导表单页（缺失方法占位，保证编译与路由匹配）
-func (c *IdsappController) ViewWelcomeForm(r *ghttp.Request) {
-	cfg := idsappConfigMap()
-	RenderAdminTpl(r, "admin/idsapp/welcome_form.html", g.Map{
-		"title":  "启动页设置",
-		"config": cfg,
-	})
-}
-
 // ViewAppBuildForm 应用打包表单页（缺失方法占位，保证编译与路由匹配）
 func (c *IdsappController) ViewAppBuildForm(r *ghttp.Request) {
 	cfg := idsappConfigMap()
 	RenderAdminTpl(r, "admin/idsapp/app_build_form.html", g.Map{
 		"title":  "应用打包",
-		"config": cfg,
-	})
-}
-
-// ViewAppPageSetting 前端页面配置（缺失方法占位，保证编译与路由匹配）
-func (c *IdsappController) ViewAppPageSetting(r *ghttp.Request) {
-	cfg := idsappConfigMap()
-	RenderAdminTpl(r, "admin/idsapp/app_page_setting.html", g.Map{
-		"title":  "页面设置",
 		"config": cfg,
 	})
 }
@@ -227,16 +209,6 @@ func (c *IdsappController) ViewPlayerParseListJson(r *ghttp.Request) {
 		out["data"] = rows
 	}
 	r.Response.WriteJson(out)
-}
-
-// SaveWelcomeForm 保存欢迎页设置（缺失方法占位，保证编译与路由匹配）
-func (c *IdsappController) SaveWelcomeForm(r *ghttp.Request) {
-	c.saveIdsappFormByPrefix(r, "welcome_")
-}
-
-// SaveAppPageSettingForm 保存页面设置（缺失方法占位，保证编译与路由匹配）
-func (c *IdsappController) SaveAppPageSettingForm(r *ghttp.Request) {
-	c.saveIdsappFormByPrefix(r, "page_")
 }
 
 // saveIdsappFormByPrefix 按参数前缀批量保存 idsapp_config

@@ -5,11 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/gctx"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
@@ -21,11 +24,44 @@ func NewMonitorController() *MonitorController {
 	return &MonitorController{}
 }
 
+// monitorTemplateOptions 提供告警规则表单需要的静态选项。
+// 这些键以前只在模板里引用，没有任何控制器写入，导致规则页直接渲染失败。
+func monitorTemplateOptions() g.Map {
+	aggs := []g.Map{}
+	for _, v := range []string{"avg", "max", "min", "sum", "last", "p95"} {
+		aggs = append(aggs, g.Map{"a": v})
+	}
+	ops := []g.Map{}
+	for _, v := range []string{"gt", "gte", "lt", "lte"} {
+		ops = append(ops, g.Map{"o": v})
+	}
+	channels := []string{"notify", "email", "webhook", "telegram", "dingtalk", "wecom", "serverchan"}
+	pushChannels := []g.Map{}
+	for _, v := range channels {
+		pushChannels = append(pushChannels, g.Map{"ch": v})
+	}
+	analytics := []g.Map{}
+	for _, v := range []string{
+		"analytics.order_cnt", "analytics.recharge_amount", "analytics.pv",
+		"analytics.uv", "analytics.bounce_rate",
+	} {
+		analytics = append(analytics, g.Map{"am": v})
+	}
+	return g.Map{
+		"agg_list":          aggs,
+		"op_list":           ops,
+		"channels":          channels,
+		"push_channels":     pushChannels,
+		"analytics_metrics": analytics,
+	}
+}
+
 // Index 服务器性能页
 func (c *MonitorController) Index(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/monitor/index.html", g.Map{
 		"title":     "服务器性能",
 		"heartbeat": monitorHeartbeat(),
+		"cron_url":  monitorCronURL(r),
 	})
 }
 
@@ -36,11 +72,16 @@ func (c *MonitorController) Realtime(r *ghttp.Request) {
 
 // Setting 监控设置页
 func (c *MonitorController) Setting(r *ghttp.Request) {
+	// 用默认值打底再覆盖已保存项，避免旧配置缺字段时模板出现 <no value>。
+	mon := monitorConfigMap()
 	cfgData := loadMaccmsConfig()
-	mon := g.Map{}
 	if cfgData != nil {
 		if m, ok := cfgData["monitor"].(map[string]interface{}); ok {
-			mon = m
+			for k, v := range m {
+				if v != nil {
+					mon[k] = gconv.String(v)
+				}
+			}
 		}
 	}
 	RenderAdminTpl(r, "admin/monitor/setting.html", g.Map{
@@ -49,6 +90,7 @@ func (c *MonitorController) Setting(r *ghttp.Request) {
 		"title":         "监控设置",
 		"heartbeat":     monitorHeartbeat(),
 		"heartbeat_url": "/admin/monitor/live",
+		"cron_url":      monitorCronURL(r),
 	})
 }
 
@@ -59,9 +101,10 @@ func monitorHeartbeat() g.Map {
 	cfg := config.GetInstance()
 	db, err := service.GetDB()
 	if err == nil && db != nil {
-		row, _ := db.Model(cfg.Database.Prefix + "monitor_state").Where("state_key", "cron_last").One()
+		row, _ := db.Model(cfg.Database.Prefix+"monitor_state").Where("state_key", "cron_last").One()
 		if row != nil {
-			last = row["state_value"].Int64()
+			// mac_monitor_state 的数值槽是 state_num，不是 state_value。
+			last = row["state_num"].Int64()
 		}
 	}
 	now := time.Now().Unix()
@@ -82,9 +125,33 @@ func (c *MonitorController) SettingSave(r *ghttp.Request) {
 	if cfgData == nil {
 		cfgData = g.Map{}
 	}
-	cfgData["monitor"] = parseFormSection(r, "monitor")
+	// 监控设置表单使用平铺字段名（enabled、slow_ms ...），不是 monitor[key]，
+	// 之前用 parseFormSection("monitor") 会把所有字段丢掉，保存永远无效。
+	mon := g.Map{}
+	if existing, ok := cfgData["monitor"].(map[string]interface{}); ok {
+		for k, v := range existing {
+			mon[k] = v
+		}
+	}
+	for _, key := range []string{
+		"enabled", "req_metrics_enabled", "req_sample_rate", "slow_ms",
+		"retain_min_days", "retain_hour_days", "disk_mounts", "heartbeat_url",
+		"access_track_enabled", "access_cc_threshold", "access_err4_threshold",
+		"access_track_max_ip", "ban_whitelist", "notify_user_ids", "alert_emails",
+		"webhook_url", "webhook_secret", "webhook_allow_private",
+		"telegram_token", "telegram_chat_id", "dingtalk_token", "dingtalk_secret",
+		"wecom_key", "serverchan_key", "notify_budget_hour",
+	} {
+		mon[key] = r.Get(key).String()
+	}
+	for _, key := range []string{"enabled", "req_metrics_enabled", "access_track_enabled", "webhook_allow_private"} {
+		if mon[key] == "" {
+			mon[key] = "0"
+		}
+	}
+	cfgData["monitor"] = mon
 	if err := saveMaccmsConfig(cfgData); err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败"})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 		return
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
@@ -216,7 +283,10 @@ func (c *MonitorController) Rule(r *ghttp.Request) {
 			list = append(list, v.Map())
 		}
 	}
-	RenderAdminTpl(r, "admin/monitor/rule.html", g.Map{"list": list, "title": "告警规则"})
+	data := monitorTemplateOptions()
+	data["list"] = list
+	data["title"] = "告警规则"
+	RenderAdminTpl(r, "admin/monitor/rule.html", data)
 }
 
 // RuleInfo 规则编辑数据
@@ -233,7 +303,10 @@ func (c *MonitorController) RuleInfo(r *ghttp.Request) {
 			}
 		}
 	}
-	RenderAdminTpl(r, "admin/monitor/rule_info.html", g.Map{"info": info, "title": "告警规则"})
+	data := monitorTemplateOptions()
+	data["info"] = info
+	data["title"] = "告警规则"
+	RenderAdminTpl(r, "admin/monitor/rule_info.html", data)
 }
 
 // RuleSave 保存规则
@@ -246,20 +319,28 @@ func (c *MonitorController) RuleSave(r *ghttp.Request) {
 	}
 	tableName := cfg.Database.Prefix + "monitor_alert_rule"
 	id := r.Get("rule_id").Int()
+	detectMode := r.Get("rule_detect_mode").String()
+	if r.Get("rule_source").String() != "analytics" {
+		// 指标规则始终按阈值判定，隐藏字段里的 zscore 默认值不应污染规则数据。
+		detectMode = "threshold"
+	}
 	data := g.Map{
-		"rule_name":        r.Get("rule_name").String(),
-		"rule_status":      r.Get("rule_status").Int(),
-		"rule_source":      r.Get("rule_source").String(),
-		"rule_metric":      r.Get("rule_metric").String(),
-		"rule_agg":         r.Get("rule_agg").String(),
-		"rule_window_min":  r.Get("rule_window_min").Int(),
-		"rule_op":          r.Get("rule_op").String(),
-		"rule_threshold":   r.Get("rule_threshold").String(),
-		"rule_for_min":     r.Get("rule_for_min").Int(),
-		"rule_severity":    r.Get("rule_severity").Int(),
-		"rule_silence_min": r.Get("rule_silence_min").Int(),
-		"rule_channels":    r.Get("rule_channels").String(),
-		"rule_time":        time.Now().Unix(),
+		"rule_name":         r.Get("rule_name").String(),
+		"rule_status":       r.Get("rule_status").Int(),
+		"rule_source":       r.Get("rule_source").String(),
+		"rule_metric":       r.Get("rule_metric").String(),
+		"rule_agg":          r.Get("rule_agg").String(),
+		"rule_window_min":   r.Get("rule_window_min").Int(),
+		"rule_op":           r.Get("rule_op").String(),
+		"rule_threshold":    r.Get("rule_threshold").String(),
+		"rule_for_min":      r.Get("rule_for_min").Int(),
+		"rule_severity":     r.Get("rule_severity").Int(),
+		"rule_silence_min":  r.Get("rule_silence_min").Int(),
+		"rule_recover_min":  r.Get("rule_recover_min").Int(),
+		"rule_channels":     r.Get("rule_channels").String(),
+		"rule_detect_mode":  detectMode,
+		"rule_detect_param": r.Get("rule_detect_param").String(),
+		"rule_time":         time.Now().Unix(),
 	}
 	var err2 error
 	if id > 0 {
@@ -341,7 +422,7 @@ func (c *MonitorController) Event(r *ghttp.Request) {
 	}
 	RenderAdminTpl(r, "admin/monitor/event.html", g.Map{
 		"list": list, "total": total, "page": page, "limit": limit,
-		"firing": firing, "param": r.GetMap(), "title": "告警记录",
+		"status": status, "firing": firing, "param": r.GetMap(), "title": "告警记录",
 	})
 }
 
@@ -373,7 +454,10 @@ func (c *MonitorController) Access(r *ghttp.Request) {
 	if hours > 168 {
 		hours = 168
 	}
-	level := r.Get("level").Int()
+	level := -1
+	if rawLevel := strings.TrimSpace(r.Get("level").String()); rawLevel != "" {
+		level, _ = strconv.Atoi(rawLevel)
+	}
 	page := r.Get("page").Int()
 	if page < 1 {
 		page = 1
@@ -404,14 +488,22 @@ func (c *MonitorController) Access(r *ghttp.Request) {
 			}
 			item["is_banned"] = isBanned
 			list = append(list, item)
-			_ = total
 		}
-		total = len(rows)
+		countSQL := "SELECT COUNT(DISTINCT access_ip) FROM `" + tableName + "` WHERE stat_min>=?"
+		args := []interface{}{from}
+		if level >= 0 && level <= 2 {
+			countSQL += " AND access_level=?"
+			args = append(args, level)
+		}
+		if count, cerr := db.GetValue(gctx.New(), countSQL, args...); cerr == nil {
+			total = count.Int()
+		}
 	}
 	RenderAdminTpl(r, "admin/monitor/access.html", g.Map{
 		"list": list, "total": total, "page": page, "limit": limit,
 		"hours": hours, "level": level, "banned_count": len(ipBanList()),
-		"param": r.GetMap(), "title": "异常访问",
+		"track_enabled": gconv.String(monitorConfigMap()["access_track_enabled"]),
+		"param":         r.GetMap(), "title": "异常访问",
 	})
 }
 

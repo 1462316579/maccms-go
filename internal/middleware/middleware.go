@@ -152,6 +152,24 @@ func CorsMiddleware(r *ghttp.Request) {
 	r.Middleware.Next()
 }
 
+// MonitorMetricsMiddleware 只在内存里累计请求指标。监控 cron 每分钟把
+// 聚合结果写入 mac_monitor_metric_min，避免请求路径产生数据库写入。
+func MonitorMetricsMiddleware(r *ghttp.Request) {
+	start := time.Now()
+	r.Middleware.Next()
+
+	path := r.URL.Path
+	if path == "/monitor/cron" || strings.HasPrefix(path, "/static/") {
+		return
+	}
+	status := r.Response.Status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	utils.RecordHTTPRequest(status, time.Since(start))
+	utils.RecordAccess(r.GetClientIp(), path, r.UserAgent(), status)
+}
+
 func LogMiddleware(r *ghttp.Request) {
 	start := time.Now()
 	ctx := gctx.New()
