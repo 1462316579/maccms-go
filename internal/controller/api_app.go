@@ -1183,7 +1183,8 @@ func (c *AppApiController) AddScore(r *ghttp.Request) {
 	oldAll := gconv.Int(record["vod_score_all"])
 
 	newNum := oldNum + 1
-	newAll := oldAll + int(score*10)
+	// 与 maccms/PHP 保持一致：vod_score_all 保存 1-10 分制的历史总分，不能再乘以 10。
+	newAll := oldAll + int(score)
 	newScore := float64(newAll) / float64(newNum)
 
 	if _, err = db.Model(diggTable).Data(g.Map{
