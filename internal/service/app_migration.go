@@ -80,8 +80,10 @@ WHERE NOT EXISTS (
 }
 
 func tableExists(ctx context.Context, db gdb.DB, name string) bool {
-	rows, err := db.Query(ctx, "SHOW TABLES LIKE ?", name)
-	return err == nil && len(rows) > 0
+	rows, err := db.Query(ctx,
+		"SELECT COUNT(*) AS cnt FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?",
+		name)
+	return err == nil && len(rows) > 0 && rows[0]["cnt"].Int() > 0
 }
 
 func quoteIdentifier(name string) string {

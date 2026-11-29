@@ -114,6 +114,11 @@ var migrations = []Migration{
 		Name: "ensure_monitor_tables",
 		Up:   migrateMonitorTables,
 	},
+	{
+		ID:   "20261201_000012",
+		Name: "reconcile_schema_from_install_sql",
+		Up:   migrateReconcileSchemaFromInstallSQL,
+	},
 }
 
 // MigrationStatus 记录最近一次迁移结果，便于部署后确认数据库是否真的更新。
@@ -264,8 +269,10 @@ func migrateBaseline(_ context.Context, _ gdb.DB, _ string) error {
 }
 
 func tableHasColumn(ctx context.Context, db gdb.DB, table, column string) bool {
-	rows, err := db.Query(ctx, "SHOW COLUMNS FROM "+quoteIdentifier(table)+" LIKE ?", column)
-	return err == nil && len(rows) > 0
+	rows, err := db.Query(ctx,
+		"SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?",
+		table, column)
+	return err == nil && len(rows) > 0 && rows[0]["cnt"].Int() > 0
 }
 
 func tableHasIndex(ctx context.Context, db gdb.DB, table, index string) bool {
