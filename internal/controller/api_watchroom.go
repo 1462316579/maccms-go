@@ -101,6 +101,8 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 	}
 
 	roomID, _ := result.LastInsertId()
+	// 创建者直接进入房间，即使后续 join 请求失败也不应被 WS 握手拒绝。
+	GetWatchRoomHub().GrantAccess(int(roomID), userID, 10*time.Minute)
 	r.Response.WriteJson(g.Map{
 		"code": 1,
 		"msg":  "创建成功",

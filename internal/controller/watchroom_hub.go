@@ -21,11 +21,19 @@ import (
 
 // watchRoomClient represents a single WebSocket connection in a room.
 type watchRoomClient struct {
-	conn     *websocket.Conn
-	roomID   int
-	userID   int
-	userName string
-	send     chan []byte
+	conn      *websocket.Conn
+	roomID    int
+	userID    int
+	userName  string
+	send      chan []byte
+	done      chan struct{}
+	closeOnce sync.Once
+}
+
+// signalClose only closes done; the send channel is never closed so a
+// concurrent broadcast cannot panic on a closed channel.
+func (c *watchRoomClient) signalClose() {
+	c.closeOnce.Do(func() { close(c.done) })
 }
 
 // watchRoomHub manages all WebSocket connections grouped by room.
@@ -84,114 +92,121 @@ func (h *watchRoomHub) HasAccess(roomID, userID int) bool {
 	return users[userID] > time.Now().Unix()
 }
 
+// deliver sends a marshalled message to a snapshot of clients without holding
+// h.mu. Never call it while the hub lock is held: RWMutex is not reentrant and
+// the old implementation deadlocked register/unregister by nesting RLock in Lock.
+func deliver(clients []*watchRoomClient, msg interface{}) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+	for _, client := range clients {
+		select {
+		case <-client.done:
+			continue
+		case client.send <- data:
+		default:
+			// client buffer full, skip
+		}
+	}
+}
+
+func roomClientsLocked(h *watchRoomHub, roomID int) []*watchRoomClient {
+	clients := make([]*watchRoomClient, 0)
+	for client := range h.rooms[roomID] {
+		clients = append(clients, client)
+	}
+	return clients
+}
+
 // register adds a client to the hub and the room.
 func (h *watchRoomHub) register(client *watchRoomClient) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.clients[client] = true
 	if h.rooms[client.roomID] == nil {
 		h.rooms[client.roomID] = make(map[*watchRoomClient]bool)
 	}
 	h.rooms[client.roomID][client] = true
-	// Notify others in the room
-	h.broadcastExcept(client, g.Map{
+	others := make([]*watchRoomClient, 0, len(h.rooms[client.roomID]))
+	for other := range h.rooms[client.roomID] {
+		if other != client {
+			others = append(others, other)
+		}
+	}
+	count := len(h.rooms[client.roomID])
+	h.mu.Unlock()
+
+	deliver(others, g.Map{
 		"type":      "user_join",
 		"user_id":   client.userID,
 		"user_name": client.userName,
 		"timestamp": time.Now().Unix(),
 	})
-	// Send current online count
-	h.updateOnlineCount(client.roomID)
+	h.updateOnlineCount(client.roomID, count)
 }
 
 // unregister removes a client from the hub and the room.
 func (h *watchRoomHub) unregister(client *watchRoomClient) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if _, ok := h.clients[client]; ok {
-		delete(h.clients, client)
+	delete(h.clients, client)
+	room := h.rooms[client.roomID]
+	delete(room, client)
+	count := len(room)
+	if count == 0 {
+		delete(h.rooms, client.roomID)
 	}
-	if room, ok := h.rooms[client.roomID]; ok {
-		if _, ok := room[client]; ok {
-			delete(room, client)
-		}
-		if len(room) == 0 {
-			delete(h.rooms, client.roomID)
-		}
-	}
-	close(client.send)
-	// Notify others in the room
-	h.broadcastToRoom(client.roomID, g.Map{
+	remaining := roomClientsLocked(h, client.roomID)
+	h.mu.Unlock()
+	client.signalClose()
+
+	deliver(remaining, g.Map{
 		"type":      "user_leave",
 		"user_id":   client.userID,
 		"user_name": client.userName,
 		"timestamp": time.Now().Unix(),
 	})
-	h.updateOnlineCount(client.roomID)
+	h.updateOnlineCount(client.roomID, count)
 }
 
 // broadcastToRoom sends a message to all clients in a room.
 func (h *watchRoomHub) broadcastToRoom(roomID int, msg interface{}) {
 	h.mu.RLock()
-	defer h.mu.RUnlock()
-	data, err := json.Marshal(msg)
-	if err != nil {
-		return
-	}
-	if room, ok := h.rooms[roomID]; ok {
-		for client := range room {
-			select {
-			case client.send <- data:
-			default:
-				// client buffer full, skip
-			}
-		}
-	}
+	clients := roomClientsLocked(h, roomID)
+	h.mu.RUnlock()
+	deliver(clients, msg)
 }
 
 // broadcastExcept sends a message to all clients in the client's room except the sender.
 func (h *watchRoomHub) broadcastExcept(sender *watchRoomClient, msg interface{}) {
 	h.mu.RLock()
-	defer h.mu.RUnlock()
-	data, err := json.Marshal(msg)
-	if err != nil {
-		return
-	}
-	if room, ok := h.rooms[sender.roomID]; ok {
-		for client := range room {
-			if client == sender {
-				continue
-			}
-			select {
-			case client.send <- data:
-			default:
-			}
+	clients := make([]*watchRoomClient, 0)
+	for client := range h.rooms[sender.roomID] {
+		if client != sender {
+			clients = append(clients, client)
 		}
 	}
+	h.mu.RUnlock()
+	deliver(clients, msg)
 }
 
 // updateOnlineCount sends the current online user count to all clients in a room.
-func (h *watchRoomHub) updateOnlineCount(roomID int) {
+func (h *watchRoomHub) updateOnlineCount(roomID int, count ...int) {
 	h.mu.RLock()
-	defer h.mu.RUnlock()
-	count := 0
-	if room, ok := h.rooms[roomID]; ok {
-		count = len(room)
+	current := 0
+	if len(count) > 0 {
+		current = count[0]
+	} else if room, ok := h.rooms[roomID]; ok {
+		current = len(room)
 	}
-	// Also update the database current_users count
-	go updateRoomOnlineCount(roomID, count)
-	msg, _ := json.Marshal(g.Map{
+	clients := roomClientsLocked(h, roomID)
+	h.mu.RUnlock()
+
+	// Also update the database current_users count.
+	go updateRoomOnlineCount(roomID, current)
+	deliver(clients, g.Map{
 		"type":         "online_count",
-		"online_count": count,
+		"online_count": current,
 	})
-	if room, ok := h.rooms[roomID]; ok {
-		for client := range room {
-			select {
-			case client.send <- msg:
-			default:
-			}
-		}
-	}
 }
 
 // GetRoomOnlineCount returns the current online count for a room.
@@ -250,6 +265,8 @@ func (c *watchRoomClient) readPump() {
 			// Keepalive ping - respond with pong
 			data, _ := json.Marshal(g.Map{"type": "pong"})
 			select {
+			case <-c.done:
+				return
 			case c.send <- data:
 			default:
 			}
@@ -266,12 +283,10 @@ func (c *watchRoomClient) writePump() {
 	}()
 	for {
 		select {
-		case message, ok := <-c.send:
+		case <-c.done:
+			return
+		case message := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if !ok {
-				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
-				return
-			}
 			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
 				return
 			}
@@ -381,6 +396,7 @@ func HandleWatchRoomWS(r *ghttp.Request) {
 		userID:   userID,
 		userName: userName,
 		send:     make(chan []byte, 256),
+		done:     make(chan struct{}),
 	}
 
 	GetWatchRoomHub().register(client)
