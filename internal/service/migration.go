@@ -124,6 +124,11 @@ var migrations = []Migration{
 		Name: "reconcile_collection_schema_from_install_sql",
 		Up:   migrateReconcileSchemaFromInstallSQL,
 	},
+	{
+		ID:   "20261201_000014",
+		Name: "create_tv_login_ticket_table",
+		Up:   migrateTvLoginTicketTable,
+	},
 }
 
 // MigrationStatus 记录最近一次迁移结果，便于部署后确认数据库是否真的更新。
@@ -242,6 +247,34 @@ func ensureMigrationsTable(ctx context.Context, db gdb.DB, prefix string) error 
   applied_at int(10) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, table)
+	_, err := db.Exec(ctx, sql)
+	return err
+}
+
+// migrateTvLoginTicketTable 创建 TV 扫码登录票据表。票据是手机确认 TV 登录的
+// 唯一服务端状态；secret 只在创建响应中返回给 TV，数据库只保存 sha256。
+func migrateTvLoginTicketTable(ctx context.Context, db gdb.DB, prefix string) error {
+	table := quoteIdentifier(prefix + "tv_login_ticket")
+	sql := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  ticket varchar(64) NOT NULL COMMENT '二维码公开票据',
+  secret_hash char(64) NOT NULL COMMENT 'sha256(secret)',
+  status tinyint(3) unsigned NOT NULL DEFAULT 0 COMMENT '0=pending 1=confirmed 2=consumed 3=expired 4=canceled',
+  user_id int(10) unsigned NOT NULL DEFAULT 0,
+  client_id varchar(64) NOT NULL DEFAULT '',
+  device_name varchar(128) NOT NULL DEFAULT '',
+  login_ip bigint(20) NOT NULL DEFAULT 0,
+  user_agent varchar(255) NOT NULL DEFAULT '',
+  created_at int(10) unsigned NOT NULL DEFAULT 0,
+  expires_at int(10) unsigned NOT NULL DEFAULT 0,
+  scanned_at int(10) unsigned NOT NULL DEFAULT 0,
+  confirmed_at int(10) unsigned NOT NULL DEFAULT 0,
+  consumed_at int(10) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_ticket (ticket),
+  KEY idx_status_expires (status, expires_at),
+  KEY idx_user_created (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='TV扫码登录票据'`, table)
 	_, err := db.Exec(ctx, sql)
 	return err
 }

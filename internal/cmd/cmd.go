@@ -2434,6 +2434,13 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/user/info", appApi.GetUserInfo)
 				group.ALL("/v1/user/member", appApi.GetMemberInfo)
 
+				// TV 扫码登录：TV 创建票据并轮询，手机登录态扫码确认。
+				tvLoginApi := controller.NewTvLoginController()
+				group.ALL("/v1/tv/ticket/create", tvLoginApi.Create)
+				group.ALL("/v1/tv/ticket/status", tvLoginApi.Status)
+				group.ALL("/v1/tv/ticket/detail", tvLoginApi.Detail)
+				group.ALL("/v1/tv/ticket/confirm", tvLoginApi.Confirm)
+
 				// Content APIs for the non-video modules.
 				group.ALL("/v1/novel/list", appApi.NovelList)
 				group.ALL("/v1/novel/detail", appApi.NovelDetail)

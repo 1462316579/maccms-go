@@ -1050,6 +1050,31 @@ CREATE TABLE `{prefix}user` (
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 ;
 
 -- ----------------------------
+-- Table structure for mac_tv_login_ticket
+-- ----------------------------
+DROP TABLE IF EXISTS `{prefix}tv_login_ticket`;
+CREATE TABLE `{prefix}tv_login_ticket` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `ticket` varchar(64) NOT NULL COMMENT '二维码公开票据',
+  `secret_hash` char(64) NOT NULL COMMENT 'sha256(secret)',
+  `status` tinyint(3) unsigned NOT NULL DEFAULT '0' COMMENT '0=pending 1=confirmed 2=consumed 3=expired 4=canceled',
+  `user_id` int(10) unsigned NOT NULL DEFAULT '0',
+  `client_id` varchar(64) NOT NULL DEFAULT '',
+  `device_name` varchar(128) NOT NULL DEFAULT '',
+  `login_ip` bigint(20) NOT NULL DEFAULT '0',
+  `user_agent` varchar(255) NOT NULL DEFAULT '',
+  `created_at` int(10) unsigned NOT NULL DEFAULT '0',
+  `expires_at` int(10) unsigned NOT NULL DEFAULT '0',
+  `scanned_at` int(10) unsigned NOT NULL DEFAULT '0',
+  `confirmed_at` int(10) unsigned NOT NULL DEFAULT '0',
+  `consumed_at` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket` (`ticket`),
+  KEY `idx_status_expires` (`status`,`expires_at`),
+  KEY `idx_user_created` (`user_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='TV扫码登录票据';
+
+-- ----------------------------
 -- Table structure for mac_user_favorites
 -- ----------------------------
 DROP TABLE IF EXISTS `{prefix}user_favorites`;
@@ -2788,4 +2813,4 @@ INSERT INTO `{prefix}type` VALUES ('8', '男频', 'nanpin', '8', '2', '0', '1', 
 INSERT INTO `{prefix}type` VALUES ('9', '女频', 'nvpin', '9', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"现代言情,古代言情,幻想言情,历史,军事,科幻,游戏,游戏竞技,玄幻奇幻,都市,奇闻异事,武侠仙侠,体育,N次元,文学艺术,人文社科,经管文学,出版小说,少儿教育,衍生言情,现实题材,现实主义","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
 INSERT INTO `{prefix}type` VALUES ('10', '真人剧', 'zhenrenju', '1', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"爱情,年代,逆袭,传奇,成长,家庭,家族,萌宝,悬疑,惊悚,恐怖,志怪,古装,玄幻,奇幻,都市,青春,喜剧,科幻,灾难,战争,综艺,剧情,动作,冒险","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
 INSERT INTO `{prefix}type` VALUES ('11', '漫剧', 'manju', '2', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('12', 'AI剧', 'aiju', '3', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}type` VALUES ('12', 'AI漫剧', 'aiju', '3', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
