@@ -19,7 +19,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -396,22 +395,6 @@ func readLoad1() float64 {
 	}
 	v, _ := strconv.ParseFloat(fields[0], 64)
 	return v
-}
-
-func diskUsedPct(mount string) float64 {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(mount, &stat); err != nil || stat.Blocks == 0 {
-		return 0
-	}
-	used := stat.Blocks - stat.Bfree
-	pct := 100 * float64(used) / float64(stat.Blocks)
-	if pct < 0 {
-		pct = 0
-	}
-	if pct > 100 {
-		pct = 100
-	}
-	return pct
 }
 
 func collectDBMetrics(db gdb.DB, prefix string) map[string]float64 {
