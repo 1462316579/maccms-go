@@ -3226,6 +3226,130 @@ func (c *AppApiController) GetSchedule(r *ghttp.Request) {
 	})
 }
 
+// parseLiveURLList 解析 mac_live.live_url：格式 名称1$地址1#名称2$地址2。
+func parseLiveURLList(raw string) []g.Map {
+	list := make([]g.Map, 0)
+	for _, part := range strings.Split(raw, "#") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		name := "HD"
+		url := part
+		if pair := strings.SplitN(part, "$", 2); len(pair) == 2 {
+			if strings.TrimSpace(pair[0]) != "" {
+				name = strings.TrimSpace(pair[0])
+			}
+			url = strings.TrimSpace(pair[1])
+		}
+		if url != "" {
+			list = append(list, g.Map{"name": name, "url": url})
+		}
+	}
+	return list
+}
+
+// GetLiveCategories GET /v1/live/category
+func (c *AppApiController) GetLiveCategories(r *ghttp.Request) {
+	list := make([]g.Map, 0)
+	db, err := service.GetDB()
+	if err == nil && db != nil {
+		cfg := config.GetInstance()
+		records, err := db.Model(cfg.Database.Prefix+"live_category").
+			Fields("cate_id", "cate_name", "cate_pic", "cate_sort").
+			Where("cate_status", 1).
+			Order("cate_sort asc").Order("cate_id asc").
+			All()
+		if err == nil {
+			for _, record := range records {
+				list = append(list, g.Map{
+					"cate_id":   record["cate_id"],
+					"cate_name": record["cate_name"],
+					"cate_pic":  record["cate_pic"],
+				})
+			}
+		}
+	}
+	c.writeAppListData(r, list)
+}
+
+// GetLiveList GET /v1/live/list
+func (c *AppApiController) GetLiveList(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page <= 0 {
+		page = 1
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	list := make([]g.Map, 0)
+	total := 0
+
+	db, err := service.GetDB()
+	if err == nil && db != nil {
+		cfg := config.GetInstance()
+		model := db.Model(cfg.Database.Prefix+"live").Where("live_status", 1)
+		if cateID := r.Get("cate_id").Int(); cateID > 0 {
+			model = model.Where("cate_id", cateID)
+		}
+		if name := strings.TrimSpace(r.Get("name").String()); name != "" {
+			model = model.WhereLike("live_name", "%"+name+"%")
+		}
+		total, _ = model.Count()
+		records, err := model.
+			Fields("live_id", "cate_id", "live_name", "live_pic", "live_url", "live_level", "live_hits", "live_blurb").
+			Order("live_sort desc").Order("live_id asc").
+			Limit(limit).Offset((page - 1) * limit).
+			All()
+		if err == nil {
+			for _, record := range records {
+				list = append(list, g.Map{
+					"live_id":       record["live_id"],
+					"cate_id":       record["cate_id"],
+					"live_name":     record["live_name"],
+					"live_pic":      record["live_pic"],
+					"live_level":    record["live_level"],
+					"live_hits":     record["live_hits"],
+					"live_blurb":    record["live_blurb"],
+					"live_url_list": parseLiveURLList(record["live_url"].String()),
+				})
+			}
+		}
+	}
+	c.writeAppList(r, list, total, page, limit)
+}
+
+// GetLiveDetail GET /v1/live/detail
+func (c *AppApiController) GetLiveDetail(r *ghttp.Request) {
+	liveID := r.Get("live_id").Int()
+	info := g.Map{}
+	if liveID > 0 {
+		db, err := service.GetDB()
+		if err == nil && db != nil {
+			cfg := config.GetInstance()
+			record, err := db.Model(cfg.Database.Prefix+"live").
+				Where("live_id", liveID).
+				Where("live_status", 1).
+				One()
+			if err == nil && record != nil {
+				info = g.Map{
+					"live_id":       record["live_id"],
+					"cate_id":       record["cate_id"],
+					"live_name":     record["live_name"],
+					"live_pic":      record["live_pic"],
+					"live_level":    record["live_level"],
+					"live_hits":     record["live_hits"],
+					"live_blurb":    record["live_blurb"],
+					"live_url_list": parseLiveURLList(record["live_url"].String()),
+				}
+				_, _ = db.Model(cfg.Database.Prefix+"live").Where("live_id", liveID).Increment("live_hits", 1)
+			}
+		}
+	}
+	c.writeAppJSON(r, 1, "success", g.Map{"info": info})
+}
+
 // GetDanmaku GET /v1/user/danmaku
 func (c *AppApiController) GetDanmaku(r *ghttp.Request) {
 	vodID := r.Get("vod_id").Int()

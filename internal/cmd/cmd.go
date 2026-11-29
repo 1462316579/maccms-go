@@ -2377,7 +2377,10 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/user/messages", appApi.GetUserMessages)
 				group.ALL("/v1/user/feedback", appApi.GetUserFeedback)
 
-				// Schedule & danmaku
+				// Live & schedule
+				group.ALL("/v1/live/category", appApi.GetLiveCategories)
+				group.ALL("/v1/live/list", appApi.GetLiveList)
+				group.ALL("/v1/live/detail", appApi.GetLiveDetail)
 				group.ALL("/v1/schedule", appApi.GetSchedule)
 				group.ALL("/v1/user/danmaku", func(r *ghttp.Request) {
 					if r.Method == http.MethodGet {

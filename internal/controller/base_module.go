@@ -586,22 +586,22 @@ func NewDanmakuController() *DanmakuController { return &DanmakuController{} }
 func (c *DanmakuController) Data(r *ghttp.Request) {
 	where := g.Map{}
 	if status := r.Get("status").String(); status != "" {
-		where["status"] = status
+		where["danmaku_status"] = status
 	}
 	if vodID := r.Get("vod_id").String(); vodID != "" {
 		where["vod_id"] = vodID
 	}
 	if uid := r.Get("uid").String(); uid != "" {
-		where["uid"] = uid
+		where["user_id"] = uid
 	}
 	if report := r.Get("report").String(); report != "" {
-		where["report"] = report
+		where["danmaku_report"] = report
 	}
 	if wd := r.Get("wd").String(); wd != "" {
 		if len(wd) > 30 {
 			wd = wd[:30]
 		}
-		where["content like ?"] = "%" + wd + "%"
+		where["danmaku_text like ?"] = "%" + wd + "%"
 	}
 	baseRenderList(r, "admin/danmaku/index.html", "danmaku", where, "danmaku_id desc", []string{"status", "vod_id", "uid", "report", "wd"}, nil)
 }
@@ -611,7 +611,7 @@ func (c *DanmakuController) Del(r *ghttp.Request) { baseHandleDel(r, "danmaku", 
 
 // Field 状态
 func (c *DanmakuController) Field(r *ghttp.Request) {
-	baseHandleField(r, "danmaku", "danmaku_id", "status")
+	baseHandleField(r, "danmaku", "danmaku_id", "danmaku_status")
 }
 
 // ===================== 任务管理 (Task) =====================

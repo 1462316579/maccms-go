@@ -48,7 +48,7 @@ layui.use(['form'], function () {
             url: "feedback_form_save", type: 'post', data: field,
             success: function (res) {
                 layer.msg(res.msg || "成功");
-                parent.layui.table.reload('LAY-content-list');
+                parent.layui.table.reload('LAY-feedback-list');
                 parent.layer.close(index);
             },
             error: function (e) { layer.msg("失败"); }

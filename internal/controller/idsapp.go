@@ -1132,6 +1132,7 @@ func (c *IdsappController) ViewUpdateListJson(r *ghttp.Request) {
 			"user_id":     record["user_id"].Int(),
 			"update_time": record["update_time"].Int(),
 			"times":       record["times"].Int(),
+			"content":     record["content"].String(),
 		})
 	}
 	if list == nil {
