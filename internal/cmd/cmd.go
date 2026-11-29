@@ -2479,6 +2479,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				// User login returns a signed token used by all user-scoped APIs.
 				group.POST("/v1/user/login", appApi.Login)
 				group.GET("/v1/user/info", appApi.GetUserInfo)
+				group.GET("/v1/user/member", appApi.GetMemberInfo)
 
 				// Content APIs for the non-video modules.
 				group.GET("/v1/novel/list", appApi.NovelList)

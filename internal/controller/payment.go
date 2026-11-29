@@ -952,6 +952,77 @@ func (c *PaymentController) Return(r *ghttp.Request) {
 	r.Response.Write(html)
 }
 
+// GetMemberInfo GET /api/v1/user/member — APP 会员页数据。
+//
+// 会员套餐只从后台“积分商城/会员商品”(mac_mall_goods, type=vip) 读取；
+// 后台没有配置时返回空列表，APP 不展示任何写死的会员套餐。
+func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
+	levels := make([]g.Map, 0)
+	groupNames := map[int]string{}
+
+	db, err := service.GetDB()
+	if err == nil && db != nil {
+		cfg := config.GetInstance()
+		prefix := cfg.Database.Prefix
+
+		groups, _ := db.Model(prefix + "group").All()
+		for _, group := range groups {
+			groupNames[group["group_id"].Int()] = group["group_name"].String()
+		}
+
+		records, _ := db.Model(prefix+"mall_goods").
+			Where("mall_goods_type", "vip").
+			Where("mall_goods_status", 1).
+			OrderAsc("mall_goods_sort").
+			OrderDesc("mall_goods_id").
+			All()
+		for _, record := range records {
+			ext := g.Map{}
+			if raw := record["mall_goods_ext"].String(); raw != "" {
+				_ = json.Unmarshal([]byte(raw), &ext)
+			}
+			groupID := gconv.Int(ext["group_id"])
+			days := gconv.Int(ext["days"])
+			if groupID <= 0 || days <= 0 {
+				continue
+			}
+			levels = append(levels, g.Map{
+				"goods_id":   record["mall_goods_id"].Int(),
+				"name":       record["mall_goods_name"].String(),
+				"points":     record["mall_goods_points"].Int(),
+				"stock":      record["mall_goods_stock"].Int(),
+				"group_id":   groupID,
+				"group_name": groupNames[groupID],
+				"days":       days,
+			})
+		}
+	}
+
+	current := g.Map{
+		"group_id":   0,
+		"group_name": "",
+		"end_time":   0,
+		"is_vip":     false,
+	}
+	if uid := appUserID(r); uid > 0 && db != nil {
+		cfg := config.GetInstance()
+		if user, uerr := db.Model(cfg.Database.Prefix+"user").Where("user_id", uid).One(); uerr == nil && user != nil {
+			groupID := user["group_id"].Int()
+			endTime := user["user_end_time"].Int64()
+			current["group_id"] = groupID
+			current["group_name"] = groupNames[groupID]
+			current["end_time"] = endTime
+			current["is_vip"] = groupID > 2 && endTime > time.Now().Unix()
+		}
+	}
+
+	c.writeAppJSON(r, 1, "success", g.Map{
+		"enabled": len(levels) > 0,
+		"levels":  levels,
+		"current": current,
+	})
+}
+
 // GetUserInfo GET /api/v1/user/info — 支付后刷新积分、用户组和 VIP 到期时间。
 func (c *AppApiController) GetUserInfo(r *ghttp.Request) {
 	uid := appUserID(r)

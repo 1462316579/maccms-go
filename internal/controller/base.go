@@ -149,22 +149,29 @@ func registerTemplateFuncs() {
 			return false
 		}
 	})
-	// PHP egt (>=)
-	g.View().BindFunc("egt", func(a, b int) bool { return a >= b })
-	// PHP mod
-	g.View().BindFunc("mod", func(a, b int) int { return a % b })
-	// PHP add
-	g.View().BindFunc("add", func(a, b int) int { return a + b })
-	// PHP sub
-	g.View().BindFunc("sub", func(a, b int) int { return a - b })
-	// PHP mul
-	g.View().BindFunc("mul", func(a, b int) int { return a * b })
-	// PHP div
-	g.View().BindFunc("div", func(a, b int) int {
-		if b == 0 {
+	// PHP 数字比较/运算：模板里的数据可能来自 map(string)/int/int64，
+	// 统一转成 int64，避免 "wrong type for value; expected int; got int64"。
+	g.View().BindFunc("gt", func(a, b interface{}) bool { return templateInt64(a) > templateInt64(b) })
+	g.View().BindFunc("lt", func(a, b interface{}) bool { return templateInt64(a) < templateInt64(b) })
+	g.View().BindFunc("ge", func(a, b interface{}) bool { return templateInt64(a) >= templateInt64(b) })
+	g.View().BindFunc("le", func(a, b interface{}) bool { return templateInt64(a) <= templateInt64(b) })
+	g.View().BindFunc("egt", func(a, b interface{}) bool { return templateInt64(a) >= templateInt64(b) })
+	g.View().BindFunc("mod", func(a, b interface{}) int64 {
+		vb := templateInt64(b)
+		if vb == 0 {
 			return 0
 		}
-		return a / b
+		return templateInt64(a) % vb
+	})
+	g.View().BindFunc("add", func(a, b interface{}) int64 { return templateInt64(a) + templateInt64(b) })
+	g.View().BindFunc("sub", func(a, b interface{}) int64 { return templateInt64(a) - templateInt64(b) })
+	g.View().BindFunc("mul", func(a, b interface{}) int64 { return templateInt64(a) * templateInt64(b) })
+	g.View().BindFunc("div", func(a, b interface{}) int64 {
+		vb := templateInt64(b)
+		if vb == 0 {
+			return 0
+		}
+		return templateInt64(a) / vb
 	})
 	// PHP print
 	g.View().BindFunc("print", func(args ...interface{}) string {
@@ -909,6 +916,12 @@ func loadDownerList() []interface{} {
 	return []interface{}{}
 }
 
+// templateInt64 normalizes values coming from controllers/config into one
+// numeric type so PHP-style comparisons never fail on int vs int64.
+func templateInt64(v interface{}) int64 {
+	return gconv.Int64(v)
+}
+
 func getTemplateFuncMap() template.FuncMap {
 	return template.FuncMap{
 		"lang": func(key string) string { return i18n.GetInstance().T(key) },
@@ -958,19 +971,29 @@ func getTemplateFuncMap() template.FuncMap {
 		"date":       func(f string, t int64) string { return time.Unix(t, 0).Format("2006-01-02 15:04:05") },
 		"strtoupper": strings.ToUpper,
 		"is_array":   func(v interface{}) bool { return false },
-		"egt":        func(a, b int) bool { return a >= b },
-		"ge":         func(a, b int) bool { return a >= b },
+		"gt":         func(a, b interface{}) bool { return templateInt64(a) > templateInt64(b) },
+		"lt":         func(a, b interface{}) bool { return templateInt64(a) < templateInt64(b) },
+		"ge":         func(a, b interface{}) bool { return templateInt64(a) >= templateInt64(b) },
+		"le":         func(a, b interface{}) bool { return templateInt64(a) <= templateInt64(b) },
+		"egt":        func(a, b interface{}) bool { return templateInt64(a) >= templateInt64(b) },
 		"ne":         func(a, b interface{}) bool { return fmt.Sprintf("%v", a) != fmt.Sprintf("%v", b) },
 		"eq":         func(a, b interface{}) bool { return fmt.Sprintf("%v", a) == fmt.Sprintf("%v", b) },
-		"mod":        func(a, b int) int { return a % b },
-		"add":        func(a, b int) int { return a + b },
-		"sub":        func(a, b int) int { return a - b },
-		"mul":        func(a, b int) int { return a * b },
-		"div": func(a, b int) int {
-			if b == 0 {
+		"mod": func(a, b interface{}) int64 {
+			vb := templateInt64(b)
+			if vb == 0 {
 				return 0
 			}
-			return a / b
+			return templateInt64(a) % vb
+		},
+		"add": func(a, b interface{}) int64 { return templateInt64(a) + templateInt64(b) },
+		"sub": func(a, b interface{}) int64 { return templateInt64(a) - templateInt64(b) },
+		"mul": func(a, b interface{}) int64 { return templateInt64(a) * templateInt64(b) },
+		"div": func(a, b interface{}) int64 {
+			vb := templateInt64(b)
+			if vb == 0 {
+				return 0
+			}
+			return templateInt64(a) / vb
 		},
 		"print": func(args ...interface{}) string {
 			r := ""
