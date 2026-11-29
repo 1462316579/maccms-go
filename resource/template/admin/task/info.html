@@ -43,6 +43,19 @@
             </div>
         </div>
         <div class="layui-form-item">
+            <label class="layui-form-label">任务几率</label>
+            <div class="layui-input-inline w200">
+                <input type="number" name="task_probability" value="{{if .info.task_probability}}{{.info.task_probability}}{{else}}100{{end}}" class="layui-input" min="1" max="100">
+                <div class="layui-form-mid layui-word-aux">领取任务时获得积分的概率，1-100，默认 100</div>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">任务图标</label>
+            <div class="layui-input-block">
+                <input type="text" name="task_icon" value="{{.info.task_icon}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
             <label class="layui-form-label">{{lang "task/task_sort"}}</label>
             <div class="layui-input-inline w200">
                 <input type="number" name="task_sort" value="{{.info.task_sort}}" class="layui-input">

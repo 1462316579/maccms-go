@@ -3,6 +3,12 @@
     <form class="layui-form" method="post" action="{{url "info"}}">
         <input type="hidden" name="milestone_id" value="{{.info.milestone_id}}">
         <div class="layui-form-item">
+            <label class="layui-form-label">里程碑名称</label>
+            <div class="layui-input-block">
+                <input type="text" name="milestone_name" value="{{.info.milestone_name}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
             <label class="layui-form-label">{{lang "milestone/days"}}</label>
             <div class="layui-input-block">
                 <input type="number" name="milestone_days" value="{{.info.milestone_days}}" class="layui-input" required min="1">
@@ -13,6 +19,18 @@
             <label class="layui-form-label">{{lang "milestone/points"}}</label>
             <div class="layui-input-inline w200">
                 <input type="number" name="milestone_points" value="{{.info.milestone_points}}" class="layui-input" required min="1">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">里程碑说明</label>
+            <div class="layui-input-block">
+                <input type="text" name="milestone_desc" value="{{.info.milestone_desc}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">里程碑图标</label>
+            <div class="layui-input-block">
+                <input type="text" name="milestone_icon" value="{{.info.milestone_icon}}" class="layui-input">
             </div>
         </div>
         <div class="layui-form-item">

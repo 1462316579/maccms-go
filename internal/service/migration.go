@@ -43,6 +43,11 @@ var migrations = []Migration{
 		Name: "ensure_idsapp_update_browser_download_url",
 		Up:   migrateIdsappUpdateColumns,
 	},
+	{
+		ID:   "20261129_000005",
+		Name: "ensure_task_probability_column",
+		Up:   migrateTaskProbabilityColumn,
+	},
 }
 
 func RunMigrations(ctx context.Context) error {
@@ -176,6 +181,15 @@ func migrateDramaVersionColumn(ctx context.Context, db gdb.DB, prefix string) er
 		return nil
 	}
 	return addColumnIfMissing(ctx, db, t, "drama_version", "varchar(30) NOT NULL DEFAULT ''")
+}
+
+// migrateTaskProbabilityColumn 为老库补充任务几率配置列，默认 100% 保持原有行为。
+func migrateTaskProbabilityColumn(ctx context.Context, db gdb.DB, prefix string) error {
+	t := prefix + "task"
+	if !tableExists(ctx, db, t) {
+		return nil
+	}
+	return addColumnIfMissing(ctx, db, t, "task_probability", "tinyint(3) unsigned NOT NULL DEFAULT 100 COMMENT '任务几率 1-100'")
 }
 
 func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) error {

@@ -41,6 +41,7 @@
                 <th width="120">{{lang "task/task_action"}}</th>
                 <th width="80">{{lang "task/task_points"}}</th>
                 <th width="80">{{lang "task/task_target"}}</th>
+                <th width="80">任务几率</th>
                 <th width="60">{{lang "task/task_sort"}}</th>
                 <th width="80">{{lang "status"}}</th>
                 <th width="120">{{lang "opt"}}</th>
@@ -56,6 +57,7 @@
                 <td><code>{{index $vo "task_action"}}</code></td>
                 <td>{{index $vo "task_points"}}</td>
                 <td>{{index $vo "task_target"}}</td>
+                <td>{{index $vo "task_probability"}}%</td>
                 <td>{{index $vo "task_sort"}}</td>
                 <td>{{if eq (toint $vo.task_status) 0}}<span class="layui-badge">{{lang "disable"}}</span>{{else}}<span class="layui-badge layui-bg-green">{{lang "normal"}}</span>{{end}}</td>
                 <td>

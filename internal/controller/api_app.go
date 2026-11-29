@@ -284,18 +284,49 @@ func appUserID(r *ghttp.Request) int {
 // appTaskDate formats a date the same way the PHP task tables do.
 func appTaskDate(t time.Time) string { return t.Format("2006-01-02") }
 
-// appAppendPointsLog writes the same plog_type=11 record used by PHP task rewards.
-func appAppendPointsLog(db gdb.DB, prefix string, userID int, points int, remark string) {
+// appAppendPointsLog writes a points log matching the PHP plog mapping:
+// 10 = sign milestone reward, 11 = task/sign reward.
+func appAppendPointsLog(db gdb.DB, prefix string, userID int, points int, remark string, logType int) {
 	if points <= 0 {
 		return
 	}
 	_, _ = db.Model(prefix + "plog").Data(g.Map{
 		"user_id":      userID,
-		"plog_type":    11,
+		"plog_type":    logType,
 		"plog_points":  points,
 		"plog_time":    time.Now().Unix(),
 		"plog_remarks": remark,
 	}).Insert()
+}
+
+// appTaskProbability resolves a task's reward probability (1-100). Missing or
+// invalid values default to 100 so existing task behavior is unchanged.
+func appTaskProbability(row gdb.Record) int {
+	for _, key := range []string{"task_probability", "task_rate", "probability"} {
+		if value, ok := row[key]; ok && value != nil {
+			p := gconv.Int(value)
+			if p >= 1 && p <= 100 {
+				return p
+			}
+			return 100
+		}
+	}
+	return 100
+}
+
+// appRollProbability reports whether a reward should be granted this time.
+func appRollProbability(percent int) bool {
+	if percent >= 100 {
+		return true
+	}
+	if percent <= 0 {
+		return false
+	}
+	var b [1]byte
+	if _, err := crand.Read(b[:]); err != nil {
+		return true
+	}
+	return int(b[0])%100 < percent
 }
 
 // appDailySignPoints reads the reward configured for the daily_sign task.
@@ -592,7 +623,7 @@ func (c *AppApiController) DailySign(r *ghttp.Request) {
 	if task != nil && gconv.String(task["task_name"]) != "" {
 		remark = fmt.Sprintf("%s 奖励 %d 积分", gconv.String(task["task_name"]), points)
 	}
-	appAppendPointsLog(db, prefix, userID, points, remark)
+	appAppendPointsLog(db, prefix, userID, points, remark, 11)
 
 	if task != nil {
 		taskID := gconv.Int(task["task_id"])
@@ -674,6 +705,12 @@ func (c *AppApiController) ClaimTask(r *ghttp.Request) {
 	}
 
 	points := gconv.Int(task["task_points"])
+	probability := appTaskProbability(task)
+	message := "领取成功"
+	if !appRollProbability(probability) {
+		points = 0
+		message = "任务已完成，本次未获得积分"
+	}
 	if _, err = db.Model(prefix+"task_log").Where("log_id", log["log_id"]).Data(g.Map{
 		"log_status":     2,
 		"log_points":     points,
@@ -682,13 +719,19 @@ func (c *AppApiController) ClaimTask(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "领取失败", nil)
 		return
 	}
-	if _, err = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points); err != nil {
-		c.writeAppJSON(r, 0, "领取失败", nil)
-		return
+	if points > 0 {
+		if _, err = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points); err != nil {
+			c.writeAppJSON(r, 0, "领取失败", nil)
+			return
+		}
 	}
 	appAppendPointsLog(db, prefix, userID, points,
-		fmt.Sprintf("%s 奖励 %d 积分", gconv.String(task["task_name"]), points))
-	c.writeAppJSON(r, 1, "领取成功", g.Map{"points": points})
+		fmt.Sprintf("%s 奖励 %d 积分", gconv.String(task["task_name"]), points), 11)
+	c.writeAppJSON(r, 1, message, g.Map{
+		"points":      points,
+		"probability": probability,
+		"msg":         message,
+	})
 }
 
 // ClaimMilestone POST /v1/task/claim_milestone
@@ -745,7 +788,7 @@ func (c *AppApiController) ClaimMilestone(r *ghttp.Request) {
 		return
 	}
 	appAppendPointsLog(db, prefix, userID, points,
-		fmt.Sprintf("%s 奖励 %d 积分", gconv.String(milestone["milestone_name"]), points))
+		fmt.Sprintf("%s 奖励 %d 积分", gconv.String(milestone["milestone_name"]), points), 10)
 	c.writeAppJSON(r, 1, "领取成功", g.Map{"points": points})
 }
 
@@ -2092,6 +2135,20 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 		return
 	}
 
+	// Registration reward points follow the APP 积分配置 (user_reg_points),
+	// with the web user.reg_points setting as a fallback.
+	regPoints := gconv.Int(idsappConfigValue("user_reg_points"))
+	if regPoints <= 0 {
+		if webCfg := loadMaccmsConfig(); webCfg != nil {
+			if userCfg, ok := webCfg["user"].(map[string]interface{}); ok {
+				regPoints = gconv.Int(userCfg["reg_points"])
+			}
+		}
+	}
+	if regPoints < 0 {
+		regPoints = 0
+	}
+
 	now := time.Now().Unix()
 	data := g.Map{
 		"user_name":       username,
@@ -2100,7 +2157,7 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 		"user_status":     1,
 		"user_reg_time":   now,
 		"user_login_time": now,
-		"user_points":     0,
+		"user_points":     regPoints,
 	}
 	if phoneEnabled {
 		data["user_phone"] = phone
@@ -2115,6 +2172,9 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 	}
 
 	userID := gconv.Int(result)
+	if regPoints > 0 {
+		appAppendPointsLog(db, cfg.Database.Prefix, userID, regPoints, "注册赠送积分", 11)
+	}
 	// Register issues a token immediately so the APP can use authenticated
 	// endpoints without a separate login round-trip.
 	r.Session.Set("user_id", userID)

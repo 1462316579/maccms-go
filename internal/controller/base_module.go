@@ -3,11 +3,13 @@ package controller
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gfile"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
@@ -42,12 +44,8 @@ func baseRecordToMap(rec gdb.Record) g.Map {
 	return m
 }
 
-// basePaginate 通用分页查询，返回 list/total/page
-func basePaginate(r *ghttp.Request, table string, where g.Map, order string, pageSize int) ([]g.Map, int, int) {
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		return []g.Map{}, 0, 1
-	}
+// basePaginateModel 对已构造好的查询模型进行分页，返回 list/total/page。
+func basePaginateModel(r *ghttp.Request, model *gdb.Model, order string, pageSize int) ([]g.Map, int, int) {
 	page := r.Get("page").Int()
 	if page < 1 {
 		page = 1
@@ -55,7 +53,6 @@ func basePaginate(r *ghttp.Request, table string, where g.Map, order string, pag
 	if pageSize < 1 {
 		pageSize = 20
 	}
-	model := db.Model(baseTableName(table)).Where(where)
 	total, _ := model.Count()
 	offset := (page - 1) * pageSize
 	records, _ := model.Order(order).Limit(offset, pageSize).All()
@@ -64,6 +61,15 @@ func basePaginate(r *ghttp.Request, table string, where g.Map, order string, pag
 		list = append(list, baseRecordToMap(rec))
 	}
 	return list, int(total), page
+}
+
+// basePaginate 通用分页查询，返回 list/total/page
+func basePaginate(r *ghttp.Request, table string, where g.Map, order string, pageSize int) ([]g.Map, int, int) {
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return []g.Map{}, 0, 1
+	}
+	return basePaginateModel(r, db.Model(baseTableName(table)).Where(where), order, pageSize)
 }
 
 // baseParamMap 从请求构建 param map（供模板 .param.xxx 使用）
@@ -574,18 +580,28 @@ func NewTaskController() *TaskController { return &TaskController{} }
 
 // Data 任务列表
 func (c *TaskController) Data(r *ghttp.Request) {
-	where := g.Map{}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		baseRenderList(r, "admin/task/index.html", "task", g.Map{}, "task_type asc, task_sort asc", []string{"status", "type", "wd"}, nil)
+		return
+	}
+	model := db.Model(baseTableName("task"))
 	if status := r.Get("status").String(); status != "" {
-		where["task_status"] = status
+		model = model.Where("task_status", status)
 	}
 	if typ := r.Get("type").String(); typ != "" {
-		where["task_type"] = typ
+		model = model.Where("task_type", typ)
 	}
 	if wd := r.Get("wd").String(); wd != "" {
-		where["name like ?"] = "%" + wd + "%"
-		where["action like ?"] = "%" + wd + "%"
+		model = model.Where("task_name like ? OR task_action like ?", "%"+wd+"%", "%"+wd+"%")
 	}
-	baseRenderList(r, "admin/task/index.html", "task", where, "task_type asc, task_sort asc", []string{"status", "type", "wd"}, nil)
+	list, total, page := basePaginateModel(r, model, "task_type asc, task_sort asc", 20)
+	RenderAdminTpl(r, "admin/task/index.html", g.Map{
+		"list":  list,
+		"total": total,
+		"page":  page,
+		"param": baseParamMap(r, "status", "type", "wd"),
+	})
 }
 
 // Info 任务编辑页
@@ -609,14 +625,16 @@ func (c *TaskController) Save(r *ghttp.Request) {
 	}
 	id := r.Get("task_id").String()
 	fields := g.Map{
-		"task_name":   r.Get("task_name").String(),
-		"task_action": r.Get("task_action").String(),
-		"task_status": r.Get("task_status").String(),
-		"task_type":   r.Get("task_type").String(),
-		"task_sort":   r.Get("task_sort").String(),
-		"task_desc":   r.Get("task_desc").String(),
-		"task_points": r.Get("task_points").String(),
-		"task_target": r.Get("task_target").String(),
+		"task_name":        r.Get("task_name").String(),
+		"task_action":      r.Get("task_action").String(),
+		"task_status":      r.Get("task_status").String(),
+		"task_type":        r.Get("task_type").String(),
+		"task_sort":        r.Get("task_sort").String(),
+		"task_desc":        r.Get("task_desc").String(),
+		"task_points":      r.Get("task_points").String(),
+		"task_target":      r.Get("task_target").String(),
+		"task_icon":        r.Get("task_icon").String(),
+		"task_probability": r.Get("task_probability").String(),
 	}
 	if fields["task_status"] == "" {
 		fields["task_status"] = "1"
@@ -624,7 +642,14 @@ func (c *TaskController) Save(r *ghttp.Request) {
 	if fields["task_type"] == "" {
 		fields["task_type"] = "1"
 	}
+	probability := gconv.Int(fields["task_probability"])
+	if probability < 1 || probability > 100 {
+		probability = 100
+	}
+	fields["task_probability"] = probability
+	fields["task_time"] = time.Now().Unix()
 	if id == "" {
+		fields["task_time_add"] = fields["task_time"]
 		_, _ = db.Model(baseTableName("task")).Data(fields).Insert()
 	} else {
 		_, _ = db.Model(baseTableName("task")).Where("task_id", id).Data(fields).Update()
@@ -644,19 +669,31 @@ func (c *TaskController) Field(r *ghttp.Request) {
 func (c *TaskController) Log(r *ghttp.Request) {
 	where := g.Map{}
 	if uid := r.Get("uid").String(); uid != "" {
-		where["uid"] = uid
+		where["user_id"] = uid
 	}
 	if taskID := r.Get("task_id").String(); taskID != "" {
 		where["task_id"] = taskID
 	}
 	if status := r.Get("status").String(); status != "" {
-		where["status"] = status
+		where["log_status"] = status
 	}
 	baseRenderList(r, "admin/task/log.html", "task_log", where, "log_id desc", []string{"uid", "task_id", "status"}, nil)
 }
 
-// LogDel 删除日志
-func (c *TaskController) LogDel(r *ghttp.Request) { baseHandleDel(r, "task_log", "log_id") }
+// LogDel 删除日志，支持 all=1 清空
+func (c *TaskController) LogDel(r *ghttp.Request) {
+	if r.Get("all").String() == "1" {
+		db, err := service.GetDB()
+		if err != nil || db == nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库未就绪"})
+			return
+		}
+		_, _ = db.Model(baseTableName("task_log")).Where("1=1").Delete()
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "清空成功"})
+		return
+	}
+	baseHandleDel(r, "task_log", "log_id")
+}
 
 // ===================== 签到里程碑 (SignMilestone) =====================
 
@@ -700,11 +737,14 @@ func (c *SignMilestoneController) Save(r *ghttp.Request) {
 		"milestone_desc":   r.Get("milestone_desc").String(),
 		"milestone_sort":   r.Get("milestone_sort").String(),
 		"milestone_status": r.Get("milestone_status").String(),
+		"milestone_icon":   r.Get("milestone_icon").String(),
 	}
 	if fields["milestone_status"] == "" {
 		fields["milestone_status"] = "1"
 	}
+	fields["milestone_time"] = time.Now().Unix()
 	if id == "" {
+		fields["milestone_time_add"] = fields["milestone_time"]
 		_, _ = db.Model(baseTableName("sign_milestone")).Data(fields).Insert()
 	} else {
 		_, _ = db.Model(baseTableName("sign_milestone")).Where("milestone_id", id).Data(fields).Update()

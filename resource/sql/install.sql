@@ -1660,6 +1660,7 @@ CREATE TABLE `{prefix}task` (
   `task_desc` varchar(255) NOT NULL DEFAULT '' COMMENT '任务描述',
   `task_points` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '奖励积分',
   `task_target` int(10) unsigned NOT NULL DEFAULT '1' COMMENT '目标次数',
+  `task_probability` tinyint(3) unsigned NOT NULL DEFAULT '100' COMMENT '任务几率 1-100，领取时获得奖励的概率',
   `task_sort` int(10) NOT NULL DEFAULT '0' COMMENT '排序',
   `task_status` tinyint(1) unsigned NOT NULL DEFAULT '1' COMMENT '状态 0=禁用 1=启用',
   `task_time_add` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '创建时间',

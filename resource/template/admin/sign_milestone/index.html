@@ -26,6 +26,7 @@
             <tr>
                 <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
                 <th width="50">ID</th>
+                <th width="150">里程碑名称</th>
                 <th width="150">{{lang "milestone/days"}}</th>
                 <th width="120">{{lang "milestone/points"}}</th>
                 <th width="80">{{lang "milestone/sort"}}</th>
@@ -39,6 +40,7 @@
             <tr>
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "milestone_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "milestone_id"}}</td>
+                <td>{{index $vo "milestone_name"}}</td>
                 <td>{{lang "milestone/serial_prefix"}}{{index $vo "milestone_days"}}{{lang "milestone/serial_suffix"}}</td>
                 <td><span class="layui-badge layui-bg-green">+{{index $vo "milestone_points"}}</span></td>
                 <td>{{index $vo "milestone_sort"}}</td>

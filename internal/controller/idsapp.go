@@ -2053,9 +2053,9 @@ func (c *IdsappController) FeedbackFormSave(r *ghttp.Request) {
 
 // ─── 配置保存方法（页面设置子表单） ──────────────────────────
 
-// SaveVipPointsForm 保存积分配置
+// SaveVipPointsForm 保存积分配置。表单字段名与查看页一致（user_*），不再额外加前缀。
 func (c *IdsappController) SaveVipPointsForm(r *ghttp.Request) {
-	c.saveConfigForm(r, "vip_points")
+	c.saveConfigForm(r, "")
 }
 
 // SaveRankForm 保存排行配置
@@ -2063,9 +2063,9 @@ func (c *IdsappController) SaveRankForm(r *ghttp.Request) {
 	c.saveConfigForm(r, "rank")
 }
 
-// SaveRegForm 保存注册配置
+// SaveRegForm 保存注册配置。表单字段名与查看页一致（reg_*），不再额外加前缀。
 func (c *IdsappController) SaveRegForm(r *ghttp.Request) {
-	c.saveConfigForm(r, "reg")
+	c.saveConfigForm(r, "")
 }
 
 // SaveSecretForm 保存密钥配置
@@ -2099,7 +2099,10 @@ func (c *IdsappController) saveConfigForm(r *ghttp.Request, prefix string) {
 		if k == "__token__" {
 			continue
 		}
-		configKey := fmt.Sprintf("%s_%s", prefix, k)
+		configKey := k
+		if prefix != "" {
+			configKey = fmt.Sprintf("%s_%s", prefix, k)
+		}
 		setappConfigValue(configKey, gconv.String(v))
 	}
 	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
