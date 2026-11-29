@@ -813,45 +813,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						ctrl.BatchPage(r)
 					})
 
-					// 网址(website) - type_mid=11
-					adminGroup.ALL("/website/data", func(r *ghttp.Request) {
-						ctrl := controller.NewWebsiteController()
-						ctrl.Index(r)
-					})
-					adminGroup.ALL("/website/info", func(r *ghttp.Request) {
-						ctrl := controller.NewWebsiteController()
-						ctrl.Info(r)
-					})
-					adminGroup.ALL("/website/save", func(r *ghttp.Request) {
-						ctrl := controller.NewWebsiteController()
-						ctrl.Save(r)
-					})
-					adminGroup.ALL("/website/del", func(r *ghttp.Request) {
-						ctrl := controller.NewWebsiteController()
-						ctrl.Del(r)
-					})
-					adminGroup.ALL("/website/field", func(r *ghttp.Request) {
-						ctrl := controller.NewWebsiteController()
-						ctrl.Field(r)
-					})
-					adminGroup.ALL("/website/batch", func(r *ghttp.Request) {
-						if r.Method == http.MethodGet {
-							(func(r *ghttp.Request) {
-								ctrl := controller.NewWebsiteController()
-								ctrl.BatchPage(r)
-							})(r)
-							return
-						}
-						(func(r *ghttp.Request) {
-							ctrl := controller.NewWebsiteController()
-							ctrl.Batch(r)
-						})(r)
-					})
-					adminGroup.ALL("/website/batch_page", func(r *ghttp.Request) {
-						ctrl := controller.NewWebsiteController()
-						ctrl.BatchPage(r)
-					})
-
 					// Manga management routes — registered before catch-all so specific handlers take precedence.
 					adminGroup.ALL("/manga/data", func(r *ghttp.Request) {
 						ctrl := controller.NewMangaController()

@@ -5,6 +5,9 @@
 
         <div class="mb-2">
             <form class="layui-form space-x-1 space-y-1" method="post" action="{{url "data"}}">
+                <input type="hidden" name="repeat" value="{{index .param "repeat"}}">
+                <input type="hidden" name="url" value="{{index .param "url"}}">
+                <input type="hidden" name="points" value="{{index .param "points"}}">
                 <div class="layui-input-inline w150">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
@@ -93,7 +96,13 @@
 {{template "admin/public/foot.html" .}}
 
 <script type="text/javascript">
-    var curUrl = "";
+    var curUrl = (function () {
+        var params = new URLSearchParams(window.location.search);
+        params.delete('page');
+        params.delete('limit');
+        var query = params.toString();
+        return window.location.pathname + '?' + (query ? query + '&' : '') + 'page=%7Bpage%7D&limit=%7Blimit%7D';
+    })();
     layui.use(['laypage', 'layer', 'form'], function () {
         var laypage = layui.laypage
             , layer = layui.layer,

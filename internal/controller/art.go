@@ -58,6 +58,15 @@ func artFilterWhere(r *ghttp.Request, model *gdb.Model, cfg *config.Config, forB
 	if r.Get("recycle").String() != "" {
 		model = model.Where("art_recycle_time >", 0)
 	}
+	// 无地址小说 / 需积分小说 仅在列表筛选（批量不含）
+	if !forBatch {
+		if r.Get("url").String() == "1" {
+			model = model.Where("(art_chapter_url = '' OR art_chapter_url IS NULL)")
+		}
+		if r.Get("points").String() == "1" {
+			model = model.Where("art_points >", 0)
+		}
+	}
 	_ = prefix
 	return model
 }
@@ -162,7 +171,7 @@ func (c *ArtController) Index(r *ghttp.Request) {
 // artParamMap 保留筛选参数供模板回显（page/limit 用占位符）。
 func artParamMap(r *ghttp.Request) g.Map {
 	param := g.Map{}
-	for _, k := range []string{"type", "level", "status", "lock", "pic", "wd", "recycle", "repeat"} {
+	for _, k := range []string{"type", "level", "status", "lock", "pic", "wd", "recycle", "repeat", "url", "points"} {
 		v := r.Get(k).String()
 		if v != "" {
 			param[k] = v

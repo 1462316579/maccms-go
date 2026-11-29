@@ -7,14 +7,17 @@
             <form class="layui-form " method="post" action="{{url "data"}}">
                 <input type="hidden" value="{{.param.select}}" name="select">
                 <input type="hidden" value="{{.param.input}}" name="input">
-                <input type="hidden" name="recycle" value="{{.param.recycle}}">
+                <input type="hidden" name="recycle" value="{{index .param "recycle"}}">
+                <input type="hidden" name="repeat" value="{{index .param "repeat"}}">
+                <input type="hidden" name="url" value="{{index .param "url"}}">
+                <input type="hidden" name="points" value="{{index .param "points"}}">
                 <div class="layui-input-inline w150">
                     <select name="type">
                         <option value="">{{lang "select_type"}}</option>
                         {{range $vo := .type_tree}}
-                        {{if eq (toint $vo.type_mid) 3}}
+                        {{if eq (toint $vo.type_mid) 12}}
                         <option value="{{index $vo "type_id"}}" {{if eq (index .param "type") $vo.type_id}}selected {{end}}>{{index $vo "type_name"}}</option>
-                        {{range $ch := .vo.child}}
+                        {{range $ch := $vo.child}}
                         <option value="{{index $ch "type_id"}}" {{if eq (index .param "type") $ch.type_id}}selected {{end}}>&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{index $ch "type_name"}}</option>
                         {{end}}
                         {{end}}
@@ -153,7 +156,13 @@
 {{template "admin/public/foot.html" .}}
 
 <script type="text/javascript">
-    var curUrl="";
+    var curUrl = (function () {
+        var params = new URLSearchParams(window.location.search);
+        params.delete('page');
+        params.delete('limit');
+        var query = params.toString();
+        return window.location.pathname + '?' + (query ? query + '&' : '') + 'page=%7Bpage%7D&limit=%7Blimit%7D';
+    })();
     layui.use(['laypage', 'layer','form', 'table'], function() {
         var laypage = layui.laypage, layer = layui.layer, form = layui.form, table = layui.table;
 

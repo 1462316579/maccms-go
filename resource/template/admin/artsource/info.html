@@ -56,42 +56,6 @@
             </div>
         </div>
 
-        <fieldset class="layui-elem-field layui-field-title" style="margin-top:15px;">
-            <legend>采集配置（支持编码连接/网页链接/JSON解析）</legend>
-        </fieldset>
-
-        <div class="layui-form-item">
-            <label class="layui-form-label">编码连接：</label>
-            <div class="layui-input-block">
-                <input type="text" class="layui-input" value="{{index .info "api_url"}}" placeholder="API接口地址，支持 {page} {wd} 占位符，例：https://api.example.com/list?page={page}&wd={wd}" id="api_url" name="api_url">
-                <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">填写后可通过采集功能自动获取数据，与"接口地址"二选一即可</div>
-            </div>
-        </div>
-
-        <div class="layui-form-item">
-            <label class="layui-form-label">网站网页链接：</label>
-            <div class="layui-input-block">
-                <input type="text" class="layui-input" value="{{index .info "web_url"}}" placeholder="网页采集地址，支持 {page} {wd} 占位符" id="web_url" name="web_url">
-                <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">未填写编码连接时使用网页链接采集</div>
-            </div>
-        </div>
-
-        <div class="layui-form-item">
-            <label class="layui-form-label">接口类型：</label>
-            <div class="layui-input-block">
-                <input name="api_type" type="radio" value="json" title="JSON" {{if or (eq (index .info "api_type") "") (eq (index .info "api_type") "json")}}checked {{end}}>
-                <input name="api_type" type="radio" value="xml" title="XML" {{if eq (index .info "api_type") "xml"}}checked {{end}}>
-                <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">选择接口返回数据的格式</div>
-            </div>
-        </div>
-
-        <div class="layui-form-item">
-            <label class="layui-form-label">JSON解析规则：</label>
-            <div class="layui-input-block">
-                <textarea name="parse_rule" cols="" style="height:80px;min-height:80px;" class="layui-textarea" placeholder="可选，JSON解析规则，留空使用默认规则">{{index .info "parse_rule"}}</textarea>
-            </div>
-        </div>
-
         <div class="layui-form-item">
             <label class="layui-form-label">排序：</label>
             <div class="layui-input-block">

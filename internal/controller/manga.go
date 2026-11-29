@@ -59,7 +59,7 @@ func mangaFilterWhere(r *ghttp.Request, model *gdb.Model, forBatch bool) *gdb.Mo
 	// 无地址漫画 / 需积分漫画 仅在列表筛选（批量不含）
 	if !forBatch {
 		if r.Get("url").String() == "1" {
-			model = model.Where("manga_chapter_url", "")
+			model = model.Where("(manga_chapter_url = '' OR manga_chapter_url IS NULL)")
 		}
 		if r.Get("points").String() == "1" {
 			model = model.Where("manga_points >", 0)

@@ -2,6 +2,7 @@ package utils
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"os"
@@ -15,6 +16,19 @@ import (
 )
 
 var funcMap = template.FuncMap{
+	"json": func(v interface{}) template.JS {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return template.JS("null")
+		}
+		return template.JS(data)
+	},
+	"default": func(defaultValue, value interface{}) interface{} {
+		if value == nil || value == "" {
+			return defaultValue
+		}
+		return value
+	},
 	"lang": func(key string) string {
 		return i18n.GetInstance().T(key)
 	},
