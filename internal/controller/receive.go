@@ -456,58 +456,138 @@ func (c *ReceiveController) importWebsiteData(db gdb.DB, cfg *config.Config, ite
 	return err
 }
 
-// filterPlaySourcesByPlayers removes play sources whose player code doesn't
-// exist in the vodplayer config or has status != "1".
-// playFrom and playUrl are both $$$ separated with corresponding indices.
-// If all players are filtered out, the original unfiltered values are returned.
-func filterPlaySourcesByPlayers(playFrom, playUrl string) (string, string) {
-	if playFrom == "" {
-		return playFrom, playUrl
+// collectPlayerFilterResult mirrors the play/down fields produced by PHP
+// Collect::vod_data() after it drops groups without a matching player/downer.
+type collectPlayerFilterResult struct {
+	PlayFrom   string
+	PlayURL    string
+	PlayServer string
+	PlayNote   string
+	DownFrom   string
+	DownURL    string
+	DownServer string
+	DownNote   string
+	Skipped    []string
+}
+
+// filterCollectPlayData mirrors application/common/model/Collect.php:681-957.
+// PHP checks only whether config('vodplayer') has the same code as the source
+// flag. It ignores status/parse and removes the whole group when the code is
+// missing. Empty source flags are removed silently; missing player codes are
+// reported with playfrom_skip in the admin HTML output.
+func filterCollectPlayData(
+	playFrom, playURL, playServer, playNote string,
+	downFrom, downURL, downServer, downNote string,
+) collectPlayerFilterResult {
+	playFrom = applyCollectPlayerSynonyms(playFrom)
+
+	filteredPlayFrom, filteredPlayURL, filteredPlayServer, filteredPlayNote, skipped := filterCollectGroupSet(
+		playFrom, playURL, playServer, playNote, loadPlayerConfigMap(),
+	)
+	filteredDownFrom, filteredDownURL, filteredDownServer, filteredDownNote, _ := filterCollectGroupSet(
+		downFrom, downURL, downServer, downNote, loadDownerConfigMap(),
+	)
+
+	return collectPlayerFilterResult{
+		PlayFrom:   filteredPlayFrom,
+		PlayURL:    filteredPlayURL,
+		PlayServer: filteredPlayServer,
+		PlayNote:   filteredPlayNote,
+		DownFrom:   filteredDownFrom,
+		DownURL:    filteredDownURL,
+		DownServer: filteredDownServer,
+		DownNote:   filteredDownNote,
+		Skipped:    skipped,
+	}
+}
+
+// filterCollectGroupSet keeps only groups whose code exists in cfg. It mirrors
+// the $$$-separated array handling in Collect::vod_data().
+func filterCollectGroupSet(from, urls, servers, notes string, cfg map[string]map[string]interface{}) (string, string, string, string, []string) {
+	if from == "" {
+		return "", "", "", "", nil
 	}
 
-	playerCfg := loadPlayerConfigMap()
-	if len(playerCfg) == 0 {
-		g.Log().Debugf(nil, "[filterPlay] no player config found, returning original")
-		return playFrom, playUrl
-	}
+	fromList := strings.Split(from, "$$$")
+	urlList := strings.Split(urls, "$$$")
+	serverList := strings.Split(servers, "$$$")
+	noteList := strings.Split(notes, "$$$")
 
-	g.Log().Debugf(nil, "[filterPlay] playFrom=%s, playerCfg keys=%v", truncateStr(playFrom, 200), func() []string {
-		keys := make([]string, 0, len(playerCfg))
-		for k := range playerCfg {
-			keys = append(keys, k)
-		}
-		return keys
-	}())
+	keptFrom := make([]string, 0, len(fromList))
+	keptURL := make([]string, 0, len(fromList))
+	keptServer := make([]string, 0, len(fromList))
+	keptNote := make([]string, 0, len(fromList))
+	skipped := make([]string, 0)
+	seenSkipped := map[string]bool{}
 
-	froms := strings.Split(playFrom, "$$$")
-	urls := strings.Split(playUrl, "$$$")
-
-	var validFroms []string
-	var validUrls []string
-	for i, f := range froms {
-		f = strings.TrimSpace(f)
-		if f == "" {
+	for i, code := range fromList {
+		if code == "" {
 			continue
 		}
-		pcfg, exists := playerCfg[f]
-		if !exists {
+		if _, ok := cfg[code]; !ok {
+			if !seenSkipped[code] {
+				skipped = append(skipped, code)
+				seenSkipped[code] = true
+			}
 			continue
 		}
-		status := gconv.String(pcfg["status"])
-		if status != "1" {
+
+		url := ""
+		if i < len(urlList) {
+			// PHP rtrim($url, '#') before joining the group back together.
+			url = strings.TrimRight(urlList[i], "#")
+		}
+		server := ""
+		if i < len(serverList) {
+			server = serverList[i]
+		}
+		note := ""
+		if i < len(noteList) {
+			note = noteList[i]
+		}
+
+		keptFrom = append(keptFrom, code)
+		keptURL = append(keptURL, url)
+		keptServer = append(keptServer, server)
+		keptNote = append(keptNote, note)
+	}
+
+	return strings.Join(keptFrom, "$$$"),
+		strings.Join(keptURL, "$$$"),
+		strings.Join(keptServer, "$$$"),
+		strings.Join(keptNote, "$$$"),
+		skipped
+}
+
+// applyCollectPlayerSynonyms mirrors $config['pseplayer'] / playerwords in
+// Collect::vod_data(). Only vod_play_from is rewritten by PHP, not down_from.
+func applyCollectPlayerSynonyms(from string) string {
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil {
+		return from
+	}
+	collectCfg := gconv.Map(cfgData["collect"])
+	vodCfg := gconv.Map(collectCfg["vod"])
+	if gconv.Int(vodCfg["pseplayer"]) != 1 {
+		return from
+	}
+
+	replacements := make([]string, 0)
+	for _, item := range strings.Split(gconv.String(vodCfg["playerwords"]), "#") {
+		pair := strings.SplitN(item, "=", 2)
+		if len(pair) != 2 {
 			continue
 		}
-		validFroms = append(validFroms, f)
-		if i < len(urls) {
-			validUrls = append(validUrls, urls[i])
+		oldValue := strings.TrimSpace(pair[0])
+		if oldValue == "" {
+			continue
 		}
+		replacements = append(replacements, oldValue, strings.TrimSpace(pair[1]))
 	}
-
-	if len(validFroms) == 0 {
-		return playFrom, playUrl
+	if len(replacements) == 0 {
+		return from
 	}
-
-	return strings.Join(validFroms, "$$$"), strings.Join(validUrls, "$$$")
+	return strings.NewReplacer(replacements...).Replace(from)
 }
 
 // importVodData imports a video item to the vod table.
@@ -527,11 +607,21 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 	playNote := normalizeUrl(gconv.String(item["vod_play_note"]))
 	// play_url may have legitimate `$` and `#` separators; only fix escaped slashes.
 	playUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
-	playFrom, playUrl = filterPlaySourcesByPlayers(playFrom, playUrl)
 	downFrom := normalizeUrl(gconv.String(item["vod_down_from"]))
 	downServer := normalizeUrl(gconv.String(item["vod_down_server"]))
 	downNote := normalizeUrl(gconv.String(item["vod_down_note"]))
 	downUrl := normalizeUrl(gconv.String(item["vod_down_url"]))
+
+	// PHP Receive::vod() forwards to Collect::vod_data(), so external imports
+	// obey the same player-code filter (including the "no player" case).
+	filtered := filterCollectPlayData(
+		playFrom, playUrl, playServer, playNote,
+		downFrom, downUrl, downServer, downNote,
+	)
+	playFrom, playUrl = filtered.PlayFrom, filtered.PlayURL
+	playServer, playNote = filtered.PlayServer, filtered.PlayNote
+	downFrom, downUrl = filtered.DownFrom, filtered.DownURL
+	downServer, downNote = filtered.DownServer, filtered.DownNote
 
 	data := g.Map{
 		"type_id":            gconv.Int(item["type_id"]),

@@ -1306,16 +1306,25 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 
 // loadPlayerConfigMap loads vodplayer config from maccms_config.json as a map keyed by player code.
 func loadPlayerConfigMap() map[string]map[string]interface{} {
+	return loadConfigMapByKey("vodplayer")
+}
+
+// loadDownerConfigMap loads voddowner config from maccms_config.json as a map keyed by downer code.
+func loadDownerConfigMap() map[string]map[string]interface{} {
+	return loadConfigMapByKey("voddowner")
+}
+
+func loadConfigMapByKey(key string) map[string]map[string]interface{} {
 	cfgData := loadMaccmsConfig()
 	if cfgData == nil {
 		return map[string]map[string]interface{}{}
 	}
-	players, ok := cfgData["vodplayer"].(map[string]interface{})
+	items, ok := cfgData[key].(map[string]interface{})
 	if !ok {
 		return map[string]map[string]interface{}{}
 	}
 	result := make(map[string]map[string]interface{})
-	for k, v := range players {
+	for k, v := range items {
 		if m, ok := v.(map[string]interface{}); ok {
 			result[k] = m
 		}

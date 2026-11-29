@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -826,6 +827,7 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 
 		color := "red"
 		des := ""
+		skipMsg := ""
 
 		// Check type_id (must be bound) - mirrors PHP $v['type_id']==0 check
 		if typeID == 0 {
@@ -870,6 +872,29 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 			vodPlotDetail := gconv.String(v["vod_plot_detail"])
 			// PHP: $v['vod_serial'] = intval($v['vod_serial']); (convert to int)
 			vodSerial := gconv.Int(v["vod_serial"])
+
+			// PHP Collect::vod_data() drops a whole play group when no matching
+			// player code exists in config('vodplayer'). It still inserts/updates
+			// the video record, but with the remaining (possibly empty) play fields.
+			filtered := filterCollectPlayData(
+				vodPlayFrom, vodPlayURL, vodPlayServer, vodPlayNote,
+				vodDownFrom, vodDownURL, vodDownServer, vodDownNote,
+			)
+			vodPlayFrom = filtered.PlayFrom
+			vodPlayURL = filtered.PlayURL
+			vodPlayServer = filtered.PlayServer
+			vodPlayNote = filtered.PlayNote
+			vodDownFrom = filtered.DownFrom
+			vodDownURL = filtered.DownURL
+			vodDownServer = filtered.DownServer
+			vodDownNote = filtered.DownNote
+
+			if len(filtered.Skipped) > 0 {
+				skipMsg = fmt.Sprintf(
+					" <font color='orange'>播放组(%s)未配置同编码的播放器，已跳过；请先在“播放器管理”添加后重新采集。</font>",
+					html.EscapeString(strings.Join(filtered.Skipped, ",")),
+				)
+			}
 
 			// Look up existing record by vod_name
 			record, _ := db.Model(vodTable).Where("vod_name", vodName).One()
@@ -1012,7 +1037,7 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 			}
 		}
 
-		r.Response.Write(fmt.Sprintf("%d、%s <font color='%s'>%s</font><br>", idx+1, vodName, color, des))
+		r.Response.Write(fmt.Sprintf("%d、%s <font color='%s'>%s</font>%s<br>", idx+1, vodName, color, des, skipMsg))
 		r.Response.Flush()
 	}
 
