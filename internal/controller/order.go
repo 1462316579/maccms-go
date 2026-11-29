@@ -59,14 +59,14 @@ func (c *OrderController) Index(r *ghttp.Request) {
 		userTable := cfg.Database.Prefix + "user"
 		for _, record := range records {
 			item := g.Map{
-				"order_id":      record["order_id"].String(),
-				"order_code":    record["order_code"].String(),
-				"order_price":   record["order_price"].String(),
-				"order_status":  record["order_status"].String(),
-				"order_time":    record["order_time"].String(),
-				"order_type":    record["order_type"].String(),
-				"order_paytime": record["order_paytime"].String(),
-				"user_id":       record["user_id"].String(),
+				"order_id":       record["order_id"].String(),
+				"order_code":     record["order_code"].String(),
+				"order_price":    record["order_price"].String(),
+				"order_status":   record["order_status"].String(),
+				"order_time":     record["order_time"].String(),
+				"order_pay_type": record["order_pay_type"].String(),
+				"order_pay_time": record["order_pay_time"].String(),
+				"user_id":        record["user_id"].String(),
 			}
 			uidVal := record["user_id"].Int()
 			if uidVal > 0 {

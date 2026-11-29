@@ -24,10 +24,18 @@
                         <label class="layui-form-label">{{lang "admin/system/configpay/notify"}}：</label>
                         <div class="layui-input-inline w400">
                             <input type="text" readonly="readonly"
-                                value="{{.http_type}}{{.config.site.site_url}}/index.php/payment/notify.html"
+                                value="{{.http_type}}{{.config.site.site_url}}/payment/notify/epay"
                                 class="layui-input">
                         </div>
                         <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configpay/notify_tip"}}</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">回调域名：</label>
+                        <div class="layui-input-inline w400">
+                            <input type="text" name="pay[notify_url]" placeholder="https://your-domain"
+                                value="{{index .config.pay "notify_url"}}" class="layui-input">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">留空则使用站点地址</div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configpay/min"}}：</label>

@@ -2393,6 +2393,31 @@ func toFloat(v interface{}) float64 {
 	return 0
 }
 
+// ConfigPay 支付参数配置（GET 读取 / POST 保存 pay 段）。
+func (c *AdminController) ConfigPay(r *ghttp.Request) {
+	if r.Method == "POST" {
+		cfgData := loadMaccmsConfig()
+		if cfgData == nil {
+			cfgData = g.Map{}
+		}
+		cfgData["pay"] = parseFormSection(r, "pay")
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+		return
+	}
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil {
+		cfgData = g.Map{}
+	}
+	RenderAdminTpl(r, "admin/system/configpay.html", g.Map{
+		"config": cfgData,
+		"title":  "支付参数配置",
+	})
+}
+
 // execCommand 执行外部命令并返回输出
 func execCommand(name string, args ...string) ([]byte, error) {
 	return exec.Command(name, args...).Output()

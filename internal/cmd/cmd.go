@@ -116,6 +116,15 @@ var (
 					handleIndex,
 				)
 
+				// Public payment gateway callbacks. They verify gateway signatures
+				// themselves and must remain reachable without an admin session.
+				payPublic := controller.NewPaymentController()
+				group.ALL("/payment/notify/:pay_type", payPublic.Notify)
+				group.ALL("/payment/return/:pay_type", payPublic.Return)
+				// PHP-compatible callback paths.
+				group.ALL("/index.php/payment/notify/pay_type/:pay_type", payPublic.Notify)
+				group.ALL("/index.php/payment/return/pay_type/:pay_type", payPublic.Return)
+
 				// Temporary debug endpoint to verify rendered HTML
 				group.GET("/debug/rendered", func(r *ghttp.Request) {
 					if !debugEndpointAllowed(r) {
@@ -427,6 +436,16 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					adminGroup.POST("/system/configuser", func(r *ghttp.Request) {
 						ctrl := controller.NewAdminController()
 						ctrl.ConfigUser(r)
+					})
+
+					// 支付参数配置
+					adminGroup.GET("/system/configpay", func(r *ghttp.Request) {
+						ctrl := controller.NewAdminController()
+						ctrl.ConfigPay(r)
+					})
+					adminGroup.POST("/system/configpay", func(r *ghttp.Request) {
+						ctrl := controller.NewAdminController()
+						ctrl.ConfigPay(r)
 					})
 
 					// 访问风控日志
@@ -2459,6 +2478,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 
 				// User login returns a signed token used by all user-scoped APIs.
 				group.POST("/v1/user/login", appApi.Login)
+				group.GET("/v1/user/info", appApi.GetUserInfo)
 
 				// Content APIs for the non-video modules.
 				group.GET("/v1/novel/list", appApi.NovelList)
@@ -2476,6 +2496,14 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				// ---- Watch room (一起看) API routes ----
 				watchApi := controller.NewWatchRoomApiController()
 				group.POST("/v1/watch/create", watchApi.CreateRoom)
+				// 支付：仅返回配置状态、下单和订单查询，不返回密钥。
+				payApi := controller.NewPaymentController()
+				group.GET("/v1/payment/config", payApi.PaymentConfig)
+				group.POST("/v1/payment/create", payApi.CreatePaymentOrder)
+				group.POST("/v1/payment/gopay", payApi.GoPay)
+				group.GET("/v1/payment/orders", payApi.PaymentOrders)
+				group.GET("/v1/payment/order_status", payApi.PaymentOrderStatus)
+
 				group.GET("/v1/watch/list", watchApi.RoomList)
 				group.GET("/v1/watch/detail", watchApi.RoomDetail)
 				group.POST("/v1/watch/join", watchApi.JoinRoom)

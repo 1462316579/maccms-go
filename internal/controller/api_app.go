@@ -1110,17 +1110,19 @@ func (c *AppApiController) GetClassify(r *ghttp.Request) {
 	if err == nil {
 		for _, record := range records {
 			list = append(list, g.Map{
-				"vod_id":      record["vod_id"],
-				"vod_name":    record["vod_name"],
-				"vod_pic":     record["vod_pic"],
-				"vod_remarks": record["vod_remarks"],
-				"vod_level":   gconv.Int(record["vod_level"]),
-				"type_id":     gconv.Int(record["type_id"]),
-				"vod_isend":   gconv.Int(record["vod_isend"]),
-				"vod_serial":  gconv.Int(record["vod_serial"]),
-				"vod_area":    record["vod_area"],
-				"vod_year":    record["vod_year"],
-				"vod_lang":    record["vod_lang"],
+				"vod_id":        record["vod_id"],
+				"vod_name":      record["vod_name"],
+				"vod_pic":       record["vod_pic"],
+				"vod_remarks":   record["vod_remarks"],
+				"vod_level":     gconv.Int(record["vod_level"]),
+				"type_id":       gconv.Int(record["type_id"]),
+				"vod_isend":     gconv.Int(record["vod_isend"]),
+				"vod_serial":    gconv.Int(record["vod_serial"]),
+				"vod_area":      record["vod_area"],
+				"vod_year":      record["vod_year"],
+				"vod_lang":      record["vod_lang"],
+				"vod_score":     gconv.Float64(record["vod_score"]),
+				"comment_count": gconv.Int(record["comment_count"]),
 			})
 		}
 	}
@@ -3659,9 +3661,18 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	area := r.Get("area").String()
 	year := r.Get("year").String()
 	lang := r.Get("lang").String()
+	className := r.Get("class").String()
+	if className == "" {
+		className = r.Get("vod_class").String()
+	}
 	sort := r.Get("sort").String()
+	if sort == "" {
+		sort = r.Get("by").String()
+	}
 
-	query := db.Model(cfg.Database.Prefix+"vod").Where("vod_status", 1)
+	vodTable := cfg.Database.Prefix + "vod"
+	commentTable := cfg.Database.Prefix + "comment"
+	query := db.Model(vodTable).Where("vod_status", 1)
 
 	if typeID > 0 {
 		typeIDs := []int{typeID}
@@ -3681,18 +3692,36 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	if lang != "" && lang != "全部" {
 		query = query.Where("vod_lang", lang)
 	}
-
-	if sort == "hot" {
-		query = query.OrderDesc("vod_hits")
-	} else if sort == "new" {
-		query = query.OrderDesc("vod_time")
-	} else {
-		query = query.OrderDesc("vod_time")
+	if className != "" && className != "全部" {
+		query = query.Where("FIND_IN_SET(?, vod_class) > 0", className)
 	}
 
 	total, _ := query.Count()
 	offset := (page - 1) * limit
-	records, err := query.Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits", "type_id", "vod_isend", "vod_serial", "vod_area", "vod_year", "vod_lang").
+
+	fields := []any{
+		"vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time",
+		"vod_hits", "vod_score", "type_id", "vod_isend", "vod_serial",
+		"vod_area", "vod_year", "vod_lang",
+	}
+	switch sort {
+	case "hot":
+		query = query.OrderDesc("vod_hits")
+	case "score":
+		query = query.OrderDesc("vod_score")
+	case "comments":
+		mid := appContentMid(r)
+		commentCountExpr := fmt.Sprintf(
+			"(SELECT COUNT(*) FROM %s WHERE %s.comment_rid = %s.vod_id AND %s.comment_mid = %d AND %s.comment_pid = 0 AND %s.comment_status = 1)",
+			commentTable, commentTable, vodTable, commentTable, mid, commentTable, commentTable,
+		)
+		fields = append(fields, gdb.Raw(commentCountExpr+" AS comment_count"))
+		query = query.Order(gdb.Raw("comment_count DESC"))
+	default:
+		query = query.OrderDesc("vod_time")
+	}
+
+	records, err := query.Fields(fields...).
 		Limit(limit).Offset(offset).
 		All()
 
@@ -3700,17 +3729,19 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	if err == nil {
 		for _, record := range records {
 			list = append(list, g.Map{
-				"vod_id":      record["vod_id"],
-				"vod_name":    record["vod_name"],
-				"vod_pic":     record["vod_pic"],
-				"vod_remarks": record["vod_remarks"],
-				"vod_level":   gconv.Int(record["vod_level"]),
-				"type_id":     gconv.Int(record["type_id"]),
-				"vod_isend":   gconv.Int(record["vod_isend"]),
-				"vod_serial":  gconv.Int(record["vod_serial"]),
-				"vod_area":    record["vod_area"],
-				"vod_year":    record["vod_year"],
-				"vod_lang":    record["vod_lang"],
+				"vod_id":        record["vod_id"],
+				"vod_name":      record["vod_name"],
+				"vod_pic":       record["vod_pic"],
+				"vod_remarks":   record["vod_remarks"],
+				"vod_level":     gconv.Int(record["vod_level"]),
+				"type_id":       gconv.Int(record["type_id"]),
+				"vod_isend":     gconv.Int(record["vod_isend"]),
+				"vod_serial":    gconv.Int(record["vod_serial"]),
+				"vod_area":      record["vod_area"],
+				"vod_year":      record["vod_year"],
+				"vod_lang":      record["vod_lang"],
+				"vod_score":     gconv.Float64(record["vod_score"]),
+				"comment_count": gconv.Int(record["comment_count"]),
 			})
 		}
 	}
