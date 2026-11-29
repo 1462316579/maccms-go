@@ -53,6 +53,16 @@ var migrations = []Migration{
 		Name: "ensure_idsapp_feedback_columns",
 		Up:   migrateIdsappFeedbackColumns,
 	},
+	{
+		ID:   "20261130_000007",
+		Name: "ensure_user_digg_score_column",
+		Up:   migrateUserDiggScoreColumn,
+	},
+	{
+		ID:   "20261130_000008",
+		Name: "ensure_comment_score_column",
+		Up:   migrateCommentScoreColumn,
+	},
 }
 
 func RunMigrations(ctx context.Context) error {
@@ -218,6 +228,22 @@ func migrateIdsappFeedbackColumns(ctx context.Context, db gdb.DB, prefix string)
 		}
 	}
 	return nil
+}
+
+func migrateUserDiggScoreColumn(ctx context.Context, db gdb.DB, prefix string) error {
+	t := prefix + "user_digg"
+	if !tableExists(ctx, db, t) {
+		return nil
+	}
+	return addColumnIfMissing(ctx, db, t, "score", "tinyint(3) unsigned NOT NULL DEFAULT 0 COMMENT '评分分值(1-10)'")
+}
+
+func migrateCommentScoreColumn(ctx context.Context, db gdb.DB, prefix string) error {
+	t := prefix + "comment"
+	if !tableExists(ctx, db, t) {
+		return nil
+	}
+	return addColumnIfMissing(ctx, db, t, "comment_score", "tinyint(3) unsigned NOT NULL DEFAULT 0 COMMENT '影评分值(1-10)'")
 }
 
 func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) error {

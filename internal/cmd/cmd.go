@@ -2396,7 +2396,10 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				// Scores
 				group.GET("/v1/score/average", appApi.GetScoreAverage)
 				group.GET("/v1/score/details", appApi.GetScoreDetails)
+				group.GET("/v1/score/list", appApi.GetScoreReviews)
 				group.POST("/v1/score/add", appApi.AddScore)
+				group.POST("/v1/score/like", appApi.LikeScoreReview)
+				group.POST("/v1/score/report", appApi.ReportScoreReview)
 
 				// User
 				group.GET("/v1/user/register_config", appApi.GetRegisterConfig)

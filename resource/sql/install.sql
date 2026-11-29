@@ -536,6 +536,7 @@ CREATE TABLE `{prefix}comment` (
   `comment_ip` int(10) unsigned NOT NULL DEFAULT '0' ,
   `comment_time` int(10) unsigned NOT NULL DEFAULT '0',
   `comment_content` varchar(255) NOT NULL DEFAULT '',
+  `comment_score` tinyint(3) unsigned NOT NULL DEFAULT '0' COMMENT '影评分值(1-10)，0表示普通评论',
   `comment_up` mediumint(8) unsigned NOT NULL DEFAULT '0' ,
   `comment_down` mediumint(8) unsigned NOT NULL DEFAULT '0' ,
   `comment_reply` mediumint(8) unsigned NOT NULL DEFAULT '0' ,
@@ -545,6 +546,7 @@ CREATE TABLE `{prefix}comment` (
   KEY `comment_rid` (`comment_rid`) USING BTREE,
   KEY `comment_time` (`comment_time`) USING BTREE,
   KEY `comment_pid` (`comment_pid`),
+  KEY `comment_score` (`comment_score`),
   KEY `user_id` (`user_id`),
   KEY `comment_reply` (`comment_reply`)
 ) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 ;
@@ -1062,6 +1064,7 @@ CREATE TABLE `{prefix}user_digg` (
   `vod_id` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '目标ID(视频/评论ID)',
   `user_id` int(10) unsigned NOT NULL DEFAULT '0',
   `digg_type` tinyint(1) unsigned NOT NULL DEFAULT '1' COMMENT '1=视频点赞 2=评论点赞 3=评分 4=评论点赞(legacy) 5=评论举报',
+  `score` tinyint(3) unsigned NOT NULL DEFAULT '0' COMMENT '评分分值(1-10)，仅 digg_type=3 使用',
   `create_time` int(10) unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`digg_id`),
   UNIQUE KEY `uk_target_user_type` (`vod_id`, `user_id`, `digg_type`),

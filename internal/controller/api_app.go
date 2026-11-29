@@ -1260,10 +1260,15 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 		playerType := ""
 		playerURL := ""
 		playerShow := from
+		playerReferer := ""
 		if pc, ok := playerCfg[from]; ok {
 			parseURL := gconv.String(pc["parse"])
 			ps := gconv.String(pc["ps"])
 			show := gconv.String(pc["show"])
+			playerReferer = gconv.String(pc["referer"])
+			if playerReferer == "" {
+				playerReferer = gconv.String(pc["parse_referer"])
+			}
 			if show != "" {
 				playerShow = show
 			}
@@ -1279,6 +1284,7 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 			"show":     playerShow,
 			"type":     playerType,
 			"url":      playerURL,
+			"referer":  playerReferer,
 			"episodes": episodes,
 			"server":   server,
 			"note":     note,
@@ -1703,11 +1709,221 @@ func (c *AppApiController) GetScoreDetails(r *ghttp.Request) {
 	}
 
 	c.writeAppJSON(r, 0, "success", g.Map{
-		"vod_id":    vodID,
-		"score":     record["vod_score"],
-		"score_num": gconv.Int(record["vod_score_num"]),
-		"score_all": gconv.Int(record["vod_score_all"]),
+		"vod_id":       vodID,
+		"score":        record["vod_score"],
+		"score_num":    gconv.Int(record["vod_score_num"]),
+		"score_all":    gconv.Int(record["vod_score_all"]),
+		"distribution": scoreStarDistribution(db, cfg.Database.Prefix, vodID),
 	})
+}
+
+// GetScoreReviews GET /v1/score/list
+// Reviews are stored in mac_comment rows with comment_score > 0, so existing
+// comment moderation/fields are reused while ordinary comments stay unaffected.
+func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
+	vodID := r.Get("vod_id").Int()
+	mid := appContentMid(r)
+	if vodID <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", g.Map{"list": []interface{}{}, "total": 0})
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", g.Map{"list": []interface{}{}, "total": 0})
+		return
+	}
+	cfg := config.GetInstance()
+	userID := appUserID(r)
+
+	page := r.Get("page").Int()
+	if page <= 0 {
+		page = 1
+	}
+	limit := r.Get("limit").Int()
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+
+	query := db.Model(cfg.Database.Prefix+"comment").
+		Where("comment_rid", vodID).
+		Where("comment_mid", mid).
+		Where("comment_pid", 0).
+		Where("comment_status", 1).
+		Where("comment_score >", 0)
+	total, _ := query.Count()
+	records, err := query.
+		Fields("comment_id", "user_id", "comment_name", "comment_score", "comment_content",
+			"comment_time", "comment_up", "comment_report").
+		OrderDesc("comment_time").
+		Limit(limit).
+		Offset((page - 1) * limit).
+		All()
+	if err != nil {
+		c.writeAppJSON(r, 0, "暂无影评", g.Map{"list": []interface{}{}, "total": 0})
+		return
+	}
+
+	list := make([]g.Map, 0, len(records))
+	for _, record := range records {
+		reviewID := record["comment_id"].Int()
+		liked := false
+		reported := false
+		if userID > 0 {
+			likedCount, _ := db.Model(cfg.Database.Prefix+"user_digg").
+				Where("vod_id", reviewID).Where("user_id", userID).Where("digg_type", 2).Count()
+			reportCount, _ := db.Model(cfg.Database.Prefix+"user_digg").
+				Where("vod_id", reviewID).Where("user_id", userID).Where("digg_type", 5).Count()
+			liked = likedCount > 0
+			reported = reportCount > 0
+		}
+		list = append(list, g.Map{
+			"review_id":    reviewID,
+			"user_id":      record["user_id"].Int(),
+			"user_name":    record["comment_name"].String(),
+			"score":        record["comment_score"].Int(),
+			"content":      record["comment_content"].String(),
+			"create_time":  record["comment_time"].Int64(),
+			"up_count":     record["comment_up"].Int(),
+			"report_count": record["comment_report"].Int(),
+			"liked":        liked,
+			"reported":     reported,
+		})
+	}
+
+	c.writeAppJSON(r, 0, "success", g.Map{
+		"list":  list,
+		"total": total,
+		"page":  page,
+		"limit": limit,
+	})
+}
+
+// LikeScoreReview POST /v1/score/like
+func (c *AppApiController) LikeScoreReview(r *ghttp.Request) {
+	c.LikeComment(r)
+}
+
+// ReportScoreReview POST /v1/score/report
+func (c *AppApiController) ReportScoreReview(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 1001, "未登录", nil)
+		return
+	}
+	reviewID := r.Get("review_id").Int()
+	if reviewID <= 0 {
+		reviewID = r.Get("comment_id").Int()
+	}
+	if reviewID <= 0 {
+		c.writeAppJSON(r, 1003, "参数错误", nil)
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 5003, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	diggTable := cfg.Database.Prefix + "user_digg"
+
+	count, _ := db.Model(diggTable).
+		Where("vod_id", reviewID).
+		Where("user_id", userID).
+		Where("digg_type", 5).
+		Count()
+	if count > 0 {
+		c.writeAppJSON(r, 0, "已举报", nil)
+		return
+	}
+
+	if _, err = db.Model(diggTable).Data(g.Map{
+		"vod_id":      reviewID,
+		"user_id":     userID,
+		"digg_type":   5,
+		"create_time": time.Now().Unix(),
+	}).Insert(); err != nil {
+		c.writeAppJSON(r, 1003, "举报失败", nil)
+		return
+	}
+	if _, err = db.Model(cfg.Database.Prefix+"comment").
+		Where("comment_id", reviewID).
+		Increment("comment_report", 1); err != nil {
+		c.writeAppJSON(r, 1003, "举报失败", nil)
+		return
+	}
+
+	c.writeAppJSON(r, 0, "success", nil)
+}
+
+// scoreStarDistribution mirrors the 5-star UI: the APP sends 1-10 (half-star
+// precision), so 9-10 is a 5-star vote, 7-8 four-star, 5-6 three-star,
+// 3-4 two-star and 1-2 one-star. Counts come from the de-duplicated user_digg
+// rows, which are written by AddScore with digg_type=3.
+func scoreStarDistribution(db gdb.DB, prefix string, vodID int) []g.Map {
+	labels := map[int]string{
+		5: "佳作",
+		4: "不错",
+		3: "还行",
+		2: "一般",
+		1: "较差",
+	}
+	counts := map[int]int{5: 0, 4: 0, 3: 0, 2: 0, 1: 0}
+	if db == nil || vodID <= 0 {
+		return emptyScoreDistribution(labels)
+	}
+
+	rows, err := db.Model(prefix+"user_digg").
+		Fields("score", "COUNT(*) AS cnt").
+		Where("vod_id", vodID).
+		Where("digg_type", 3).
+		Group("score").
+		All()
+	if err == nil {
+		for _, row := range rows {
+			value := row["score"].Int()
+			cnt := row["cnt"].Int()
+			star := 0
+			switch {
+			case value >= 9:
+				star = 5
+			case value >= 7:
+				star = 4
+			case value >= 5:
+				star = 3
+			case value >= 3:
+				star = 2
+			case value >= 1:
+				star = 1
+			}
+			if star > 0 {
+				counts[star] += cnt
+			}
+		}
+	}
+
+	result := make([]g.Map, 0, 5)
+	for star := 5; star >= 1; star-- {
+		result = append(result, g.Map{
+			"star":  star,
+			"label": labels[star],
+			"count": counts[star],
+		})
+	}
+	return result
+}
+
+func emptyScoreDistribution(labels map[int]string) []g.Map {
+	result := make([]g.Map, 0, 5)
+	for star := 5; star >= 1; star-- {
+		result = append(result, g.Map{
+			"star":  star,
+			"label": labels[star],
+			"count": 0,
+		})
+	}
+	return result
 }
 
 // AddScore POST /v1/score/add
@@ -1764,6 +1980,7 @@ func (c *AppApiController) AddScore(r *ghttp.Request) {
 		"vod_id":      vodID,
 		"user_id":     userID,
 		"digg_type":   3,
+		"score":       int(score),
 		"create_time": time.Now().Unix(),
 	}).Insert(); err != nil {
 		c.writeAppJSON(r, 0, "评分失败", nil)
@@ -1783,10 +2000,58 @@ func (c *AppApiController) AddScore(r *ghttp.Request) {
 		return
 	}
 
+	// Optional review text: store it as a scored comment row so the APP can
+	// list it without a separate review table. Ordinary comments have score 0.
+	reviewID := 0
+	reviewText := strings.TrimSpace(r.Get("comment").String())
+	if reviewText != "" {
+		userName := strings.TrimSpace(r.Get("username").String())
+		if userName == "" {
+			userName = gconv.String(r.Session.MustGet("user_name"))
+		}
+		if userName == "" {
+			userRecord, _ := db.Model(cfg.Database.Prefix+"user").
+				Fields("user_name", "user_nick_name").Where("user_id", userID).One()
+			if userRecord != nil {
+				userName = userRecord["user_nick_name"].String()
+				if userName == "" {
+					userName = userRecord["user_name"].String()
+				}
+			}
+		}
+		if userName == "" {
+			userName = fmt.Sprintf("用户%d", userID)
+		}
+
+		result, reviewErr := db.Model(cfg.Database.Prefix + "comment").Data(g.Map{
+			"comment_mid":     appContentMid(r),
+			"comment_rid":     vodID,
+			"comment_pid":     0,
+			"user_id":         userID,
+			"comment_status":  1,
+			"comment_name":    userName,
+			"comment_ip":      ipToLong(r.GetClientIp()),
+			"comment_time":    time.Now().Unix(),
+			"comment_content": reviewText,
+			"comment_score":   int(score),
+			"comment_up":      0,
+			"comment_down":    0,
+			"comment_reply":   0,
+			"comment_report":  0,
+		}).Insert()
+		if reviewErr == nil {
+			reviewID = gconv.Int(result)
+		} else {
+			g.Log().Noticef(r.GetCtx(), "[AddScore] review insert failed: %v", reviewErr)
+		}
+	}
+
 	c.writeAppJSON(r, 0, "success", g.Map{
-		"vod_id":    vodID,
-		"score":     fmt.Sprintf("%.1f", newScore),
-		"score_num": newNum,
+		"vod_id":       vodID,
+		"score":        fmt.Sprintf("%.1f", newScore),
+		"score_num":    newNum,
+		"review_id":    reviewID,
+		"distribution": scoreStarDistribution(db, cfg.Database.Prefix, vodID),
 	})
 }
 
@@ -3926,15 +4191,10 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 	}
 
-	// Step 5: Fallback - if the URL is already a http(s) URL, return it directly
-	// so APP players can try client-side parsing (iframe/regular video).
-	if strings.HasPrefix(strings.ToLower(urlStr), "http://") ||
-		strings.HasPrefix(strings.ToLower(urlStr), "https://") {
-		writeResp(200, "透传非媒体URL", urlStr)
-		return
-	}
-
-	writeResp(201, "全部解析策略均未成功", "")
+	// Step 5: Do NOT pass through unresolved http(s) pages as code=200. media_kit
+	// would try to open HTML/JSON as media and report "Failed to recognize file
+	// format." Return an explicit failure so the APP can show a clear message.
+	writeResp(202, "未解析到可播放媒体地址", "")
 }
 
 // looksLikeMediaURL returns true if s points to an obvious media file (m3u8/mp4/etc)
@@ -3952,12 +4212,10 @@ func looksLikeMediaURL(s string) bool {
 	if !extMatch {
 		return false
 	}
-	// Exclude obvious play-page URLs that happen to have .m3u8 in query string etc
-	if strings.Contains(lower, "/play/") ||
-		strings.Contains(lower, "/video/") ||
-		strings.Contains(lower, "mwcy.net") ||
-		strings.Contains(lower, "jciyuan.com") ||
-		strings.Contains(lower, "cycani.org") {
+	// Exclude obvious play-page URLs that happen to contain .m3u8 in a query
+	// string. Domain names are not excluded: direct media often lives on the
+	// same hosts as play pages.
+	if strings.Contains(lower, "/play/") || strings.Contains(lower, ".html") {
 		return false
 	}
 	return true
