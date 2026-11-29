@@ -22,6 +22,39 @@ type Migration struct {
 	Up   func(ctx context.Context, db gdb.DB, prefix string) error
 }
 
+// defaultDramaCategories is the canonical short-drama category tree. The
+// Class field becomes type_extend.class and is used by collection/class filters.
+var defaultDramaCategories = []struct {
+	Name  string
+	En    string
+	Class string
+}{
+	{
+		Name: "真人剧", En: "zhenrenju",
+		Class: "爱情,年代,逆袭,传奇,成长,家庭,家族,萌宝,悬疑,惊悚,恐怖,志怪,古装,玄幻,奇幻,都市,青春,喜剧,科幻,灾难,战争,综艺,剧情,动作,冒险",
+	},
+	{
+		Name: "漫剧", En: "manju",
+		Class: "玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻",
+	},
+	{
+		Name: "AI剧", En: "aiju",
+		Class: "玄幻,剧情,奇幻,科幻,冒险,动作,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻",
+	},
+}
+
+// legacyDramaSeedEn values were inserted by the first version of
+// migrateDramaCategories. migrateDramaCategoriesV2 converts/removes them.
+var legacyDramaSeedEn = []string{
+	"dushiqinggan", "tianchonglianai", "nixishuangju", "haomenzongcai",
+	"guzhuangyanqing", "xuanyituili", "jiatinglunli", "xijigaoxiao",
+	"kehuanqihuan", "qitaduanju",
+}
+
+func dramaTypeExtend(class string) string {
+	return `{"class":"` + class + `","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}`
+}
+
 var migrations = []Migration{
 	{
 		ID:   "20260401_000001",
@@ -67,6 +100,11 @@ var migrations = []Migration{
 		ID:   "20261130_000009",
 		Name: "seed_default_drama_categories",
 		Up:   migrateDramaCategories,
+	},
+	{
+		ID:   "20261130_000010",
+		Name: "set_canonical_drama_categories",
+		Up:   migrateDramaCategoriesV2,
 	},
 }
 
@@ -267,32 +305,130 @@ func migrateDramaCategories(ctx context.Context, db gdb.DB, prefix string) error
 		return nil
 	}
 
-	defaults := []struct {
-		name string
-		en   string
-	}{
-		{"都市情感", "dushiqinggan"},
-		{"甜宠恋爱", "tianchonglianai"},
-		{"逆袭爽剧", "nixishuangju"},
-		{"豪门总裁", "haomenzongcai"},
-		{"古装言情", "guzhuangyanqing"},
-		{"悬疑推理", "xuanyituili"},
-		{"家庭伦理", "jiatinglunli"},
-		{"喜剧搞笑", "xijigaoxiao"},
-		{"科幻奇幻", "kehuanqihuan"},
-		{"其他短剧", "qitaduanju"},
-	}
-	extend := `{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}`
-	for i, item := range defaults {
+	for i, item := range defaultDramaCategories {
 		_, err = db.Model(table).Insert(g.Map{
-			"type_name":   item.name,
-			"type_en":     item.en,
+			"type_name":   item.Name,
+			"type_en":     item.En,
 			"type_sort":   i + 1,
 			"type_mid":    13,
 			"type_pid":    0,
 			"type_status": 1,
-			"type_extend": extend,
+			"type_extend": dramaTypeExtend(item.Class),
 		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// migrateDramaCategoriesV2 把旧版默认短剧分类转换成“真人剧/漫剧/AI剧”三类。
+// 只会处理旧迁移写入的固定 type_en 或目标分类名，不会动用户自建分类。
+func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "type"
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+
+	// 目标分类已经齐全时，只校正扩展分类/排序，保证与当前定义一致。
+	allPresent := true
+	for _, item := range defaultDramaCategories {
+		n, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			allPresent = false
+			break
+		}
+	}
+	if allPresent {
+		return syncDefaultDramaCategories(db, table)
+	}
+
+	// 用旧默认分类的行来承载新分类，保留已有短剧数据引用的 type_id。
+	for i, item := range defaultDramaCategories {
+		exists, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
+		if err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if i < len(legacyDramaSeedEn) {
+			legacyEn := legacyDramaSeedEn[i]
+			legacy, _ := db.Model(table).Where("type_mid", 13).Where("type_en", legacyEn).One()
+			if legacy != nil {
+				_, err = db.Model(table).Where("type_id", legacy["type_id"]).Data(g.Map{
+					"type_name":   item.Name,
+					"type_en":     item.En,
+					"type_sort":   i + 1,
+					"type_pid":    0,
+					"type_status": 1,
+					"type_extend": dramaTypeExtend(item.Class),
+				}).Update()
+				if err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		_, err = db.Model(table).Insert(g.Map{
+			"type_name":   item.Name,
+			"type_en":     item.En,
+			"type_sort":   i + 1,
+			"type_mid":    13,
+			"type_pid":    0,
+			"type_status": 1,
+			"type_extend": dramaTypeExtend(item.Class),
+		})
+		if err != nil {
+			return err
+		}
+	}
+
+	// 剩余旧默认分类：没有数据引用就删除，有引用则仅停用，避免短剧丢失分类。
+	dramaTable := prefix + "drama"
+	targetNames := make(map[string]bool, len(defaultDramaCategories))
+	for _, item := range defaultDramaCategories {
+		targetNames[item.Name] = true
+	}
+	for _, en := range legacyDramaSeedEn {
+		record, _ := db.Model(table).Where("type_mid", 13).Where("type_en", en).One()
+		if record == nil || targetNames[record["type_name"].String()] {
+			continue
+		}
+		id := record["type_id"].Int()
+		used := 0
+		if tableExists(ctx, db, dramaTable) {
+			used, _ = db.Model(dramaTable).Where("type_id", id).WhereOr("type_id_1", id).Count()
+		}
+		if used == 0 {
+			if _, err := db.Model(table).Where("type_id", id).Delete(); err != nil {
+				return err
+			}
+		} else {
+			if _, err := db.Model(table).Where("type_id", id).Data(g.Map{"type_status": 0}).Update(); err != nil {
+				return err
+			}
+		}
+	}
+	return syncDefaultDramaCategories(db, table)
+}
+
+func syncDefaultDramaCategories(db gdb.DB, table string) error {
+	for i, item := range defaultDramaCategories {
+		_, err := db.Model(table).
+			Where("type_mid", 13).
+			Where("type_name", item.Name).
+			Data(g.Map{
+				"type_en":     item.En,
+				"type_sort":   i + 1,
+				"type_pid":    0,
+				"type_status": 1,
+				"type_extend": dramaTypeExtend(item.Class),
+			}).
+			Update()
 		if err != nil {
 			return err
 		}
