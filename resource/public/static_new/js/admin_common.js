@@ -371,7 +371,7 @@ layui.define(['element', 'form'], function (exports) {
                 layer.msg('请设置data-href参数');
                 return false;
             }
-            $.get(href, function (res) {
+            $.post(href, {}, function (res) {
                 layer.msg(res.msg);
                 if (res.code == 1) {
                     that.parents('tr').remove();

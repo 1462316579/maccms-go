@@ -1457,18 +1457,86 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 	r.Response.Flush()
 }
 
+// normalizePlayFieldsForMerge converts stored JSON or legacy $$$ fields into
+// aligned legacy fields and drops empty/placeholder groups. This prevents an
+// old blank row ("no" or "[]") from becoming a bogus player after re-collect.
+func normalizePlayFieldsForMerge(from, url, server, note string) (string, string, string, string) {
+	from = strings.TrimSpace(from)
+
+	froms := make([]string, 0)
+	urls := make([]string, 0)
+	servers := make([]string, 0)
+	notes := make([]string, 0)
+
+	if strings.HasPrefix(from, "[") {
+		var groups []sourceGroup
+		if err := json.Unmarshal([]byte(from), &groups); err != nil {
+			return "", "", "", ""
+		}
+		for _, g := range groups {
+			if isPlaceholderPlayCode(g.From) {
+				continue
+			}
+			froms = append(froms, strings.TrimSpace(g.From))
+			urls = append(urls, strings.ReplaceAll(strings.ReplaceAll(g.URL, "\r", ""), "\n", "#"))
+			servers = append(servers, g.Server)
+			notes = append(notes, g.Note)
+		}
+		return strings.Join(froms, "$$$"), strings.Join(urls, "$$$"),
+			strings.Join(servers, "$$$"), strings.Join(notes, "$$$")
+	}
+
+	rawFroms := strings.Split(from, "$$$")
+	rawURLs := strings.Split(url, "$$$")
+	rawServers := strings.Split(server, "$$$")
+	rawNotes := strings.Split(note, "$$$")
+	for i, f := range rawFroms {
+		f = strings.TrimSpace(f)
+		if isPlaceholderPlayCode(f) {
+			continue
+		}
+		u := ""
+		if i < len(rawURLs) {
+			u = strings.ReplaceAll(strings.ReplaceAll(rawURLs[i], "\r", ""), "\n", "#")
+		}
+		s := "no"
+		if i < len(rawServers) && strings.TrimSpace(rawServers[i]) != "" {
+			s = strings.TrimSpace(rawServers[i])
+		}
+		n := ""
+		if i < len(rawNotes) {
+			n = rawNotes[i]
+		}
+		froms = append(froms, f)
+		urls = append(urls, u)
+		servers = append(servers, s)
+		notes = append(notes, n)
+	}
+
+	return strings.Join(froms, "$$$"), strings.Join(urls, "$$$"),
+		strings.Join(servers, "$$$"), strings.Join(notes, "$$$")
+}
+
 // mergePlayURLs merges new play URLs into existing ones.
 // New play groups are appended; existing play groups are updated.
 // Returns merged from/url/server/note and whether anything changed.
 func mergePlayURLs(existFrom, existURL, existServer, existNote, newFrom, newURL, newServer, newNote string) (string, string, string, string, bool) {
+	existFrom, existURL, existServer, existNote = normalizePlayFieldsForMerge(existFrom, existURL, existServer, existNote)
+	newFrom, newURL, newServer, newNote = normalizePlayFieldsForMerge(newFrom, newURL, newServer, newNote)
 	if newFrom == "" {
 		return existFrom, existURL, existServer, existNote, false
 	}
 
-	oldFroms := strings.Split(existFrom, "$$$")
-	oldURLs := strings.Split(existURL, "$$$")
-	oldServers := strings.Split(existServer, "$$$")
-	oldNotes := strings.Split(existNote, "$$$")
+	oldFroms := []string{}
+	oldURLs := []string{}
+	oldServers := []string{}
+	oldNotes := []string{}
+	if existFrom != "" {
+		oldFroms = strings.Split(existFrom, "$$$")
+		oldURLs = strings.Split(existURL, "$$$")
+		oldServers = strings.Split(existServer, "$$$")
+		oldNotes = strings.Split(existNote, "$$$")
+	}
 
 	newFroms := strings.Split(newFrom, "$$$")
 	newURLs := strings.Split(newURL, "$$$")

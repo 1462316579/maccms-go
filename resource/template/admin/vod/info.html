@@ -1051,9 +1051,12 @@
             input.val(snsArr.join('\r\n'));//重新赋值
             $.get("{{url "annex/del"}}", {ids:src}, function(res){});
         });
+        {{if empty .info.vod_id}}
+        // 新片默认给一行空白播放器；已有影片删空后保持为空，重新采集才能正常回填。
         if(players_arr_len==0 && downers_arr_len==0) {
             $('.j-player-add').click();
         }
+        {{end}}
     });
 
     function getExtend(id){

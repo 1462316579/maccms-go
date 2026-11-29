@@ -241,6 +241,14 @@ func (c *VodController) Info(r *ghttp.Request) {
 // parsePlayDownList parses $$$-separated play/down fields into a list of maps.
 // Mirrors PHP model Vod::infoData parsing of vod_play_list / vod_down_list.
 // sid field starts from 1 to match PHP mac_play_list which uses $k+1 as key.
+// isPlaceholderPlayCode reports whether a source code is not a real player.
+// Empty rows, the "no" placeholder and JSON fragments left by older saves
+// must never become a playable source or a merge target.
+func isPlaceholderPlayCode(from string) bool {
+	from = strings.TrimSpace(from)
+	return from == "" || from == "no" || strings.HasPrefix(from, "[") || strings.HasPrefix(from, "{")
+}
+
 func ParsePlayDownList(fromStr, urlStr, serverStr, noteStr string) []map[string]string {
 	fromArr := strings.Split(fromStr, "$$$")
 	urlArr := strings.Split(urlStr, "$$$")
@@ -258,7 +266,7 @@ func ParsePlayDownList(fromStr, urlStr, serverStr, noteStr string) []map[string]
 		if i < len(fromArr) {
 			from = strings.TrimSpace(fromArr[i])
 		}
-		if from == "" {
+		if isPlaceholderPlayCode(from) {
 			continue
 		}
 		url := ""
@@ -313,14 +321,17 @@ func ParseSourceList(jsonStr string) []map[string]string {
 		var groups []sourceGroup
 		if err := json.Unmarshal([]byte(jsonStr), &groups); err == nil {
 			list := []map[string]string{}
-			for i, g := range groups {
+			for _, g := range groups {
+				if isPlaceholderPlayCode(g.From) {
+					continue
+				}
 				url := g.URL
 				// Remove any stray \r characters
 				url = strings.ReplaceAll(url, "\r", "")
 				// Convert # to newlines for textarea display
 				url = strings.ReplaceAll(url, "#", "\n")
 				list = append(list, map[string]string{
-					"sid":    fmt.Sprintf("%d", i+1),
+					"sid":    fmt.Sprintf("%d", len(list)+1),
 					"from":   g.From,
 					"url":    url,
 					"server": g.Server,
@@ -336,13 +347,13 @@ func ParseSourceList(jsonStr string) []map[string]string {
 	if strings.Contains(jsonStr, "$$$") || !strings.HasPrefix(jsonStr, "[") {
 		froms := strings.Split(jsonStr, "$$$")
 		list := []map[string]string{}
-		for i, from := range froms {
+		for _, from := range froms {
 			from = strings.TrimSpace(from)
-			if from == "" {
+			if isPlaceholderPlayCode(from) {
 				continue
 			}
 			list = append(list, map[string]string{
-				"sid":    fmt.Sprintf("%d", i+1),
+				"sid":    fmt.Sprintf("%d", len(list)+1),
 				"from":   from,
 				"url":    "",
 				"server": "",
@@ -383,7 +394,7 @@ func SerializeSourceList(froms, urls, servers, notes []string) string {
 		if i < len(froms) {
 			g.From = strings.TrimSpace(froms[i])
 		}
-		if g.From == "" {
+		if isPlaceholderPlayCode(g.From) {
 			continue
 		}
 		if i < len(urls) {
@@ -402,6 +413,62 @@ func SerializeSourceList(froms, urls, servers, notes []string) string {
 
 	b, _ := json.Marshal(groups)
 	return string(b)
+}
+
+// SerializeSourceFields converts parallel form arrays into aligned legacy $$$
+// fields. The collection pipeline and the APP play parser both expect this
+// format, so admin saves must keep all four fields in sync.
+func SerializeSourceFields(froms, urls, servers, notes []string) (string, string, string, string) {
+	maxLen := len(froms)
+	if len(urls) > maxLen {
+		maxLen = len(urls)
+	}
+	if len(servers) > maxLen {
+		maxLen = len(servers)
+	}
+	if len(notes) > maxLen {
+		maxLen = len(notes)
+	}
+
+	keptFroms := make([]string, 0, maxLen)
+	keptURLs := make([]string, 0, maxLen)
+	keptServers := make([]string, 0, maxLen)
+	keptNotes := make([]string, 0, maxLen)
+
+	for i := 0; i < maxLen; i++ {
+		from := ""
+		if i < len(froms) {
+			from = strings.TrimSpace(froms[i])
+		}
+		if isPlaceholderPlayCode(from) {
+			continue
+		}
+		url := ""
+		if i < len(urls) {
+			url = strings.ReplaceAll(urls[i], "\r", "")
+			url = strings.ReplaceAll(url, "\n", "#")
+		}
+		server := ""
+		if i < len(servers) {
+			server = strings.TrimSpace(servers[i])
+		}
+		if server == "" {
+			server = "no"
+		}
+		note := ""
+		if i < len(notes) {
+			note = notes[i]
+		}
+		keptFroms = append(keptFroms, from)
+		keptURLs = append(keptURLs, url)
+		keptServers = append(keptServers, server)
+		keptNotes = append(keptNotes, note)
+	}
+
+	return strings.Join(keptFroms, "$$$"),
+		strings.Join(keptURLs, "$$$"),
+		strings.Join(keptServers, "$$$"),
+		strings.Join(keptNotes, "$$$")
 }
 
 // SerializeSourceListSimple converts from/url/note arrays (no server) into JSON.
@@ -457,54 +524,55 @@ func (c *VodController) Save(r *ghttp.Request) {
 
 	// Ensure mediumtext NOT NULL fields have at least an empty string
 	vodContent := r.Get("vod_content").String()
-	vodPlayUrl := r.Get("vod_play_url").String()
-	vodDownUrl := r.Get("vod_down_url").String()
 	vodPlotName := r.Get("vod_plot_name").String()
 	vodPlotDetail := r.Get("vod_plot_detail").String()
 
+	playFrom, playURL, playServer, playNote := SerializeSourceFields(
+		r.Get("vod_play_from").Strings(),
+		r.Get("vod_play_url").Strings(),
+		r.Get("vod_play_server").Strings(),
+		r.Get("vod_play_note").Strings(),
+	)
+	downFrom, downURL, downServer, downNote := SerializeSourceFields(
+		r.Get("vod_down_from").Strings(),
+		r.Get("vod_down_url").Strings(),
+		r.Get("vod_down_server").Strings(),
+		r.Get("vod_down_note").Strings(),
+	)
+
 	data := g.Map{
-		"vod_name":         r.Get("vod_name").String(),
-		"vod_sub":          r.Get("vod_sub").String(),
-		"vod_en":           r.Get("vod_en").String(),
-		"vod_tag":          r.Get("vod_tag").String(),
-		"vod_remarks":      r.Get("vod_remarks").String(),
-		"vod_director":     r.Get("vod_director").String(),
-		"vod_actor":        r.Get("vod_actor").String(),
-		"vod_pic":          r.Get("vod_pic").String(),
-		"vod_pic_thumb":    r.Get("vod_pic_thumb").String(),
-		"vod_content":      vodContent,
-		"vod_pic_original": "",
-		"vod_hits":         r.Get("vod_hits").Int(),
-		"vod_score":        r.Get("vod_score").Float64(),
-		"vod_douban_id":    r.Get("vod_douban_id").Int(),
-		"vod_douban_score": r.Get("vod_douban_score").Float64(),
-		"type_id":          r.Get("type_id").Int(),
-		"type_id_1":        0,
-		"vod_status":       r.Get("vod_status").Int(),
-		"vod_lock":         r.Get("vod_lock").Int(),
-		"vod_isend":        r.Get("vod_isend").Int(),
-		"vod_level":        r.Get("vod_level").Int(),
-		"vod_year":         r.Get("vod_year").String(),
-		"vod_area":         r.Get("vod_area").String(),
-		"vod_lang":         r.Get("vod_lang").String(),
-		"vod_play_from": SerializeSourceList(
-			r.Get("vod_play_from").Strings(),
-			r.Get("vod_play_url").Strings(),
-			r.Get("vod_play_server").Strings(),
-			r.Get("vod_play_note").Strings(),
-		),
-		"vod_down_from": SerializeSourceList(
-			r.Get("vod_down_from").Strings(),
-			r.Get("vod_down_url").Strings(),
-			r.Get("vod_down_server").Strings(),
-			r.Get("vod_down_note").Strings(),
-		),
-		"vod_play_url":       vodPlayUrl,
-		"vod_down_url":       vodDownUrl,
-		"vod_play_server":    r.Get("vod_play_server").String(),
-		"vod_play_note":      r.Get("vod_play_note").String(),
-		"vod_down_server":    r.Get("vod_down_server").String(),
-		"vod_down_note":      r.Get("vod_down_note").String(),
+		"vod_name":           r.Get("vod_name").String(),
+		"vod_sub":            r.Get("vod_sub").String(),
+		"vod_en":             r.Get("vod_en").String(),
+		"vod_tag":            r.Get("vod_tag").String(),
+		"vod_remarks":        r.Get("vod_remarks").String(),
+		"vod_director":       r.Get("vod_director").String(),
+		"vod_actor":          r.Get("vod_actor").String(),
+		"vod_pic":            r.Get("vod_pic").String(),
+		"vod_pic_thumb":      r.Get("vod_pic_thumb").String(),
+		"vod_content":        vodContent,
+		"vod_pic_original":   "",
+		"vod_hits":           r.Get("vod_hits").Int(),
+		"vod_score":          r.Get("vod_score").Float64(),
+		"vod_douban_id":      r.Get("vod_douban_id").Int(),
+		"vod_douban_score":   r.Get("vod_douban_score").Float64(),
+		"type_id":            r.Get("type_id").Int(),
+		"type_id_1":          0,
+		"vod_status":         r.Get("vod_status").Int(),
+		"vod_lock":           r.Get("vod_lock").Int(),
+		"vod_isend":          r.Get("vod_isend").Int(),
+		"vod_level":          r.Get("vod_level").Int(),
+		"vod_year":           r.Get("vod_year").String(),
+		"vod_area":           r.Get("vod_area").String(),
+		"vod_lang":           r.Get("vod_lang").String(),
+		"vod_play_from":      playFrom,
+		"vod_down_from":      downFrom,
+		"vod_play_url":       playURL,
+		"vod_down_url":       downURL,
+		"vod_play_server":    playServer,
+		"vod_play_note":      playNote,
+		"vod_down_server":    downServer,
+		"vod_down_note":      downNote,
 		"vod_serial":         "",
 		"vod_version":        "",
 		"vod_state":          "",
