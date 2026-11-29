@@ -470,11 +470,11 @@ type collectPlayerFilterResult struct {
 	Skipped    []string
 }
 
-// filterCollectPlayData mirrors application/common/model/Collect.php:681-957.
+// filterCollectPlayData mirrors the array handling in application/common/model/Collect.php:681-957.
 // PHP checks only whether config('vodplayer') has the same code as the source
 // flag. It ignores status/parse and removes the whole group when the code is
-// missing. Empty source flags are removed silently; missing player codes are
-// reported with playfrom_skip in the admin HTML output.
+// missing. Empty source flags are removed silently; callers decide whether to
+// skip the whole item when no playable group remains.
 func filterCollectPlayData(
 	playFrom, playURL, playServer, playNote string,
 	downFrom, downURL, downServer, downNote string,
@@ -612,8 +612,9 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 	downNote := normalizeUrl(gconv.String(item["vod_down_note"]))
 	downUrl := normalizeUrl(gconv.String(item["vod_down_url"]))
 
-	// PHP Receive::vod() forwards to Collect::vod_data(), so external imports
-	// obey the same player-code filter (including the "no player" case).
+	// External imports obey the same player-code filter. If no source has a
+	// configured player, do not import a video with empty play fields.
+	originalPlayFrom := playFrom
 	filtered := filterCollectPlayData(
 		playFrom, playUrl, playServer, playNote,
 		downFrom, downUrl, downServer, downNote,
@@ -622,6 +623,9 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 	playServer, playNote = filtered.PlayServer, filtered.PlayNote
 	downFrom, downUrl = filtered.DownFrom, filtered.DownURL
 	downServer, downNote = filtered.DownServer, filtered.DownNote
+	if originalPlayFrom != "" && playFrom == "" {
+		return errPlayerNotConfigured
+	}
 
 	data := g.Map{
 		"type_id":            gconv.Int(item["type_id"]),
@@ -752,6 +756,19 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 	downServer := normalizeUrl(gconv.String(item["vod_down_server"]))
 	downNote := normalizeUrl(gconv.String(item["vod_down_note"]))
 	downUrl := normalizeUrl(gconv.String(item["vod_down_url"]))
+
+	originalPlayFrom := playFrom
+	filtered := filterCollectPlayData(
+		playFrom, playUrl, playServer, playNote,
+		downFrom, downUrl, downServer, downNote,
+	)
+	playFrom, playUrl = filtered.PlayFrom, filtered.PlayURL
+	playServer, playNote = filtered.PlayServer, filtered.PlayNote
+	downFrom, downUrl = filtered.DownFrom, filtered.DownURL
+	downServer, downNote = filtered.DownServer, filtered.DownNote
+	if originalPlayFrom != "" && playFrom == "" {
+		return errPlayerNotConfigured
+	}
 
 	data := g.Map{
 		"type_id":            gconv.Int(item["type_id"]),
@@ -941,7 +958,10 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 	return err
 }
 
-var errEmptyName = &receiveErr{msg: i18n.GetInstance().T("receive/empty_name")}
+var (
+	errEmptyName           = &receiveErr{msg: i18n.GetInstance().T("receive/empty_name")}
+	errPlayerNotConfigured = &receiveErr{msg: "播放器未配置，跳过入库"}
+)
 
 type receiveErr struct{ msg string }
 

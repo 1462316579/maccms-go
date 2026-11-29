@@ -873,9 +873,11 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 			// PHP: $v['vod_serial'] = intval($v['vod_serial']); (convert to int)
 			vodSerial := gconv.Int(v["vod_serial"])
 
-			// PHP Collect::vod_data() drops a whole play group when no matching
-			// player code exists in config('vodplayer'). It still inserts/updates
-			// the video record, but with the remaining (possibly empty) play fields.
+			// Filter play groups by configured player/downer codes. Unlike PHP,
+			// this deployment requires a playable source: when no source has a
+			// matching player, skip the whole record instead of inserting an
+			// empty/no-line video.
+			originalPlayFrom := vodPlayFrom
 			filtered := filterCollectPlayData(
 				vodPlayFrom, vodPlayURL, vodPlayServer, vodPlayNote,
 				vodDownFrom, vodDownURL, vodDownServer, vodDownNote,
@@ -888,6 +890,12 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 			vodDownURL = filtered.DownURL
 			vodDownServer = filtered.DownServer
 			vodDownNote = filtered.DownNote
+
+			if originalPlayFrom != "" && vodPlayFrom == "" {
+				r.Response.Write(fmt.Sprintf("%d、%s <font color='red'>播放器未配置，跳过</font><br>", idx+1, vodName))
+				r.Response.Flush()
+				continue
+			}
 
 			if len(filtered.Skipped) > 0 {
 				skipMsg = fmt.Sprintf(
