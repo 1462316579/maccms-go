@@ -3,9 +3,11 @@ package controller
 import (
 	"context"
 	"crypto/hmac"
+	crand "crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -1281,12 +1283,238 @@ func (c *AppApiController) Login(r *ghttp.Request) {
 	})
 }
 
+// appConfigMap safely extracts a nested config section from maccms_config.json.
+func appConfigMap(m map[string]interface{}, key string) map[string]interface{} {
+	if m == nil {
+		return nil
+	}
+	if v, ok := m[key].(map[string]interface{}); ok {
+		return v
+	}
+	return nil
+}
+
+// appRegisterConfig mirrors the PHP registration rules:
+//   - user.reg_phone_sms == 1 enables phone + SMS verification (highest priority)
+//   - user.reg_email_sms == 1 enables email + email verification
+//
+// Registration is only offered when the matching channel is actually configured.
+func appRegisterConfig() (emailEnabled bool, phoneEnabled bool) {
+	root := map[string]interface{}(loadMaccmsConfig())
+	if root == nil {
+		return false, false
+	}
+	userCfg := appConfigMap(root, "user")
+
+	if getStr(userCfg, "reg_phone_sms") == "1" {
+		smsCfg := appConfigMap(root, "sms")
+		if strings.ToLower(getStr(smsCfg, "type")) == "aliyun" {
+			aliyunCfg := appConfigMap(smsCfg, "aliyun")
+			if getStr(aliyunCfg, "appid") != "" && getStr(aliyunCfg, "appkey") != "" &&
+				getStr(smsCfg, "sign") != "" && getStr(smsCfg, "tpl_code_reg") != "" {
+				return false, true
+			}
+		}
+	}
+
+	if getStr(userCfg, "reg_email_sms") == "1" {
+		emailCfg := appConfigMap(root, "email")
+		emailType := strings.ToLower(getStr(emailCfg, "type"))
+		if emailType != "" {
+			mailer := appConfigMap(emailCfg, emailType)
+			if getStr(mailer, "host") != "" && getStr(mailer, "username") != "" && getStr(mailer, "password") != "" {
+				return true, false
+			}
+		}
+	}
+	return false, false
+}
+
+// appRegisterCodeWindow returns the verification-code validity/rate-limit
+// window in seconds, matching PHP User::send_msg / check_msg.
+func appRegisterCodeWindow(ac string) int64 {
+	root := map[string]interface{}(loadMaccmsConfig())
+	if root == nil {
+		return 300
+	}
+	if ac == "email" {
+		if minutes := gconv.Int64(getStr(appConfigMap(root, "email"), "time")); minutes > 0 {
+			return minutes * 60
+		}
+	}
+	return 300
+}
+
+// GetRegisterConfig GET /v1/user/register_config
+// Tells the APP which verification field to show on the register page.
+func (c *AppApiController) GetRegisterConfig(r *ghttp.Request) {
+	emailEnabled, phoneEnabled := appRegisterConfig()
+	c.writeAppJSON(r, 1, "ok", g.Map{
+		"email":          emailEnabled,
+		"phone":          phoneEnabled,
+		"email_register": emailEnabled,
+		"phone_register": phoneEnabled,
+	})
+}
+
+// SendRegisterCode POST /v1/user/send_code
+// Sends a 6-digit verification code for registration via email or SMS.
+func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
+	ac := strings.ToLower(strings.TrimSpace(r.Get("ac").String()))
+	to := strings.TrimSpace(r.Get("to").String())
+	emailEnabled, phoneEnabled := appRegisterConfig()
+
+	var title, content, code string
+	switch ac {
+	case "email":
+		if !emailEnabled {
+			c.writeAppJSON(r, 0, "邮箱注册未开启", nil)
+			return
+		}
+		if !strings.Contains(to, "@") {
+			c.writeAppJSON(r, 0, "邮箱格式不正确", nil)
+			return
+		}
+	case "phone":
+		if !phoneEnabled {
+			c.writeAppJSON(r, 0, "短信注册未开启", nil)
+			return
+		}
+		if len(to) < 6 || len(to) > 20 {
+			c.writeAppJSON(r, 0, "手机号格式不正确", nil)
+			return
+		}
+	default:
+		c.writeAppJSON(r, 0, "验证码类型错误", nil)
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	msgTable := cfg.Database.Prefix + "msg"
+	now := time.Now().Unix()
+
+	// Same rate limit as PHP model User::send_msg (email.time minutes for
+	// email, 5 minutes otherwise).
+	window := appRegisterCodeWindow(ac)
+	recent, _ := db.Model(msgTable).
+		Where("msg_to", to).
+		Where("msg_type", 3).
+		WhereGTE("msg_time", now-window).
+		Count()
+	if recent > 0 {
+		c.writeAppJSON(r, 0, "验证码发送过于频繁，请稍后再试", nil)
+		return
+	}
+
+	var raw [4]byte
+	if _, err = crand.Read(raw[:]); err != nil {
+		c.writeAppJSON(r, 0, "验证码生成失败", nil)
+		return
+	}
+	code = fmt.Sprintf("%06d", binary.BigEndian.Uint32(raw[:])%1000000)
+
+	root := map[string]interface{}(loadMaccmsConfig())
+	if ac == "email" {
+		emailCfg := appConfigMap(root, "email")
+		emailType := strings.ToLower(getStr(emailCfg, "type"))
+		mailer := appConfigMap(emailCfg, emailType)
+		tpl := appConfigMap(emailCfg, "tpl")
+		siteName := getStr(appConfigMap(root, "site"), "site_name")
+		if siteName == "" {
+			siteName = "MacCMS"
+		}
+		nick := getStr(emailCfg, "nick")
+		if nick == "" {
+			nick = siteName
+		}
+		title = strings.ReplaceAll(getStr(tpl, "user_reg_title"), "{$maccms.site_name}", siteName)
+		content = strings.ReplaceAll(getStr(tpl, "user_reg_body"), "{$maccms.site_name}", siteName)
+		content = strings.ReplaceAll(content, "{$code}", code)
+		content = strings.ReplaceAll(content, "{$time}", getStr(emailCfg, "time"))
+		title = strings.ReplaceAll(title, "{$code}", code)
+
+		if title == "" {
+			title = "注册验证码"
+		}
+		if content == "" {
+			content = "注册验证码为：" + code
+		}
+		err = utils.SendMail(to, title, content, utils.EmailConfig{
+			Host:     getStr(mailer, "host"),
+			Port:     getStr(mailer, "port"),
+			Username: getStr(mailer, "username"),
+			Password: getStr(mailer, "password"),
+			Secure:   getStr(mailer, "secure"),
+			Nick:     nick,
+		})
+	} else {
+		smsCfg := appConfigMap(root, "sms")
+		aliyunCfg := appConfigMap(smsCfg, "aliyun")
+		content = getStr(smsCfg, "content")
+		tplCode := getStr(smsCfg, "tpl_code_reg")
+		if content == "" {
+			content = "注册验证码：" + code
+		}
+		_, err = utils.SendAliyunSMS(to, tplCode, fmt.Sprintf(`{"code":"%s"}`, code), utils.AliyunSMSConfig{
+			AppKey:    getStr(aliyunCfg, "appid"),
+			AppSecret: getStr(aliyunCfg, "appkey"),
+			Sign:      getStr(smsCfg, "sign"),
+		})
+	}
+	if err != nil {
+		c.writeAppJSON(r, 0, "验证码发送失败: "+err.Error(), nil)
+		return
+	}
+
+	if _, err = db.Model(msgTable).Data(g.Map{
+		"user_id":     0,
+		"msg_type":    3,
+		"msg_status":  0,
+		"msg_to":      to,
+		"msg_code":    code,
+		"msg_content": content,
+		"msg_time":    now,
+	}).Insert(); err != nil {
+		c.writeAppJSON(r, 0, "验证码保存失败: "+err.Error(), nil)
+		return
+	}
+	c.writeAppJSON(r, 1, "验证码发送成功", g.Map{"to": to})
+}
+
+// appVerifyRegisterCode checks and consumes a registration verification code.
+func appVerifyRegisterCode(db gdb.DB, prefix, to, code string, windowSeconds int64) bool {
+	if to == "" || code == "" {
+		return false
+	}
+	row, err := db.Model(prefix+"msg").
+		Where("msg_to", to).
+		Where("msg_type", 3).
+		Where("msg_status", 0).
+		WhereGTE("msg_time", time.Now().Unix()-windowSeconds).
+		OrderDesc("msg_time").One()
+	if err != nil || row == nil {
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(gconv.String(row["msg_code"])), []byte(code)) != 1 {
+		return false
+	}
+	db.Model(prefix+"msg").Where("msg_id", row["msg_id"]).Data(g.Map{"msg_status": 1}).Update()
+	return true
+}
+
 // Register POST /user/register
 func (c *AppApiController) Register(r *ghttp.Request) {
 	username := r.Get("username").String()
 	password := r.Get("password").String()
 	nickname := r.Get("nickname").String()
-	email := r.Get("email").String()
+	email := strings.TrimSpace(r.Get("email").String())
+	phone := strings.TrimSpace(r.Get("phone").String())
+	code := strings.TrimSpace(r.Get("code").String())
 
 	if username == "" || password == "" {
 		c.writeAppJSON(r, 0, "用户名和密码不能为空", nil)
@@ -1307,6 +1535,38 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 		return
 	}
 
+	// Phone verification takes priority, mirroring PHP User::reg.
+	emailEnabled, phoneEnabled := appRegisterConfig()
+	if phoneEnabled {
+		if phone == "" || code == "" {
+			c.writeAppJSON(r, 0, "请输入手机号和验证码", nil)
+			return
+		}
+		if !appVerifyRegisterCode(db, cfg.Database.Prefix, phone, code, appRegisterCodeWindow("phone")) {
+			c.writeAppJSON(r, 0, "验证码错误或已过期", nil)
+			return
+		}
+		existingPhone, _ := db.Model(cfg.Database.Prefix+"user").Where("user_phone", phone).One()
+		if existingPhone != nil {
+			c.writeAppJSON(r, 0, "手机号已存在", nil)
+			return
+		}
+	} else if emailEnabled {
+		if email == "" || code == "" {
+			c.writeAppJSON(r, 0, "请输入邮箱和验证码", nil)
+			return
+		}
+		if !appVerifyRegisterCode(db, cfg.Database.Prefix, email, code, appRegisterCodeWindow("email")) {
+			c.writeAppJSON(r, 0, "验证码错误或已过期", nil)
+			return
+		}
+		existingEmail, _ := db.Model(cfg.Database.Prefix+"user").Where("user_email", email).One()
+		if existingEmail != nil {
+			c.writeAppJSON(r, 0, "邮箱已存在", nil)
+			return
+		}
+	}
+
 	passwordHash, err := utils.HashPassword(password)
 	if err != nil {
 		c.writeAppJSON(r, 0, "密码处理失败", nil)
@@ -1318,11 +1578,15 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 		"user_name":       username,
 		"user_pwd":        passwordHash,
 		"user_nick_name":  nickname,
-		"user_email":      email,
 		"user_status":     1,
 		"user_reg_time":   now,
 		"user_login_time": now,
 		"user_points":     0,
+	}
+	if phoneEnabled {
+		data["user_phone"] = phone
+	} else if email != "" {
+		data["user_email"] = email
 	}
 
 	result, err := db.Model(cfg.Database.Prefix + "user").Data(data).Insert()
@@ -2300,8 +2564,12 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 	msgType := strings.TrimSpace(r.Get("type").String())
 	page := r.Get("page").Int()
 	limit := r.Get("limit").Int()
-	if page < 1 { page = 1 }
-	if limit <= 0 || limit > 50 { limit = 20 }
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
 	offset := (page - 1) * limit
 
 	db, err := service.GetDB()
@@ -2318,7 +2586,9 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 		// Replies to my comments: comments where pid is my comment
 		myCommentIDs := []int{}
 		rows, _ := db.Model(cfg.Database.Prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
-		for _, row := range rows { myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"])) }
+		for _, row := range rows {
+			myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"]))
+		}
 		if len(myCommentIDs) > 0 {
 			m := db.Model(cfg.Database.Prefix+"comment").WhereIn("comment_pid", myCommentIDs).Where("user_id <>", userID).Where("comment_status", 1)
 			total, _ = m.Count()
@@ -2331,7 +2601,9 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 		// Likes on my comments: mac_user_digg digg_type=2 on my comment ids
 		myCommentIDs := []int{}
 		rows, _ := db.Model(cfg.Database.Prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
-		for _, row := range rows { myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"])) }
+		for _, row := range rows {
+			myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"]))
+		}
 		if len(myCommentIDs) > 0 {
 			m := db.Model(cfg.Database.Prefix+"user_digg").WhereIn("vod_id", myCommentIDs).Where("digg_type", 2).Where("user_id <>", userID)
 			total, _ = m.Count()
@@ -2339,7 +2611,9 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 			for _, rec := range records {
 				commentRec, _ := db.Model(cfg.Database.Prefix+"comment").Where("comment_id", rec["vod_id"]).Fields("comment_content").One()
 				cmt := ""
-				if commentRec != nil { cmt = gconv.String(commentRec["comment_content"]) }
+				if commentRec != nil {
+					cmt = gconv.String(commentRec["comment_content"])
+				}
 				list = append(list, g.Map{"id": rec["id"], "title": "有人赞了你的评论", "content": cmt, "create_time": rec["create_time"]})
 			}
 		}
@@ -2350,8 +2624,12 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 		records, _ := m.OrderDesc("create_time").Limit(limit).Offset(offset).All()
 		for _, rec := range records {
 			title := "系统通知"
-			if gconv.Int(rec["from_type"]) == 1 { title = "反馈回复" }
-			if gconv.Int(rec["from_type"]) == 2 { title = "求片回复" }
+			if gconv.Int(rec["from_type"]) == 1 {
+				title = "反馈回复"
+			}
+			if gconv.Int(rec["from_type"]) == 2 {
+				title = "求片回复"
+			}
 			list = append(list, g.Map{"id": rec["id"], "title": title, "content": rec["reply_content"], "create_time": rec["create_time"], "is_read": rec["is_read"], "reply_link": rec["reply_link"]})
 		}
 	default:
@@ -2371,8 +2649,12 @@ func (c *AppApiController) GetUserFeedback(r *ghttp.Request) {
 	}
 	page := r.Get("page").Int()
 	limit := r.Get("limit").Int()
-	if page < 1 { page = 1 }
-	if limit <= 0 || limit > 50 { limit = 20 }
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
 	offset := (page - 1) * limit
 
 	db, err := service.GetDB()
@@ -2392,7 +2674,12 @@ func (c *AppApiController) GetUserFeedback(r *ghttp.Request) {
 			reply = gconv.String(notice["reply_content"])
 			replyLink = gconv.String(notice["reply_link"])
 		}
-		list = append(list, g.Map{"id": rec["id"], "content": rec["content"], "create_time": rec["create_time"], "reply_content": reply, "reply_link": replyLink, "status": func() int { if reply != "" { return 1 }; return 0 }()})
+		list = append(list, g.Map{"id": rec["id"], "content": rec["content"], "create_time": rec["create_time"], "reply_content": reply, "reply_link": replyLink, "status": func() int {
+			if reply != "" {
+				return 1
+			}
+			return 0
+		}()})
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{"list": list, "total": total, "page": page, "limit": limit}})
 }

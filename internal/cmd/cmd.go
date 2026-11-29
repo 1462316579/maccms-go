@@ -2403,6 +2403,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.POST("/v1/score/add", appApi.AddScore)
 
 				// User
+				group.GET("/v1/user/register_config", appApi.GetRegisterConfig)
+				group.POST("/v1/user/send_code", appApi.SendRegisterCode)
 				group.POST("/v1/user/register", appApi.Register)
 				group.POST("/v1/user/profile", appApi.UpdateProfile)
 				group.POST("/v1/user/avatar", appApi.UploadAvatar)
