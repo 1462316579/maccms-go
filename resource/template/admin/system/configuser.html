@@ -311,7 +311,7 @@
             <div class="layui-tab-item" id="config_tab_comment">
                 <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configcomment}}">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
-                    {{template "admin/system/config_embed_comment.html.html" .}}
+                    {{template "admin/system/config_embed_comment.html" .}}
                     <div class="layui-form-item center">
                         <div class="layui-input-block">
                             <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit">{{lang "btn_save"}}</button>
@@ -331,7 +331,7 @@
         var form = layui.form
             , layer = layui.layer
             , element = layui.element;
-        var mergeTab = ;
+        var mergeTab = '';
 
         element.on('tab(tb_user)', function () {
             $.cookie('config_user_tab', this.getAttribute('lay-id'));

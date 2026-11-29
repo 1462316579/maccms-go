@@ -5,7 +5,7 @@
     <div class="showpic" style="display:none;"><img class="showpic_img" width="120" height="160"
             referrerPolicy="no-referrer"></div>
 
-    <form id="form_config_upload" class="layui-form layui-form-pane" method="post" action=""
+    <form id="form_config_upload" class="layui-form layui-form-pane" method="post" action="{{.form_action_configupload}}"
         style="position:absolute;width:0;height:0;overflow:hidden;clip:rect(0,0,0,0);">
         <input type="hidden" name="__token__" value="{{.Request.token}}" form="form_config_upload" />
     </form>
@@ -21,15 +21,11 @@
 
                     <blockquote class="layui-elem-quote layui-quote-nm">
                         {{lang "admin/system/configupload/tip"}}<br>
-                        <?php
-                        $temp_file = tempnam(sys_get_temp_dir(), 'Tux');
-                        if($temp_file){
-                            echo '<span class="layui-badge layui-bg-green">'.lang('admin/system/configupload/write_ok').'</span>';
-                        }
-                        else{
-                            echo '<span class="layui-badge">'.lang('admin/system/configupload/write_err').'</span>';
-                        }
-                      ?>
+                        {{if .temp_write_ok}}
+                        <span class="layui-badge layui-bg-green">{{lang "admin/system/configupload/write_ok"}}</span>
+                        {{else}}
+                        <span class="layui-badge">{{lang "admin/system/configupload/write_err"}}</span>
+                        {{end}}
                     </blockquote>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configupload/img_key"}}：</label>
@@ -203,7 +199,7 @@
             <div class="layui-tab-item" id="config_tab_url">
                 <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configurl}}">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
-                    {{template "admin/system/config_embed_url.html.html" .}}
+                    {{template "admin/system/config_embed_url.html" .}}
                     <div class="layui-form-item center">
                         <div class="layui-input-block">
                             <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit">{{lang "btn_save"}}</button>
@@ -216,7 +212,7 @@
             <div class="layui-tab-item" id="config_tab_play">
                 <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configplay}}">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
-                    {{template "admin/system/config_embed_play_fields.html.html" .}}
+                    {{template "admin/system/config_embed_play_fields.html" .}}
                     <div class="layui-form-item center">
                         <div class="layui-input-block">
                             <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit">{{lang "btn_save"}}</button>
@@ -254,7 +250,7 @@
         var form = layui.form
             , layer = layui.layer
             , element = layui.element;
-        var mergeTab = ;
+        var mergeTab = '';
 
         form.on('select(upload[mode])', function (data) {
             $('.upload_mode').hide();

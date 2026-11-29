@@ -3,6 +3,8 @@ package controller
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -10,10 +12,12 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -387,6 +391,44 @@ func (c *AdminController) Select(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/public/"+tpl+".html", tplData)
 }
 
+// generateCacheFlag returns a short unique Redis key prefix for this site.
+func generateCacheFlag() string {
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err == nil {
+		return base64.RawURLEncoding.EncodeToString(buf)
+	}
+	return fmt.Sprintf("maccms-%d", time.Now().UnixNano())
+}
+
+// applyAppCacheDefaults keeps the 网站参数 cache fields visible even on an
+// upgraded installation whose maccms_config.json predates Redis-only caching.
+func applyAppCacheDefaults(result map[string]interface{}) {
+	if result == nil {
+		return
+	}
+	app, _ := result["app"].(map[string]interface{})
+	if app == nil {
+		app = map[string]interface{}{}
+		result["app"] = app
+	}
+	if v, ok := app["cache_type"].(string); !ok || v == "" {
+		app["cache_type"] = "redis"
+	}
+	if v, ok := app["cache_time"].(string); !ok || v == "" {
+		app["cache_time"] = "300"
+	}
+	if v, ok := app["cache_flag"].(string); !ok || v == "" {
+		flag := strings.TrimSpace(config.GetInstance().App.CacheFlag)
+		if flag == "" {
+			flag = generateCacheFlag()
+		}
+		app["cache_flag"] = flag
+	}
+	if v, ok := app["cache_time_page"].(string); !ok || v == "" {
+		app["cache_time_page"] = "3600"
+	}
+}
+
 // systemConfigFormValue reads a config field from either a flat form name
 // (site_name) or the PHP-style bracket name (site[site_name]) used by the
 // admin templates. GoFrame does not expand bracket names into nested params,
@@ -448,6 +490,24 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 				appMap[k] = v
 			}
 		}
+		// Redis is the only cache backend in the Go build. Keep all three
+		// displayed fields consistent and generate an identifier when blank.
+		cacheTime := gconv.Int(systemConfigFormValue(r, "app", "cache_time"))
+		if cacheTime <= 0 {
+			cacheTime = 300
+		}
+		cacheFlag := systemConfigFormValue(r, "app", "cache_flag")
+		if cacheFlag == "" {
+			cacheFlag = generateCacheFlag()
+		}
+		cacheTimePage := gconv.Int(systemConfigFormValue(r, "app", "cache_time_page"))
+		if cacheTimePage <= 0 {
+			cacheTimePage = 3600
+		}
+		appMap["cache_type"] = "redis"
+		appMap["cache_time"] = fmt.Sprintf("%d", cacheTime)
+		appMap["cache_flag"] = cacheFlag
+		appMap["cache_time_page"] = fmt.Sprintf("%d", cacheTimePage)
 		if lang := systemConfigFormValue(r, "app", "lang"); lang != "" {
 			appMap["lang"] = lang
 			i18n.GetInstance().SetLang(lang)
@@ -481,6 +541,14 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 			return
 		}
+		// Mirror the Redis cache settings into config.json so the running
+		// process uses the new prefix/TTL immediately.
+		_ = config.GetInstance().UpdateCacheSettings(
+			"redis", cacheTime, cacheFlag,
+			systemConfigFormValue(r, "app", "cache_core"),
+			systemConfigFormValue(r, "app", "cache_page"),
+			cacheTimePage,
+		)
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 		return
 	}
@@ -653,6 +721,7 @@ func loadMaccmsConfig() g.Map {
 	// Recursively convert all numeric values to strings so eq/ne comparisons
 	// with quoted numbers in templates work consistently
 	normalizeConfigValues(result)
+	applyAppCacheDefaults(result)
 
 	// Cache the final computed map against the current modification time so
 	// next render skips the full parse / normalize step.
@@ -674,6 +743,7 @@ func defaultMaccmsConfig() g.Map {
 		}
 	}
 	ensureNestedMaps(result)
+	applyAppCacheDefaults(result)
 	return result
 }
 
@@ -2563,7 +2633,42 @@ func (c *AdminController) Visit(r *ghttp.Request) {
 	})
 }
 
-// ===================== 资源、链接与播放 (ConfigPlay + ConfigUrl) =====================
+// ===================== 资源、链接与播放 (ConfigUpload + ConfigPlay + ConfigUrl) =====================
+
+// ConfigUpload 资源、链接与播放页面。GET 渲染三个 tab，POST 保存 upload 段。
+func (c *AdminController) ConfigUpload(r *ghttp.Request) {
+	if r.Method == http.MethodPost {
+		cfgData := loadMaccmsConfig()
+		if cfgData == nil {
+			cfgData = g.Map{}
+		}
+		cfgData["upload"] = parseFormSection(r, "upload")
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+		return
+	}
+
+	tempOK := false
+	if f, err := os.CreateTemp("", "maccms-write-*"); err == nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		tempOK = true
+	}
+	RenderAdminTpl(r, "admin/system/configupload.html", g.Map{
+		"config": ensureConfigSections(loadMaccmsConfig(), "upload", "url", "play"),
+		"extends": g.Map{
+			"ext_html": "",
+		},
+		"form_action_configupload": "/admin/system/configupload",
+		"form_action_configurl":    "/admin/system/configurl",
+		"form_action_configplay":   "/admin/system/configplay",
+		"temp_write_ok":            tempOK,
+		"title":                    "资源、链接与播放",
+	})
+}
 
 // ConfigPlay 播放器配置（POST 保存 play 段）
 func (c *AdminController) ConfigPlay(r *ghttp.Request) {
@@ -2676,16 +2781,105 @@ func (c *AdminController) ConfigAssistant(r *ghttp.Request) {
 	})
 }
 
-// AssistantChat 后台助手对话接口（JSON）
+// AssistantChat 后台助手对话接口（OpenAI 兼容 /chat/completions）
 func (c *AdminController) AssistantChat(r *ghttp.Request) {
-	// 速率限制（简化：按 session 计数）
 	msg := r.Get("message").String()
 	if msg == "" {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "消息不能为空"})
 		return
 	}
-	// 调用 AdminAssistantService（若存在）
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "助手暂未启用", "reply": ""})
+	cfgData := loadMaccmsConfig()
+	asst, _ := cfgData["admin_assistant"].(map[string]interface{})
+	if asst == nil {
+		asst = map[string]interface{}{}
+	}
+	if gconv.String(asst["enabled"]) == "0" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "后台助手未启用"})
+		return
+	}
+
+	apiKey := strings.TrimSpace(gconv.String(asst["api_key"]))
+	if apiKey == "" && gconv.String(asst["use_ai_search_credentials"]) == "1" {
+		if ai, ok := cfgData["ai_search"].(map[string]interface{}); ok {
+			apiKey = strings.TrimSpace(gconv.String(ai["api_key"]))
+		}
+	}
+	if apiKey == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "未配置助手 API Key"})
+		return
+	}
+
+	apiBase := strings.TrimRight(strings.TrimSpace(gconv.String(asst["api_base"])), "/")
+	if apiBase == "" {
+		apiBase = "https://api.openai.com/v1"
+	}
+	model := strings.TrimSpace(gconv.String(asst["model"]))
+	if model == "" {
+		model = "gpt-4o-mini"
+	}
+	maxTokens := gconv.Int(asst["max_tokens"])
+	if maxTokens <= 0 {
+		maxTokens = 1024
+	}
+	timeout := gconv.Int(asst["timeout"])
+	if timeout <= 0 {
+		timeout = 30
+	}
+
+	payload := g.Map{
+		"model": model,
+		"messages": []g.Map{
+			{"role": "system", "content": "你是 MacCMS Go 后台助手，请简洁、准确地回答运维和内容管理问题。"},
+			{"role": "user", "content": msg},
+		},
+		"max_tokens": maxTokens,
+	}
+	body, _ := json.Marshal(payload)
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(timeout)*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiBase+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "创建助手请求失败: " + err.Error()})
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+
+	client := &http.Client{Timeout: time.Duration(timeout) * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "助手请求失败: " + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": fmt.Sprintf("助手接口返回 %d: %s", resp.StatusCode, string(respBody))})
+		return
+	}
+	var result struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "解析助手响应失败"})
+		return
+	}
+	if result.Error != nil && result.Error.Message != "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": result.Error.Message})
+		return
+	}
+	if len(result.Choices) == 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "助手未返回内容"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "success", "reply": result.Choices[0].Message.Content})
 }
 
 // ===================== 主题AI (对齐 PHP System/configthemeai) =====================
@@ -2790,16 +2984,20 @@ func (c *AdminController) ConfigConnect(r *ghttp.Request) {
 // ConfigPush Web Push 配置（push 段），op=genkey 生成 VAPID 密钥
 func (c *AdminController) ConfigPush(r *ghttp.Request) {
 	if r.Get("op").String() == "genkey" {
-		// 生成 VAPID 密钥对（简化：随机 32 字节 base64）
-		priv := make([]byte, 32)
-		pub := make([]byte, 32)
-		_, _ = rand.Read(priv)
-		_, _ = rand.Read(pub)
+		// VAPID uses an uncompressed P-256 public key and the raw 32-byte
+		// private scalar, both base64url encoded without padding.
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "生成 VAPID 密钥失败: " + err.Error()})
+			return
+		}
+		privBytes := make([]byte, 32)
+		key.D.FillBytes(privBytes)
 		r.Response.WriteJson(g.Map{
 			"code": 1,
 			"data": g.Map{
-				"private_key": base64.RawURLEncoding.EncodeToString(priv),
-				"public_key":  base64.RawURLEncoding.EncodeToString(pub),
+				"private_key": base64.RawURLEncoding.EncodeToString(privBytes),
+				"public_key":  base64.RawURLEncoding.EncodeToString(elliptic.Marshal(elliptic.P256(), key.X, key.Y)),
 			},
 		})
 		return
@@ -2884,120 +3082,476 @@ func (c *AdminController) Meilisearch(r *ghttp.Request) {
 	})
 }
 
-// MeilisearchStatus Meilisearch 健康检查（AJAX）
-func (c *AdminController) MeilisearchStatus(r *ghttp.Request) {
+// meiliSettings resolves the saved Meilisearch connection settings.
+func meiliSettings() (host, key, uid string, timeout time.Duration) {
 	cfgData := loadMaccmsConfig()
 	meiliCfg, _ := cfgData["meilisearch"].(map[string]interface{})
-	host, _ := meiliCfg["host"].(string)
+	if meiliCfg == nil {
+		meiliCfg = map[string]interface{}{}
+	}
+	host = strings.TrimRight(strings.TrimSpace(gconv.String(meiliCfg["host"])), "/")
 	if host == "" {
 		host = "http://127.0.0.1:7700"
 	}
-	// 简化：返回配置状态，实际 HTTP 检查需 net/http
-	r.Response.WriteJson(g.Map{"code": 1, "host": host, "status": "unknown"})
+	key = strings.TrimSpace(gconv.String(meiliCfg["api_key"]))
+	uid = strings.TrimSpace(gconv.String(meiliCfg["index_uid"]))
+	if uid == "" {
+		uid = "vod"
+	}
+	timeout = time.Duration(gconv.Int(meiliCfg["timeout"])) * time.Second
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	return
+}
+
+func meiliRequest(method, url, key string, body []byte, timeout time.Duration) (int, []byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	var reader io.Reader
+	if len(body) > 0 {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, reader)
+	if err != nil {
+		return 0, nil, err
+	}
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("X-Meili-API-Key", key)
+	}
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	return resp.StatusCode, data, nil
+}
+
+// MeilisearchStatus Meilisearch 健康检查（AJAX）
+func (c *AdminController) MeilisearchStatus(r *ghttp.Request) {
+	host, key, _, timeout := meiliSettings()
+	status, body, err := meiliRequest(http.MethodGet, host+"/health", key, nil, timeout)
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "host": host, "status": "unavailable", "msg": err.Error()})
+		return
+	}
+	if status < 200 || status >= 300 {
+		r.Response.WriteJson(g.Map{"code": 0, "host": host, "status": "unavailable", "msg": string(body)})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "host": host, "status": "available"})
 }
 
 // MeilisearchSelfcheck Meilisearch 一键自检（AJAX）
 func (c *AdminController) MeilisearchSelfcheck(r *ghttp.Request) {
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "自检功能需配置 Meilisearch 服务后使用"})
+	host, key, uid, timeout := meiliSettings()
+	healthCode, healthBody, err := meiliRequest(http.MethodGet, host+"/health", key, nil, timeout)
+	if err != nil || healthCode < 200 || healthCode >= 300 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "Meilisearch 不可用", "health": string(healthBody), "error": errString(err)})
+		return
+	}
+	indexCode, indexBody, err := meiliRequest(http.MethodGet, host+"/indexes/"+url.PathEscape(uid), key, nil, timeout)
+	if err != nil || indexCode < 200 || indexCode >= 300 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "索引不存在或无法访问", "index": string(indexBody), "error": errString(err)})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "自检通过", "index": uid})
 }
 
 // MeilisearchSetup 一键初始化索引（AJAX）
 func (c *AdminController) MeilisearchSetup(r *ghttp.Request) {
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "初始化索引功能需配置 Meilisearch 服务后使用"})
+	host, key, uid, timeout := meiliSettings()
+	payload, _ := json.Marshal(g.Map{"uid": uid, "primaryKey": "id"})
+	status, body, err := meiliRequest(http.MethodPost, host+"/indexes", key, payload, timeout)
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+		return
+	}
+	if status >= 300 && !strings.Contains(string(body), "already_exists") {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": string(body)})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "索引已就绪", "index": uid})
 }
 
 // MeilisearchSync 全量重建索引（AJAX）
 func (c *AdminController) MeilisearchSync(r *ghttp.Request) {
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "同步索引功能需配置 Meilisearch 服务后使用"})
+	host, key, uid, timeout := meiliSettings()
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库未就绪"})
+		return
+	}
+	cfg := config.GetInstance()
+	records, err := db.Model(cfg.Database.Prefix+"vod").
+		Fields("vod_id", "vod_name", "vod_sub", "vod_content", "vod_remarks", "vod_year", "vod_area", "vod_class", "vod_pic", "vod_time").
+		Limit(0, 5000).All()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+		return
+	}
+	docs := make([]g.Map, 0, len(records))
+	for _, rec := range records {
+		docs = append(docs, g.Map{
+			"id":          gconv.Int(rec["vod_id"]),
+			"vod_id":      gconv.Int(rec["vod_id"]),
+			"vod_name":    gconv.String(rec["vod_name"]),
+			"vod_sub":     gconv.String(rec["vod_sub"]),
+			"vod_content": gconv.String(rec["vod_content"]),
+			"vod_remarks": gconv.String(rec["vod_remarks"]),
+			"vod_year":    gconv.String(rec["vod_year"]),
+			"vod_area":    gconv.String(rec["vod_area"]),
+			"vod_class":   gconv.String(rec["vod_class"]),
+			"vod_pic":     gconv.String(rec["vod_pic"]),
+			"vod_time":    gconv.String(rec["vod_time"]),
+		})
+	}
+	payload, _ := json.Marshal(docs)
+	status, body, err := meiliRequest(http.MethodPost, host+"/indexes/"+url.PathEscape(uid)+"/documents", key, payload, timeout)
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+		return
+	}
+	if status < 200 || status >= 300 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": string(body)})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "同步完成", "count": len(docs)})
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // ===================== 调度任务 (对齐 PHP Timming 控制器) =====================
 
-// Timming 定时任务管理（extra/timming.php）
-func (c *AdminController) Timming(r *ghttp.Request) {
-	timmingPath := "application/extra/timming.php"
-	// 如果没有该文件，使用空配置
-	if !gfile.Exists(timmingPath) {
-		gfile.PutContents(timmingPath, "<?php\r\nreturn array(\r\n);\r\n")
+// loadTimmingStore stores scheduled tasks in maccms_config.json under
+// extra.timming. It never drops unrelated extra settings.
+func loadTimmingStore() (map[string]interface{}, g.Map) {
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil {
+		cfgData = g.Map{}
 	}
-	if r.Method == "POST" {
-		action := r.Get("action").String()
-		switch action {
-		case "info":
-			// 增改任务
-			name := r.Get("name").String()
-			file := r.Get("file").String()
-			param := r.Get("param").String()
-			weeks := r.Get("weeks").String()
-			hours := r.Get("hours").String()
-			interval := toint(r.Get("interval").String())
-			status := toint(r.Get("status").String())
-			id := r.Get("id").String()
-			// 写入配置（简化：直接覆盖）
-			content := fmt.Sprintf("<?php\r\nreturn array(\r\n\t'%s' => array(\r\n\t\t'name' => '%s',\r\n\t\t'file' => '%s',\r\n\t\t'param' => '%s',\r\n\t\t'weeks' => '%s',\r\n\t\t'hours' => '%s',\r\n\t\t'interval' => %d,\r\n\t\t'status' => %d,\r\n\t),\r\n);\r\n", id, name, file, param, weeks, hours, interval, status)
-			gfile.PutContents(timmingPath, content)
-			r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
-			return
+	extra, _ := ensureConfigSections(cfgData, "extra")["extra"].(map[string]interface{})
+	if extra == nil {
+		extra = map[string]interface{}{}
+		cfgData["extra"] = extra
+	}
+	store, _ := extra["timming"].(map[string]interface{})
+	if store == nil {
+		store = map[string]interface{}{}
+		extra["timming"] = store
+	}
+	return store, cfgData
+}
+
+func timmingRows() []g.Map {
+	store, _ := loadTimmingStore()
+	names := make([]string, 0, len(store))
+	for name := range store {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	rows := make([]g.Map, 0, len(names))
+	for _, name := range names {
+		row, ok := store[name].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if gconv.String(row["name"]) == "" {
+			row["name"] = name
+		}
+		rows = append(rows, gconv.Map(row))
+	}
+	return rows
+}
+
+// Timming 定时任务列表 / 信息编辑
+func (c *AdminController) Timming(r *ghttp.Request) {
+	if r.URL.Path != "" && strings.HasSuffix(r.URL.Path, "/info") {
+		name := r.Get("id").String()
+		if name == "" {
+			name = r.Get("name").String()
+		}
+		info := g.Map{}
+		store, _ := loadTimmingStore()
+		if row, ok := store[name].(map[string]interface{}); ok {
+			info = gconv.Map(row)
+		}
+		if info["name"] == nil || info["name"] == "" {
+			info["name"] = name
+		}
+		RenderAdminTpl(r, "admin/timming/info.html", g.Map{"info": info, "title": "调度任务"})
+		return
+	}
+	if r.Method == http.MethodPost {
+		switch r.Get("action").String() {
 		case "del":
-			id := r.Get("id").String()
-			r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功", "id": id})
+			c.TimmingDel(r)
 			return
 		case "field":
-			id := r.Get("id").String()
-			status := toint(r.Get("status").String())
-			r.Response.WriteJson(g.Map{"code": 1, "msg": "状态已更新", "id": id, "status": status})
+			c.TimmingField(r)
+			return
+		case "info", "save":
+			c.TimmingSave(r)
 			return
 		}
 	}
-	// GET: 渲染列表
 	RenderAdminTpl(r, "admin/timming/index.html", g.Map{
+		"list":  timmingRows(),
 		"title": "调度任务",
 	})
 }
 
+// TimmingSave 新增或修改定时任务
+func (c *AdminController) TimmingSave(r *ghttp.Request) {
+	name := strings.TrimSpace(r.Get("name").String())
+	if name == "" {
+		name = strings.TrimSpace(r.Get("id").String())
+	}
+	if name == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "任务标识不能为空"})
+		return
+	}
+	store, cfgData := loadTimmingStore()
+	weeks := strings.Join(formStringValues(r, "weeks"), ",")
+	hours := strings.Join(formStringValues(r, "hours"), ",")
+	store[name] = g.Map{
+		"name":     name,
+		"des":      r.Get("des").String(),
+		"file":     r.Get("file").String(),
+		"param":    r.Get("param").String(),
+		"weeks":    weeks,
+		"hours":    hours,
+		"interval": gconv.Int(r.Get("interval").String()),
+		"status":   gconv.Int(r.Get("status").String()),
+	}
+	if err := saveMaccmsConfig(cfgData); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+}
+
+// TimmingDel 删除定时任务
+func (c *AdminController) TimmingDel(r *ghttp.Request) {
+	ids := r.Get("ids").String()
+	if ids == "" {
+		ids = r.Get("id").String()
+	}
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少任务标识"})
+		return
+	}
+	store, cfgData := loadTimmingStore()
+	for _, name := range strings.Split(ids, ",") {
+		delete(store, strings.TrimSpace(name))
+	}
+	if err := saveMaccmsConfig(cfgData); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
+}
+
+// TimmingField 修改定时任务状态
+func (c *AdminController) TimmingField(r *ghttp.Request) {
+	ids := r.Get("ids").String()
+	if ids == "" {
+		ids = r.Get("id").String()
+	}
+	if ids == "" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少任务标识"})
+		return
+	}
+	status := gconv.Int(r.Get("value").String())
+	if r.Get("status").String() != "" {
+		status = gconv.Int(r.Get("status").String())
+	}
+	store, cfgData := loadTimmingStore()
+	for _, name := range strings.Split(ids, ",") {
+		name = strings.TrimSpace(name)
+		row, ok := store[name].(map[string]interface{})
+		if !ok {
+			row = g.Map{}
+			store[name] = row
+		}
+		row["status"] = status
+	}
+	if err := saveMaccmsConfig(cfgData); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "更新失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "状态已更新"})
+}
+
 // ===================== 站群管理 (对齐 PHP Domain 控制器) =====================
 
-// Domain 站群管理（extra/domain.php）
+// loadDomainRows reads the site group list from maccms_config.json.
+func loadDomainRows() ([]g.Map, g.Map) {
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil {
+		cfgData = g.Map{}
+	}
+	rows := []g.Map{}
+	if list, ok := cfgData["domain_list"].([]interface{}); ok {
+		for _, item := range list {
+			if row, ok := item.(map[string]interface{}); ok {
+				rows = append(rows, gconv.Map(row))
+			}
+		}
+	}
+	if len(rows) == 0 {
+		if old, ok := cfgData["domain"].(map[string]interface{}); ok {
+			row := gconv.Map(old)
+			if gconv.String(row["site_url"]) != "" {
+				rows = append(rows, row)
+			}
+		}
+	}
+	return rows, cfgData
+}
+
+// parseDomainRows reads PHP-style domain[field][] arrays from the form.
+func parseDomainRows(r *ghttp.Request) []g.Map {
+	fields := []string{"site_url", "site_name", "site_keywords", "site_description", "template_dir", "html_dir", "ads_dir", "map_dir"}
+	values := make(map[string][]string, len(fields))
+	maxLen := 0
+	for _, field := range fields {
+		values[field] = formStringValues(r, "domain["+field+"]")
+		if len(values[field]) > maxLen {
+			maxLen = len(values[field])
+		}
+	}
+	rows := make([]g.Map, 0, maxLen)
+	for i := 0; i < maxLen; i++ {
+		row := g.Map{}
+		valid := false
+		for _, field := range fields {
+			v := ""
+			if i < len(values[field]) {
+				v = strings.TrimSpace(values[field][i])
+			}
+			row[field] = v
+			if v != "" {
+				valid = true
+			}
+		}
+		if valid {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// Domain 站群管理
 func (c *AdminController) Domain(r *ghttp.Request) {
-	domainPath := "application/extra/domain.php"
-	if r.Method == "POST" {
-		// 保存站群
-		siteURL := r.Get("site_url").String()
-		name := r.Get("name").String()
-		keywords := r.Get("keywords").String()
-		description := r.Get("description").String()
-		templateDir := r.Get("template_dir").String()
-		htmlDir := r.Get("html_dir").String()
-		adsDir := r.Get("ads_dir").String()
-		mapDir := r.Get("map_dir").String()
-		mobTemplateDir := r.Get("mob_template_dir").String()
-		siteWapurl := r.Get("site_wapurl").String()
-		content := fmt.Sprintf("<?php\r\nreturn array(\r\n\t'%s' => array(\r\n\t\t'site_url' => '%s',\r\n\t\t'name' => '%s',\r\n\t\t'keywords' => '%s',\r\n\t\t'description' => '%s',\r\n\t\t'template_dir' => '%s',\r\n\t\t'html_dir' => '%s',\r\n\t\t'ads_dir' => '%s',\r\n\t\t'map_dir' => '%s',\r\n\t\t'mob_template_dir' => '%s',\r\n\t\t'site_wapurl' => '%s',\r\n\t),\r\n);\r\n", siteURL, siteURL, name, keywords, description, templateDir, htmlDir, adsDir, mapDir, mobTemplateDir, siteWapurl)
-		gfile.PutContents(domainPath, content)
+	rows, cfgData := loadDomainRows()
+	if r.Method == http.MethodPost {
+		cfgData["domain_list"] = parseDomainRows(r)
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 		return
 	}
-	// GET: 渲染列表
 	RenderAdminTpl(r, "admin/domain/index.html", g.Map{
-		"title": "站群管理",
+		"domain_list":  rows,
+		"domain_count": len(rows),
+		"templates":    getAvailableTemplates(),
+		"title":        "站群管理",
 	})
 }
 
-// DomainDel 删除站群（AJAX）
+// DomainDel 删除站群（按行序号）
 func (c *AdminController) DomainDel(r *ghttp.Request) {
-	url := r.Get("url").String()
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功", "url": url})
+	ids := r.Get("ids").String()
+	if ids == "" {
+		ids = r.Get("id").String()
+	}
+	if ids == "" {
+		// PHP template may submit the site URL instead of an index.
+		ids = r.Get("url").String()
+	}
+	rows, cfgData := loadDomainRows()
+	remove := map[string]bool{}
+	for _, raw := range strings.Split(ids, ",") {
+		remove[strings.TrimSpace(raw)] = true
+	}
+	kept := make([]g.Map, 0, len(rows))
+	for i, row := range rows {
+		if remove[fmt.Sprintf("%d", i)] || remove[gconv.String(row["site_url"])] {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	cfgData["domain_list"] = kept
+	if err := saveMaccmsConfig(cfgData); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
 }
 
-// DomainExport 导出站群为 mac_domains.txt
+// DomainExport 导出站群 JSON
 func (c *AdminController) DomainExport(r *ghttp.Request) {
-	content := gfile.GetContents("application/extra/domain.php")
-	r.Response.Write(g.Map{"code": 1, "content": content})
+	rows, _ := loadDomainRows()
+	content, _ := json.MarshalIndent(rows, "", "  ")
+	r.Response.Header().Set("Content-Type", "application/json; charset=utf-8")
+	r.Response.Header().Set("Content-Disposition", "attachment; filename=mac_domains.json")
+	r.Response.Write(content)
 }
 
-// DomainImport 导入站群
+// DomainImport 导入站群 JSON 或每行一个网址
 func (c *AdminController) DomainImport(r *ghttp.Request) {
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "导入成功"})
+	file, _, err := r.Request.FormFile("file")
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "读取上传文件失败: " + err.Error()})
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 8<<20))
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "读取上传内容失败: " + err.Error()})
+		return
+	}
+	var rows []g.Map
+	if json.Unmarshal(data, &rows) != nil {
+		rows = []g.Map{}
+		for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			parts := strings.Split(line, "|")
+			row := g.Map{"site_url": strings.TrimSpace(parts[0])}
+			if len(parts) > 1 {
+				row["site_name"] = strings.TrimSpace(parts[1])
+			}
+			rows = append(rows, row)
+		}
+	}
+	if len(rows) == 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "未解析到站群数据"})
+		return
+	}
+	_, cfgData := loadDomainRows()
+	cfgData["domain_list"] = rows
+	if err := saveMaccmsConfig(cfgData); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "导入成功", "count": len(rows)})
 }
 
 // ===================== API 文档 (对齐 PHP ApiDoc 控制器) =====================
@@ -3019,6 +3573,13 @@ func (c *AdminController) ApiDocOpenapi(r *ghttp.Request) {
 }
 
 // ===================== 辅助函数 =====================
+
+// formStringValues reads both "name" and PHP-style "name[]" form fields.
+func formStringValues(r *ghttp.Request, name string) []string {
+	values := append([]string{}, r.Get(name).Strings()...)
+	values = append(values, r.Get(name+"[]").Strings()...)
+	return values
+}
 
 // parseFormSection 从 POST 表单解析形如 section[key] 的字段为 map
 func parseFormSection(r *ghttp.Request, section string) g.Map {

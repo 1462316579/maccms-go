@@ -346,6 +346,48 @@ func (c *CommentController) Data(r *ghttp.Request) {
 	baseRenderList(r, "admin/comment/index.html", "comment", where, "comment_id desc", []string{"status", "mid", "uid", "report", "wd"}, nil)
 }
 
+// ReviewData 影评列表。影评与普通评论共用 mac_comment，comment_score > 0 即影评。
+func (c *CommentController) ReviewData(r *ghttp.Request) {
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		RenderAdminTpl(r, "admin/comment/review.html", g.Map{
+			"list":  []g.Map{},
+			"total": 0,
+			"page":  1,
+			"limit": 20,
+			"param": baseParamMap(r, "status", "mid", "uid", "report", "wd"),
+		})
+		return
+	}
+
+	model := db.Model(baseTableName("comment")).Where("comment_score >", 0)
+	if status := r.Get("status").String(); status != "" {
+		model = model.Where("comment_status", status)
+	}
+	if mid := r.Get("mid").String(); mid != "" {
+		model = model.Where("comment_mid", mid)
+	}
+	if uid := r.Get("uid").String(); uid != "" {
+		model = model.Where("user_id", uid)
+	}
+	if report := r.Get("report").String(); report != "" {
+		model = model.Where("comment_report", report)
+	}
+	if wd := r.Get("wd").String(); wd != "" {
+		model = model.Where("comment_content like ?", "%"+wd+"%")
+	}
+
+	list, total, page := basePaginateModel(r, model, "comment_id desc", 20)
+	RenderAdminTpl(r, "admin/comment/review.html", g.Map{
+		"list":  list,
+		"total": total,
+		"page":  page,
+		"limit": 20,
+		"param": baseParamMap(r, "status", "mid", "uid", "report", "wd"),
+		"title": "影评管理",
+	})
+}
+
 // Info 评论编辑页
 func (c *CommentController) Info(r *ghttp.Request) {
 	id := r.Get("comment_id").String()

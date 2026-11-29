@@ -24,13 +24,19 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Name       string `json:"name"`
-	Version    string `json:"version"`
-	Debug      bool   `json:"debug"`
-	Lang       string `json:"lang"`
-	AppKey     string `json:"app_key"`
-	ImageHosts string `json:"image_hosts"`
-	WSOrigins  string `json:"ws_origins"`
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Debug         bool   `json:"debug"`
+	Lang          string `json:"lang"`
+	AppKey        string `json:"app_key"`
+	ImageHosts    string `json:"image_hosts"`
+	WSOrigins     string `json:"ws_origins"`
+	CacheType     string `json:"cache_type"`
+	CacheTime     int    `json:"cache_time"`
+	CacheFlag     string `json:"cache_flag"`
+	CacheCore     string `json:"cache_core"`
+	CachePage     string `json:"cache_page"`
+	CacheTimePage int    `json:"cache_time_page"`
 }
 
 type DatabaseConfig struct {
@@ -92,10 +98,14 @@ func GetInstance() *Config {
 	if instance == nil {
 		instance = &Config{
 			App: AppConfig{
-				Name:    consts.AppName,
-				Version: consts.AppVersion,
-				Debug:   false,
-				Lang:    consts.DefaultLang,
+				Name:          consts.AppName,
+				Version:       consts.AppVersion,
+				Debug:         false,
+				Lang:          consts.DefaultLang,
+				CacheType:     "redis",
+				CacheTime:     300,
+				CacheFlag:     "maccms",
+				CacheTimePage: 3600,
 			},
 			Database: DatabaseConfig{
 				Host:     "127.0.0.1",
@@ -274,6 +284,38 @@ func (c *Config) UpdateSecuritySettings(appKey, imageHosts, wsOrigins string, de
 	c.App.ImageHosts = strings.TrimSpace(imageHosts)
 	c.App.WSOrigins = strings.TrimSpace(wsOrigins)
 	c.App.Debug = debug
+	return c.saveLocked()
+}
+
+// UpdateCacheSettings persists the Redis-only cache settings. An empty flag
+// is replaced with a unique identifier so multiple sites sharing one Redis
+// server cannot collide.
+func (c *Config) UpdateCacheSettings(cacheType string, cacheTime int, cacheFlag, cacheCore, cachePage string, cacheTimePage int) error {
+	mu.Lock()
+	defer mu.Unlock()
+
+	if cacheTime <= 0 {
+		cacheTime = 300
+	}
+	if cacheTimePage <= 0 {
+		cacheTimePage = 3600
+	}
+	cacheFlag = strings.TrimSpace(cacheFlag)
+	if cacheFlag == "" {
+		buf := make([]byte, 12)
+		if _, err := rand.Read(buf); err == nil {
+			cacheFlag = hex.EncodeToString(buf)
+		} else {
+			cacheFlag = fmt.Sprintf("cache-%d", time.Now().UnixNano())
+		}
+	}
+
+	c.App.CacheType = "redis"
+	c.App.CacheTime = cacheTime
+	c.App.CacheFlag = cacheFlag
+	c.App.CacheCore = strings.TrimSpace(cacheCore)
+	c.App.CachePage = strings.TrimSpace(cachePage)
+	c.App.CacheTimePage = cacheTimePage
 	return c.saveLocked()
 }
 

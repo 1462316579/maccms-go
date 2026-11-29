@@ -87,13 +87,13 @@
             <div class="layui-tab-item" id="config_tab_weixin">
                 <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configweixin}}">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
-                    {{template "admin/system/config_embed_weixin.html.html" .}}
+                    {{template "admin/system/config_embed_weixin.html" .}}
                 </form>
             </div>
             <div class="layui-tab-item" id="config_tab_pay">
                 <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configpay}}">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
-                    {{template "admin/system/config_embed_pay.html.html" .}}
+                    {{template "admin/system/config_embed_pay.html" .}}
                 </form>
             </div>
         </div>
@@ -105,7 +105,7 @@
 <script type="text/javascript">
     layui.use(['element', 'form', 'layer'], function () {
         var element = layui.element, form = layui.form, layer = layui.layer;
-        var mergeTab = ;
+        var mergeTab = '';
         element.on('tab(tb_conn)', function () {
             $.cookie('config_conn_tab', this.getAttribute('lay-id'));
         });

@@ -1,0 +1,102 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+
+    <div class="my-toolbar-box">
+        <div class="mb10">
+            <form class="layui-form" method="post" action="{{url "comment/reviewdata"}}">
+                <div class="layui-input-inline w100">
+                    <select name="status">
+                        <option value="">{{lang "select_status"}}</option>
+                        <option value="0" {{if eq (index .param "status") "0"}}selected{{end}}>{{lang "reviewed_not"}}</option>
+                        <option value="1" {{if eq (index .param "status") "1"}}selected{{end}}>{{lang "reviewed"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w100">
+                    <select name="mid">
+                        <option value="">{{lang "select_model"}}</option>
+                        <option value="1" {{if eq (index .param "mid") "1"}}selected{{end}}>{{lang "vod"}}</option>
+                        <option value="2" {{if eq (index .param "mid") "2"}}selected{{end}}>{{lang "art"}}</option>
+                        <option value="12" {{if eq (index .param "mid") "12"}}selected{{end}}>{{lang "manga"}}</option>
+                        <option value="13" {{if eq (index .param "mid") "13"}}selected{{end}}>{{lang "drama"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline">
+                    <input type="text" autocomplete="off" placeholder="{{lang "wd"}}" class="layui-input" name="wd" value="{{index .param "wd"}}">
+                </div>
+                <button class="layui-btn mgl-20 j-search">{{lang "btn_search"}}</button>
+            </form>
+        </div>
+
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "comment/del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+            <a data-href="{{url "index/select"}}?tab=comment&col=comment_status&tpl=select_status&url=comment/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status"}}</a>
+        </div>
+    </div>
+
+    <form class="layui-form" method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th width="60">{{lang "id"}}</th>
+                <th width="60">{{lang "model"}}</th>
+                <th width="80">{{lang "score"}}</th>
+                <th width="100">{{lang "status"}}</th>
+                <th>{{lang "content"}}</th>
+                <th width="140">{{lang "opt"}}</th>
+            </tr>
+            </thead>
+            <tbody>
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "comment_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "comment_id"}}</td>
+                <td>{{index $vo "comment_mid"}}</td>
+                <td>{{index $vo "comment_score"}}</td>
+                <td>
+                    {{if eq (toint (index $vo "comment_status")) 0}}
+                    <span class="layui-badge">{{lang "reviewed_not"}}</span>
+                    {{else}}
+                    <span class="layui-badge layui-bg-green">{{lang "reviewed"}}</span>
+                    {{end}}
+                </td>
+                <td>
+                    <div class="c-999 f-12">
+                        <u style="cursor:pointer" class="text-primary">{{index $vo "comment_name"}}</u>
+                        <time>【{{index $vo "comment_time"}}】</time>
+                        <span class="ml-20">UID：{{index $vo "user_id"}}</span>
+                    </div>
+                    <div class="f-12 c-999">{{index $vo "comment_content"}}</div>
+                </td>
+                <td>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "comment/info"}}?comment_id={{index $vo "comment_id"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "comment/del"}}?ids={{index $vo "comment_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+
+        <div id="pages" class="center"></div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+    var curUrl = "{{url "comment/reviewdata"}}?status={{index .param "status"}}&mid={{index .param "mid"}}&wd={{index .param "wd"}}&page=%7Bpage%7D&limit=%7Blimit%7D";
+    layui.use(['laypage', 'layer', 'form'], function () {
+        var laypage = layui.laypage, form = layui.form;
+        laypage.render({
+            elem: 'pages',
+            count: {{.total}},
+            limit: {{.limit}},
+            curr: {{.page}},
+            layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
+            jump: function (obj, first) {
+                if (!first) {
+                    location.href = curUrl.replace('%7Bpage%7D', obj.curr).replace('%7Blimit%7D', obj.limit);
+                }
+            }
+        });
+    });
+</script>

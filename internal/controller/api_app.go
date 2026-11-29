@@ -1101,7 +1101,7 @@ func (c *AppApiController) GetClassify(r *ghttp.Request) {
 
 	total, _ := query.Count()
 	offset := (page - 1) * limit
-	records, err := query.Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits", "type_id", "vod_isend", "vod_serial", "vod_area", "vod_year", "vod_lang", "vod_actor", "vod_director", "vod_content", "vod_play_from", "vod_play_url", "vod_play_server", "vod_play_note").
+	records, err := query.Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits", "type_id", "vod_isend", "vod_serial", "vod_area", "vod_year", "vod_lang", "vod_actor", "vod_director", "vod_content", "vod_score", "vod_score_all", "vod_score_num", "vod_play_from", "vod_play_url", "vod_play_server", "vod_play_note").
 		OrderDesc("vod_time").
 		Limit(limit).Offset(offset).
 		All()
@@ -1122,6 +1122,8 @@ func (c *AppApiController) GetClassify(r *ghttp.Request) {
 				"vod_year":      record["vod_year"],
 				"vod_lang":      record["vod_lang"],
 				"vod_score":     gconv.Float64(record["vod_score"]),
+				"vod_score_all": gconv.Int(record["vod_score_all"]),
+				"vod_score_num": gconv.Int(record["vod_score_num"]),
 				"comment_count": gconv.Int(record["comment_count"]),
 			})
 		}
@@ -1182,6 +1184,9 @@ func (c *AppApiController) GetVideoDetail(r *ghttp.Request) {
 	vodData := gconv.Map(record)
 	// APP uses rec as the schedule/recommendation alias of vod_level.
 	vodData["rec"] = gconv.Int(record["vod_level"])
+	vodData["vod_score"] = gconv.Float64(record["vod_score"])
+	vodData["vod_score_all"] = gconv.Int(record["vod_score_all"])
+	vodData["vod_score_num"] = gconv.Int(record["vod_score_num"])
 
 	// Parse play URLs
 	playFrom := gconv.String(record["vod_play_from"])
@@ -1461,7 +1466,7 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 	offset := (page - 1) * limit
 	records, err := model.
 		Fields("comment_id", "comment_pid", "user_id", "comment_name",
-			"comment_content", "comment_time", "comment_up", "comment_down", "comment_reply").
+			"comment_content", "comment_time", "comment_up", "comment_down", "comment_reply", "comment_score").
 		OrderDesc("comment_time").
 		Limit(limit).Offset(offset).
 		All()
@@ -1482,6 +1487,7 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 				"comment_up":      gconv.Int(record["comment_up"]),
 				"comment_down":    gconv.Int(record["comment_down"]),
 				"comment_reply":   gconv.Int(record["comment_reply"]),
+				"comment_score":   gconv.Int(record["comment_score"]),
 				"user_portrait":   "",
 				"replies":         []interface{}{},
 			})
@@ -3749,7 +3755,7 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 
 	fields := []any{
 		"vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time",
-		"vod_hits", "vod_score", "type_id", "vod_isend", "vod_serial",
+		"vod_hits", "vod_score", "vod_score_all", "vod_score_num", "type_id", "vod_isend", "vod_serial",
 		"vod_area", "vod_year", "vod_lang",
 	}
 	switch sort {
@@ -3789,6 +3795,8 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 				"vod_year":      record["vod_year"],
 				"vod_lang":      record["vod_lang"],
 				"vod_score":     gconv.Float64(record["vod_score"]),
+				"vod_score_all": gconv.Int(record["vod_score_all"]),
+				"vod_score_num": gconv.Int(record["vod_score_num"]),
 				"comment_count": gconv.Int(record["comment_count"]),
 			})
 		}

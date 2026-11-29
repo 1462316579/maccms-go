@@ -19,6 +19,8 @@ type VodItem struct {
 	VodTime      string `json:"vod_time"            dc:"更新时间"`
 	VodRemarks   string `json:"vod_remarks"         dc:"备注"`
 	VodScore     string `json:"vod_score"           dc:"评分"`
+	VodScoreAll  int    `json:"vod_score_all"       dc:"评分总分"`
+	VodScoreNum  int    `json:"vod_score_num"       dc:"评分人数"`
 	VodArea      string `json:"vod_area"            dc:"地区"`
 	VodYear      string `json:"vod_year"            dc:"年份"`
 	VodClass     string `json:"vod_class"           dc:"分类标签"`

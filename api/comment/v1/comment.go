@@ -6,15 +6,16 @@ import "github.com/gogf/gf/v2/frame/g"
 
 // CommentListItem 评论列表项
 type CommentListItem struct {
-	CommentId      int64                  `json:"comment_id"      dc:"评论ID"`
-	CommentMid     int                    `json:"comment_mid"     dc:"模块ID"`
-	CommentRid     int                    `json:"comment_rid"     dc:"资源ID"`
-	CommentPid     int                    `json:"comment_pid"     dc:"父评论ID"`
-	CommentContent string                 `json:"comment_content" dc:"评论内容"`
-	CommentTime    int64                  `json:"comment_time"    dc:"评论时间"`
-	UserId         int                    `json:"user_id"         dc:"用户ID"`
-	CommentName    string                 `json:"comment_name"    dc:"评论人名称"`
-	UserPortrait   string                 `json:"user_portrait"   dc:"用户头像"`
+	CommentId      int64                    `json:"comment_id"      dc:"评论ID"`
+	CommentMid     int                      `json:"comment_mid"     dc:"模块ID"`
+	CommentRid     int                      `json:"comment_rid"     dc:"资源ID"`
+	CommentPid     int                      `json:"comment_pid"     dc:"父评论ID"`
+	CommentContent string                   `json:"comment_content" dc:"评论内容"`
+	CommentScore   int                      `json:"comment_score"   dc:"影评分值(1-10)，0为普通评论"`
+	CommentTime    int64                    `json:"comment_time"    dc:"评论时间"`
+	UserId         int                      `json:"user_id"         dc:"用户ID"`
+	CommentName    string                   `json:"comment_name"    dc:"评论人名称"`
+	UserPortrait   string                   `json:"user_portrait"   dc:"用户头像"`
 	Sub            []map[string]interface{} `json:"sub"           dc:"子评论"`
 }
 
@@ -46,17 +47,17 @@ type GetListReq struct {
 }
 
 type GetListRes struct {
-	Code int              `json:"code"`
-	Msg  string           `json:"msg"`
-	Info CommentListInfo  `json:"info"`
+	Code int             `json:"code"`
+	Msg  string          `json:"msg"`
+	Info CommentListInfo `json:"info"`
 }
 
 // SubmitReq 提交评论
 type SubmitReq struct {
-	g.Meta   `path:"/comment/submit" method:"post" tags:"Comment" summary:"提交评论"`
-	Mid      int    `json:"mid"     v:"required" dc:"模块ID"`
-	Rid      int    `json:"rid"                  dc:"资源ID"`
-	Content  string `json:"content" v:"required" dc:"评论内容"`
+	g.Meta  `path:"/comment/submit" method:"post" tags:"Comment" summary:"提交评论"`
+	Mid     int    `json:"mid"     v:"required" dc:"模块ID"`
+	Rid     int    `json:"rid"                  dc:"资源ID"`
+	Content string `json:"content" v:"required" dc:"评论内容"`
 }
 
 type SubmitRes struct {
@@ -83,7 +84,7 @@ type DiggReq struct {
 }
 
 type DiggRes struct {
-	Code int               `json:"code"`
-	Msg  string            `json:"msg"`
-	Data CommentDiggData   `json:"data"`
+	Code int             `json:"code"`
+	Msg  string          `json:"msg"`
+	Data CommentDiggData `json:"data"`
 }

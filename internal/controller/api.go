@@ -3,6 +3,7 @@ package controller
 import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/consts"
@@ -387,6 +388,9 @@ func getMenuItems() []g.Map {
 		if sub, ok := menu["sub"].([]map[string]interface{}); ok {
 			var subList []g.Map
 			for _, s := range sub {
+				if show, ok := s["show"]; ok && gconv.Int(show) != 1 {
+					continue
+				}
 				subItem := g.Map{
 					"name":       s["name"],
 					"controller": s["controller"],

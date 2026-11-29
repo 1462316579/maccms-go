@@ -151,8 +151,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--站群删除", "controller": "domain", "action": "del"},
 			{"show": 0, "name": "--站群导出", "controller": "domain", "action": "export"},
 			{"show": 0, "name": "--站群导入", "controller": "domain", "action": "import"},
-			{"show": 1, "name": "API 文档", "controller": "api_doc", "action": "index"},
-			{"show": 0, "name": "--OpenAPI 规范", "controller": "api_doc", "action": "openapi"},
 		},
 	},
 	{
@@ -174,6 +172,7 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--留言删除", "controller": "gbook", "action": "del"},
 			{"show": 0, "name": "--留言状态", "controller": "gbook", "action": "field"},
 			{"show": 1, "name": "评论管理", "controller": "comment", "action": "data"},
+			{"show": 1, "name": "影评管理", "controller": "comment", "action": "review"},
 			{"show": 0, "name": "--评论信息维护", "controller": "comment", "action": "info"},
 			{"show": 0, "name": "--评论删除", "controller": "comment", "action": "del"},
 			{"show": 0, "name": "--评论状态", "controller": "comment", "action": "field"},

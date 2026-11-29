@@ -195,7 +195,7 @@ func (c *InstallController) step6(r *ghttp.Request) {
 
 	enabled := r.Get("redis_enabled").Int()
 	if enabled != 1 {
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "Redis未启用，跳过测试"})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "Go 版本仅支持 Redis 缓存，请启用 Redis"})
 		return
 	}
 
@@ -270,7 +270,7 @@ func (c *InstallController) step5(r *ghttp.Request) {
 	cfg.Database.Database = gconv.String(dbConfig["database"])
 	cfg.Database.Prefix = gconv.String(dbConfig["prefix"])
 
-	// Get Redis config from session (optional)
+	// Redis is mandatory for the Go build's hot-data cache.
 	redisConfig := r.Session.MustGet("install_redis").Map()
 	if redisConfig != nil {
 		cfg.Redis.Enabled = gconv.Bool(redisConfig["enabled"])
@@ -279,6 +279,16 @@ func (c *InstallController) step5(r *ghttp.Request) {
 		cfg.Redis.Password = gconv.String(redisConfig["password"])
 		cfg.Redis.DB = gconv.Int(redisConfig["db"])
 	}
+	if !cfg.Redis.Enabled {
+		cfg.Redis.Enabled = true
+	}
+	if cfg.Redis.Host == "" {
+		cfg.Redis.Host = "127.0.0.1"
+	}
+	if cfg.Redis.Port <= 0 {
+		cfg.Redis.Port = 6379
+	}
+	_ = cfg.UpdateCacheSettings("redis", 300, "", "", "", 3600)
 
 	// Go 后台账号来自授权中心，不再创建本地管理员；使用默认/已配置授权地址。
 	if strings.TrimSpace(cfg.Auth.URL) == "" {

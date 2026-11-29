@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"maccms-go/internal/config"
 )
 
 var (
@@ -51,8 +54,23 @@ func IsRedisAvailable() bool {
 // caches were removed because APP tokens are stateless HMAC tokens; caching
 // them would only create a second source of truth that nobody reads.
 
-const hotDataCachePrefix = "hot:"
-const hotDataCacheTTL = 5 * time.Minute
+// hotDataCacheKey and hotDataTTL read the values saved in 网站参数 so changing
+// cache_flag or cache_time takes effect without recompiling.
+func hotDataCacheKey(key string) string {
+	flag := strings.TrimSpace(config.GetInstance().App.CacheFlag)
+	if flag == "" {
+		flag = "hot"
+	}
+	return flag + ":" + key
+}
+
+func hotDataTTL() time.Duration {
+	seconds := config.GetInstance().App.CacheTime
+	if seconds <= 0 {
+		seconds = 300
+	}
+	return time.Duration(seconds) * time.Second
+}
 
 // CacheHotData caches frequently accessed data.
 func CacheHotData(key string, data interface{}) error {
@@ -63,7 +81,7 @@ func CacheHotData(key string, data interface{}) error {
 	if err != nil {
 		return err
 	}
-	return redisClient.Set(redisCtx, hotDataCachePrefix+key, jsonData, hotDataCacheTTL).Err()
+	return redisClient.Set(redisCtx, hotDataCacheKey(key), jsonData, hotDataTTL()).Err()
 }
 
 // GetHotData retrieves cached hot data.
@@ -71,7 +89,7 @@ func GetHotData(key string, dest interface{}) error {
 	if !IsRedisAvailable() {
 		return fmt.Errorf("redis not available")
 	}
-	data, err := redisClient.Get(redisCtx, hotDataCachePrefix+key).Result()
+	data, err := redisClient.Get(redisCtx, hotDataCacheKey(key)).Result()
 	if err != nil {
 		return err
 	}
@@ -83,5 +101,5 @@ func InvalidateHotData(key string) error {
 	if !IsRedisAvailable() {
 		return nil
 	}
-	return redisClient.Del(redisCtx, hotDataCachePrefix+key).Err()
+	return redisClient.Del(redisCtx, hotDataCacheKey(key)).Err()
 }

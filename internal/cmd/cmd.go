@@ -462,6 +462,10 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					})
 
 					// 资源、链接与播放
+					adminGroup.ALL("/system/configupload", func(r *ghttp.Request) {
+						ctrl := controller.NewAdminController()
+						ctrl.ConfigUpload(r)
+					})
 					adminGroup.ALL("/system/configplay", func(r *ghttp.Request) {
 						ctrl := controller.NewAdminController()
 						ctrl.ConfigPlay(r)
@@ -542,13 +546,17 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						ctrl := controller.NewAdminController()
 						ctrl.Timming(r)
 					})
+					adminGroup.ALL("/timming/save", func(r *ghttp.Request) {
+						ctrl := controller.NewAdminController()
+						ctrl.TimmingSave(r)
+					})
 					adminGroup.ALL("/timming/del", func(r *ghttp.Request) {
 						ctrl := controller.NewAdminController()
-						ctrl.Timming(r)
+						ctrl.TimmingDel(r)
 					})
 					adminGroup.ALL("/timming/field", func(r *ghttp.Request) {
 						ctrl := controller.NewAdminController()
-						ctrl.Timming(r)
+						ctrl.TimmingField(r)
 					})
 
 					// 站群管理
@@ -1008,6 +1016,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					// 评论管理
 					adminGroup.ALL("/comment/index", func(r *ghttp.Request) { controller.NewCommentController().Data(r) })
 					adminGroup.ALL("/comment/data", func(r *ghttp.Request) { controller.NewCommentController().Data(r) })
+					adminGroup.ALL("/comment/review", func(r *ghttp.Request) { controller.NewCommentController().ReviewData(r) })
+					adminGroup.ALL("/comment/reviewdata", func(r *ghttp.Request) { controller.NewCommentController().ReviewData(r) })
 					adminGroup.ALL("/comment/info", func(r *ghttp.Request) { controller.NewCommentController().Info(r) })
 					adminGroup.ALL("/comment/save", func(r *ghttp.Request) { controller.NewCommentController().Save(r) })
 					adminGroup.ALL("/comment/del", func(r *ghttp.Request) { controller.NewCommentController().Del(r) })

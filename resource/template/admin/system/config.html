@@ -136,11 +136,8 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/config/cache_type"}}</label>
                         <div class="layui-input-block">
-                            <select name="cache_type">
-                                <option value="file" {{if eq (printf "%v" .config.app.cache_type) "file"}}selected{{end}}>File</option>
-                                <option value="redis" {{if eq (printf "%v" .config.app.cache_type) "redis"}}selected{{end}}>Redis</option>
-                                <option value="memcache" {{if eq (printf "%v" .config.app.cache_type) "memcache"}}selected{{end}}>Memcache</option>
-                            </select>
+                            <input type="hidden" name="cache_type" value="redis">
+                            <input type="text" class="layui-input" value="Redis" disabled>
                         </div>
                     </div>
                     <div class="layui-form-item">
