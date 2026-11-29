@@ -2121,7 +2121,7 @@ func (c *IdsappController) FeedbackFormSave(r *ghttp.Request) {
 	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
 }
 
-// ─── 配置保存方法（页面设置子表单） ──────────────────────────
+// ─── 配置保存方法（各配置子表单） ────────────────────────────
 
 // SaveVipPointsForm 保存积分配置。表单字段名与查看页一致（user_*），不再额外加前缀。
 func (c *IdsappController) SaveVipPointsForm(r *ghttp.Request) {
