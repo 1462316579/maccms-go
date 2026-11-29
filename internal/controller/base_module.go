@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gfile"
-	"github.com/gogf/gf/v2/database/gdb"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
@@ -181,7 +181,9 @@ func (c *TopicController) Save(r *ghttp.Request) {
 func (c *TopicController) Del(r *ghttp.Request) { baseHandleDel(r, "topic", "topic_id") }
 
 // Field 批量状态
-func (c *TopicController) Field(r *ghttp.Request) { baseHandleField(r, "topic", "topic_id", "topic_status") }
+func (c *TopicController) Field(r *ghttp.Request) {
+	baseHandleField(r, "topic", "topic_id", "topic_status")
+}
 
 // ===================== 友链管理 (Link) =====================
 
@@ -219,9 +221,9 @@ func (c *LinkController) Save(r *ghttp.Request) {
 	}
 	id := r.Get("link_id").String()
 	fields := g.Map{
-		"link_name": r.Get("link_name").String(),
-		"link_url":  r.Get("link_url").String(),
-		"link_sort": r.Get("link_sort").String(),
+		"link_name":   r.Get("link_name").String(),
+		"link_url":    r.Get("link_url").String(),
+		"link_sort":   r.Get("link_sort").String(),
 		"link_status": r.Get("link_status").String(),
 	}
 	if id == "" {
@@ -236,7 +238,9 @@ func (c *LinkController) Save(r *ghttp.Request) {
 func (c *LinkController) Del(r *ghttp.Request) { baseHandleDel(r, "link", "link_id") }
 
 // Batch 批量
-func (c *LinkController) Batch(r *ghttp.Request) { baseHandleField(r, "link", "link_id", "link_status") }
+func (c *LinkController) Batch(r *ghttp.Request) {
+	baseHandleField(r, "link", "link_id", "link_status")
+}
 
 // ===================== 留言管理 (Gbook) =====================
 
@@ -372,7 +376,9 @@ func (c *CommentController) Save(r *ghttp.Request) {
 func (c *CommentController) Del(r *ghttp.Request) { baseHandleDel(r, "comment", "comment_id") }
 
 // Field 批量状态
-func (c *CommentController) Field(r *ghttp.Request) { baseHandleField(r, "comment", "comment_id", "status") }
+func (c *CommentController) Field(r *ghttp.Request) {
+	baseHandleField(r, "comment", "comment_id", "status")
+}
 
 // Blacklist 黑名单关键字（extra/blacks.php 的 black_keyword_list）
 func (c *CommentController) Blacklist(r *ghttp.Request) {
@@ -518,7 +524,9 @@ func (c *ChatroomController) Data(r *ghttp.Request) {
 func (c *ChatroomController) Del(r *ghttp.Request) { baseHandleDel(r, "chatroom", "chat_id") }
 
 // Field 状态
-func (c *ChatroomController) Field(r *ghttp.Request) { baseHandleField(r, "chatroom", "chat_id", "status") }
+func (c *ChatroomController) Field(r *ghttp.Request) {
+	baseHandleField(r, "chatroom", "chat_id", "status")
+}
 
 // ===================== 弹幕管理 (Danmaku) =====================
 
@@ -554,7 +562,9 @@ func (c *DanmakuController) Data(r *ghttp.Request) {
 func (c *DanmakuController) Del(r *ghttp.Request) { baseHandleDel(r, "danmaku", "danmaku_id") }
 
 // Field 状态
-func (c *DanmakuController) Field(r *ghttp.Request) { baseHandleField(r, "danmaku", "danmaku_id", "status") }
+func (c *DanmakuController) Field(r *ghttp.Request) {
+	baseHandleField(r, "danmaku", "danmaku_id", "status")
+}
 
 // ===================== 任务管理 (Task) =====================
 
@@ -566,7 +576,7 @@ func NewTaskController() *TaskController { return &TaskController{} }
 func (c *TaskController) Data(r *ghttp.Request) {
 	where := g.Map{}
 	if status := r.Get("status").String(); status != "" {
-		where["status"] = status
+		where["task_status"] = status
 	}
 	if typ := r.Get("type").String(); typ != "" {
 		where["task_type"] = typ
@@ -599,11 +609,20 @@ func (c *TaskController) Save(r *ghttp.Request) {
 	}
 	id := r.Get("task_id").String()
 	fields := g.Map{
-		"name":      r.Get("name").String(),
-		"action":    r.Get("action").String(),
-		"status":    r.Get("status").String(),
-		"task_type": r.Get("task_type").String(),
-		"task_sort": r.Get("task_sort").String(),
+		"task_name":   r.Get("task_name").String(),
+		"task_action": r.Get("task_action").String(),
+		"task_status": r.Get("task_status").String(),
+		"task_type":   r.Get("task_type").String(),
+		"task_sort":   r.Get("task_sort").String(),
+		"task_desc":   r.Get("task_desc").String(),
+		"task_points": r.Get("task_points").String(),
+		"task_target": r.Get("task_target").String(),
+	}
+	if fields["task_status"] == "" {
+		fields["task_status"] = "1"
+	}
+	if fields["task_type"] == "" {
+		fields["task_type"] = "1"
 	}
 	if id == "" {
 		_, _ = db.Model(baseTableName("task")).Data(fields).Insert()
@@ -617,7 +636,9 @@ func (c *TaskController) Save(r *ghttp.Request) {
 func (c *TaskController) Del(r *ghttp.Request) { baseHandleDel(r, "task", "task_id") }
 
 // Field 批量状态
-func (c *TaskController) Field(r *ghttp.Request) { baseHandleField(r, "task", "task_id", "status") }
+func (c *TaskController) Field(r *ghttp.Request) {
+	baseHandleField(r, "task", "task_id", "task_status")
+}
 
 // Log 任务执行日志（对齐 PHP Task::log）
 func (c *TaskController) Log(r *ghttp.Request) {
@@ -647,7 +668,7 @@ func NewSignMilestoneController() *SignMilestoneController { return &SignMilesto
 func (c *SignMilestoneController) Data(r *ghttp.Request) {
 	where := g.Map{}
 	if status := r.Get("status").String(); status != "" {
-		where["status"] = status
+		where["milestone_status"] = status
 	}
 	baseRenderList(r, "admin/sign_milestone/index.html", "sign_milestone", where, "milestone_sort asc, milestone_days asc", []string{"status"}, nil)
 }
@@ -673,9 +694,15 @@ func (c *SignMilestoneController) Save(r *ghttp.Request) {
 	}
 	id := r.Get("milestone_id").String()
 	fields := g.Map{
-		"milestone_days": r.Get("milestone_days").String(),
-		"milestone_sort": r.Get("milestone_sort").String(),
-		"status":         r.Get("status").String(),
+		"milestone_name":   r.Get("milestone_name").String(),
+		"milestone_days":   r.Get("milestone_days").String(),
+		"milestone_points": r.Get("milestone_points").String(),
+		"milestone_desc":   r.Get("milestone_desc").String(),
+		"milestone_sort":   r.Get("milestone_sort").String(),
+		"milestone_status": r.Get("milestone_status").String(),
+	}
+	if fields["milestone_status"] == "" {
+		fields["milestone_status"] = "1"
 	}
 	if id == "" {
 		_, _ = db.Model(baseTableName("sign_milestone")).Data(fields).Insert()
@@ -686,10 +713,14 @@ func (c *SignMilestoneController) Save(r *ghttp.Request) {
 }
 
 // Del 删除
-func (c *SignMilestoneController) Del(r *ghttp.Request) { baseHandleDel(r, "sign_milestone", "milestone_id") }
+func (c *SignMilestoneController) Del(r *ghttp.Request) {
+	baseHandleDel(r, "sign_milestone", "milestone_id")
+}
 
 // Field 状态
-func (c *SignMilestoneController) Field(r *ghttp.Request) { baseHandleField(r, "sign_milestone", "milestone_id", "status") }
+func (c *SignMilestoneController) Field(r *ghttp.Request) {
+	baseHandleField(r, "sign_milestone", "milestone_id", "milestone_status")
+}
 
 // ===================== 附件管理 (Annex) =====================
 
