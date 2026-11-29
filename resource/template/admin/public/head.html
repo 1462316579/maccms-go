@@ -73,4 +73,96 @@
         Array.prototype.forEach.call(document.querySelectorAll('form'), addFormToken);
     });
 })();
+
+// Authorization-center backend release popup. Checked once per browser
+// session per version, so it does not interrupt every admin page navigation.
+(function () {
+    var path = location.pathname || '';
+    if (path.indexOf('/admin') !== 0 || /\/admin\/index\/login/.test(path)) return;
+    if (!window.fetch) return;
+
+    function esc(s) {
+        var d = document.createElement('div');
+        d.textContent = s == null ? '' : String(s);
+        return d.innerHTML;
+    }
+
+    function showUpdate(layer, info) {
+        var version = esc(info.version || '');
+        var notes = esc(info.notes || '暂无更新说明').replace(/\r?\n/g, '<br>');
+        var published = esc(info.published_at || '');
+        var force = !!info.force;
+        var html = '<div style="padding:24px 28px;font-family:system-ui,-apple-system,BlinkMacSystemFont,\'Segoe UI\',sans-serif;">' +
+            '<div style="font-size:20px;font-weight:600;color:#1f2937;margin-bottom:10px;">发现新版本</div>' +
+            '<div style="color:#64748b;font-size:14px;margin-bottom:18px;">当前版本 <code>' + esc(info.current || '') + '</code>　最新版本 <strong style="color:#dc2626;">' + version + '</strong>' + (published ? '　发布时间 ' + published : '') + '</div>' +
+            '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;max-height:220px;overflow:auto;line-height:1.7;color:#475569;">' + notes + '</div>' +
+            '<div style="margin-top:12px;color:#b45309;font-size:13px;">点击下载后将自动更新数据库、覆盖旧程序并重启服务，期间网站可能短暂不可用。</div>' +
+            '<div style="margin-top:20px;text-align:right;">' +
+            (force ? '' : '<button type="button" id="mac_auth_update_later" class="layui-btn layui-btn-primary">稍后提醒</button> ') +
+            '<button type="button" id="mac_auth_update_download" class="layui-btn" style="background:#16a34a;">立即下载更新</button>' +
+            '</div></div>';
+
+        layer.open({
+            type: 1,
+            title: '后端程序更新',
+            area: ['560px', 'auto'],
+            content: html,
+            success: function (layero) {
+                var later = layero.find('#mac_auth_update_later');
+                var download = layero.find('#mac_auth_update_download');
+                if (later.length) {
+                    later.on('click', function () {
+                        try { sessionStorage.setItem('mac_auth_update_skip_' + info.version, String(Date.now())); } catch (e) {}
+                        layer.closeAll('page');
+                    });
+                }
+                download.on('click', function () {
+                    download.prop('disabled', true).text('正在下载并更新...');
+                    fetch((window.ADMIN_PATH || '/admin') + '/system/auth_update_install', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ version: info.version })
+                    }).then(function (res) { return res.json(); }).then(function (res) {
+                        if (res && res.code === 1) {
+                            try { sessionStorage.setItem('mac_auth_update_done_' + info.version, '1'); } catch (e) {}
+                            download.text('更新完成，正在重启...');
+                            layer.msg(res.msg || '更新成功，服务即将重启', { icon: 1, time: 4000 });
+                            setTimeout(function () { location.reload(); }, 6000);
+                        } else {
+                            download.prop('disabled', false).text('立即下载更新');
+                            layer.alert((res && res.msg) || '更新失败', { icon: 2, title: '更新失败' });
+                        }
+                    }).catch(function (err) {
+                        download.prop('disabled', false).text('立即下载更新');
+                        layer.alert('更新请求失败：' + (err && err.message ? err.message : err), { icon: 2, title: '更新失败' });
+                    });
+                });
+            }
+        });
+    }
+
+    function checkUpdate(layer) {
+        fetch((window.ADMIN_PATH || '/admin') + '/system/auth_update_check', {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' },
+            credentials: 'same-origin'
+        }).then(function (res) { return res.json(); }).then(function (res) {
+            if (!res || res.code !== 1 || !res.data || !res.data.has_update || !res.data.version) return;
+            var version = res.data.version;
+            try {
+                if (sessionStorage.getItem('mac_auth_update_done_' + version) === '1') return;
+                if (sessionStorage.getItem('mac_auth_update_seen_' + version) === '1') return;
+                var skipped = Number(sessionStorage.getItem('mac_auth_update_skip_' + version) || 0);
+                if (skipped && Date.now() - skipped < 24 * 3600 * 1000) return;
+                sessionStorage.setItem('mac_auth_update_seen_' + version, '1');
+            } catch (e) {}
+            res.data.current = res.data.current || '';
+            showUpdate(layer, res.data);
+        }).catch(function () {});
+    }
+
+    if (window.layui && window.layui.use) {
+        layui.use(['layer'], function () { setTimeout(function () { checkUpdate(layui.layer); }, 600); });
+    }
+})();
 </script>

@@ -593,31 +593,37 @@ func (m *HotUpdateManager) GetStatus() HotUpdateStatus {
 }
 
 // ApplyPendingUpdate replaces the current executable with the staged one from
-// updates/pending/, and then triggers a
-// restart.
+// updates/pending/, and then triggers a restart.
 func (m *HotUpdateManager) ApplyPendingUpdate() error {
-	dir := pendingDir()
-	entries, err := os.ReadDir(dir)
+	stagedPath, err := findPendingExecutable()
 	if err != nil {
-		return fmt.Errorf("read pending dir: %v", err)
+		return err
 	}
+	return m.ApplyStagedUpdate(stagedPath)
+}
 
-	var stagedPath string
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		if isExeFile(e.Name()) {
-			stagedPath = filepath.Join(dir, e.Name())
-			break
-		}
+// ApplyStagedUpdate applies a specific staged file. It is used by the
+// authorization-center updater after the release has been downloaded and its
+// SQL updates have been applied. The file does not need an .exe suffix, which
+// keeps the filesystem watcher from racing the database update step.
+func (m *HotUpdateManager) ApplyStagedUpdate(stagedPath string) error {
+	if strings.TrimSpace(stagedPath) == "" {
+		return fmt.Errorf("staged update path is empty")
 	}
-	if stagedPath == "" {
-		return fmt.Errorf("no staged update found in %s", dir)
+	if _, err := os.Stat(stagedPath); err != nil {
+		return fmt.Errorf("staged update not found: %v", err)
 	}
 
 	ctx := gctx.New()
-	g.Log().Infof(ctx, "[HotUpdate] applying pending update from %s", stagedPath)
+	g.Log().Infof(ctx, "[HotUpdate] applying staged update from %s", stagedPath)
+
+	// Keep a copy of the old executable for rollback. On Windows
+	// replaceExecutable additionally leaves a .old file.
+	if backup, err := backupCurrentExecutable(); err != nil {
+		g.Log().Warningf(ctx, "[HotUpdate] backup old executable failed: %v", err)
+	} else {
+		g.Log().Infof(ctx, "[HotUpdate] old executable backed up to %s", backup)
+	}
 
 	// Replace the on-disk running executable with the staged one. This does
 	// not touch the currently running process's in-memory image.
@@ -628,17 +634,13 @@ func (m *HotUpdateManager) ApplyPendingUpdate() error {
 		return fmt.Errorf("replace executable: %v", err)
 	}
 
-	// Remove the staged file from updates/pending/ immediately after a
-	// successful replace. Without this, the NEW process (which is spawned
-	// during TriggerRestart and uses the now-replaced on-disk exe as its
-	// image) still sees a staged exe on its next poll/watch tick and would
-	// replace + restart AGAIN, creating an infinite restart loop.
+	// Remove the staged file immediately after a successful replace. Without
+	// this, the NEW process would see the same staged file and restart again.
 	_ = os.Remove(stagedPath)
 
-	// Do NOT run migrations here: this function still executes the OLD binary's
-	// in-memory code, which cannot know about migrations added by the new build.
-	// The restarted process runs RunMigrations() during startup and writes
-	// runtime/migration_status.json. That is the only reliable migration path.
+	// Do NOT run built-in migrations here: this function still executes the
+	// OLD binary's in-memory code. Release SQL is executed by the caller
+	// before this method runs; built-in migrations run on process startup.
 
 	m.mu.Lock()
 	m.status.PendingUpdate = false
@@ -647,6 +649,54 @@ func (m *HotUpdateManager) ApplyPendingUpdate() error {
 	m.mu.Unlock()
 
 	return m.TriggerRestart()
+}
+
+func findPendingExecutable() (string, error) {
+	dir := pendingDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", fmt.Errorf("read pending dir: %v", err)
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if isExeFile(e.Name()) {
+			return filepath.Join(dir, e.Name()), nil
+		}
+	}
+	return "", fmt.Errorf("no staged update found in %s", dir)
+}
+
+func backupCurrentExecutable() (string, error) {
+	currentExe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	src, err := os.Open(currentExe)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+
+	dir := filepath.Join(filepath.Dir(currentExe), "updates", "backup")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	name := fmt.Sprintf("%s-%s.bak", filepath.Base(currentExe), time.Now().Format("20060102_150405"))
+	dstPath := filepath.Join(dir, name)
+	dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0755)
+	if err != nil {
+		return "", err
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		return "", err
+	}
+	if err := dst.Close(); err != nil {
+		return "", err
+	}
+	return dstPath, nil
 }
 
 // TriggerRestart triggers a zero-downtime restart. The platform-specific

@@ -537,6 +537,14 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						ctrl.ConfigPush(r)
 					})
 
+					// 授权中心发布的后端程序更新（弹窗检查 + 下载覆盖 + 自动重启）
+					adminGroup.ALL("/system/auth_update_check", func(r *ghttp.Request) {
+						controller.NewAuthUpdateController().Check(r)
+					})
+					adminGroup.ALL("/system/auth_update_install", func(r *ghttp.Request) {
+						controller.NewAuthUpdateController().Install(r)
+					})
+
 					// 调度任务
 					adminGroup.ALL("/timming/index", func(r *ghttp.Request) {
 						ctrl := controller.NewAdminController()
