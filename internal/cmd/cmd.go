@@ -2417,6 +2417,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.POST("/v1/user/like", appApi.LikeVideo)
 				group.GET("/v1/user/isfavorite", appApi.IsFavorite)
 				group.POST("/v1/user/watching", appApi.GetWatchingCount)
+				group.GET("/v1/user/messages", appApi.GetUserMessages)
+				group.GET("/v1/user/feedback", appApi.GetUserFeedback)
 
 				// Schedule & danmaku
 				group.GET("/v1/schedule", appApi.GetSchedule)

@@ -2289,6 +2289,113 @@ func (c *AppApiController) SubmitUserFind(r *ghttp.Request) {
 	c.writeAppJSON(r, 1, "提交成功", nil)
 }
 
+// GetUserMessages GET /v1/user/messages?type=reply|like|system
+func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "未登录", "data": g.Map{"list": []interface{}{}, "total": 0}})
+		return
+	}
+	msgType := strings.TrimSpace(r.Get("type").String())
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page < 1 { page = 1 }
+	if limit <= 0 || limit > 50 { limit = 20 }
+	offset := (page - 1) * limit
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败", "data": g.Map{"list": []interface{}{}, "total": 0}})
+		return
+	}
+	cfg := config.GetInstance()
+	list := make([]g.Map, 0)
+	total := 0
+
+	switch msgType {
+	case "reply":
+		// Replies to my comments: comments where pid is my comment
+		myCommentIDs := []int{}
+		rows, _ := db.Model(cfg.Database.Prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
+		for _, row := range rows { myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"])) }
+		if len(myCommentIDs) > 0 {
+			m := db.Model(cfg.Database.Prefix+"comment").WhereIn("comment_pid", myCommentIDs).Where("user_id <>", userID).Where("comment_status", 1)
+			total, _ = m.Count()
+			records, _ := m.Fields("comment_id,comment_content,comment_name,user_id,comment_time,comment_rid,comment_pid").OrderDesc("comment_time").Limit(limit).Offset(offset).All()
+			for _, rec := range records {
+				list = append(list, g.Map{"id": rec["comment_id"], "title": gconv.String(rec["comment_name"]) + " 回复了你", "content": rec["comment_content"], "create_time": rec["comment_time"], "vod_id": rec["comment_rid"]})
+			}
+		}
+	case "like":
+		// Likes on my comments: mac_user_digg digg_type=2 on my comment ids
+		myCommentIDs := []int{}
+		rows, _ := db.Model(cfg.Database.Prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
+		for _, row := range rows { myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"])) }
+		if len(myCommentIDs) > 0 {
+			m := db.Model(cfg.Database.Prefix+"user_digg").WhereIn("vod_id", myCommentIDs).Where("digg_type", 2).Where("user_id <>", userID)
+			total, _ = m.Count()
+			records, _ := m.Fields("id,user_id,vod_id,create_time").OrderDesc("create_time").Limit(limit).Offset(offset).All()
+			for _, rec := range records {
+				commentRec, _ := db.Model(cfg.Database.Prefix+"comment").Where("comment_id", rec["vod_id"]).Fields("comment_content").One()
+				cmt := ""
+				if commentRec != nil { cmt = gconv.String(commentRec["comment_content"]) }
+				list = append(list, g.Map{"id": rec["id"], "title": "有人赞了你的评论", "content": cmt, "create_time": rec["create_time"]})
+			}
+		}
+	case "system":
+		// System notices: idsapp_user_notice for this user (reply to feedback/request) + task reward placeholder from idsapp_watch_reward_ad_logs? Keep simple: idsapp_user_notice
+		m := db.Model("idsapp_user_notice").Where("user_id", userID)
+		total, _ = m.Count()
+		records, _ := m.OrderDesc("create_time").Limit(limit).Offset(offset).All()
+		for _, rec := range records {
+			title := "系统通知"
+			if gconv.Int(rec["from_type"]) == 1 { title = "反馈回复" }
+			if gconv.Int(rec["from_type"]) == 2 { title = "求片回复" }
+			list = append(list, g.Map{"id": rec["id"], "title": title, "content": rec["reply_content"], "create_time": rec["create_time"], "is_read": rec["is_read"], "reply_link": rec["reply_link"]})
+		}
+	default:
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "type参数错误", "data": g.Map{"list": []interface{}{}, "total": 0}})
+		return
+	}
+
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{"list": list, "total": total, "page": page, "limit": limit}})
+}
+
+// GetUserFeedback GET /v1/user/feedback - current user's feedback records
+func (c *AppApiController) GetUserFeedback(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "未登录", "data": g.Map{"list": []interface{}{}, "total": 0}})
+		return
+	}
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page < 1 { page = 1 }
+	if limit <= 0 || limit > 50 { limit = 20 }
+	offset := (page - 1) * limit
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败", "data": g.Map{"list": []interface{}{}, "total": 0}})
+		return
+	}
+	m := db.Model("idsapp_user_suggest").Where("user_id", userID)
+	total, _ := m.Count()
+	records, _ := m.OrderDesc("create_time").Limit(limit).Offset(offset).All()
+	list := make([]g.Map, 0, len(records))
+	for _, rec := range records {
+		notice, _ := db.Model("idsapp_user_notice").Where("from_id", rec["id"]).Where("from_type", 1).One()
+		reply := ""
+		replyLink := ""
+		if notice != nil {
+			reply = gconv.String(notice["reply_content"])
+			replyLink = gconv.String(notice["reply_link"])
+		}
+		list = append(list, g.Map{"id": rec["id"], "content": rec["content"], "create_time": rec["create_time"], "reply_content": reply, "reply_link": replyLink, "status": func() int { if reply != "" { return 1 }; return 0 }()})
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{"list": list, "total": total, "page": page, "limit": limit}})
+}
+
 // GetXpLv GET /v1/xp_lv - 获取视频等级限制
 func (c *AppApiController) GetXpLv(r *ghttp.Request) {
 	c.writeAppJSON(r, 1, "success", g.Map{
