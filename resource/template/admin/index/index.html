@@ -526,10 +526,7 @@
                 $('iframe[lay-id="' + id + '"]')[0].contentWindow.location.reload(true);
                 return false;
             }
-            if ($('iframe').length >= 10) {
-                layer.msg("{{lang "admin/index/index/menu_max"}}");
-                return false;
-            }
+
             MacTab.add($.trim(that.find('.admin-nav-item__label').text() || that.text()), url, id);
             setSideActive(that);
             event.stopPropagation();

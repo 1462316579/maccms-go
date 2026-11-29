@@ -75,11 +75,36 @@ func CSRFMiddleware(r *ghttp.Request) {
 	r.Middleware.Next()
 }
 
+func isAdminAjaxRequest(r *ghttp.Request) bool {
+	if r.Header.Get("X-Requested-With") != "" {
+		return true
+	}
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	return strings.Contains(accept, "application/json")
+}
+
+func writeAdminAuthError(r *ghttp.Request, msg string) {
+	if isAdminAjaxRequest(r) {
+		r.Response.WriteHeader(http.StatusOK)
+		r.Response.WriteJson(g.Map{"code": 1, "msg": msg})
+		r.ExitAll()
+		return
+	}
+	r.Response.RedirectTo(consts.AdminPath + "/index/login")
+	r.ExitAll()
+}
+
 func AuthMiddleware(r *ghttp.Request) {
 	// Check install.lock first - if not installed, redirect to install page
 	if !utils.IsInstalled() {
 		// Clear session cookies when install.lock is missing
 		r.Session.RemoveAll()
+		if isAdminAjaxRequest(r) {
+			r.Response.WriteHeader(http.StatusOK)
+			r.Response.WriteJson(g.Map{"code": 1, "msg": "系统未安装，请先完成安装"})
+			r.ExitAll()
+			return
+		}
 		r.Response.RedirectTo("/install")
 		r.ExitAll()
 		return
@@ -89,8 +114,7 @@ func AuthMiddleware(r *ghttp.Request) {
 
 	adminID := session.MustGet("admin_id")
 	if adminID == nil {
-		r.Response.RedirectTo(consts.AdminPath + "/index/login")
-		r.ExitAll()
+		writeAdminAuthError(r, "登录已过期，请重新登录")
 		return
 	}
 
@@ -104,8 +128,7 @@ func AuthMiddleware(r *ghttp.Request) {
 	} else if loginIP != currentIP {
 		// IP changed - force re-login
 		session.RemoveAll()
-		r.Response.RedirectTo(consts.AdminPath + "/index/login")
-		r.ExitAll()
+		writeAdminAuthError(r, "登录IP已变化，请重新登录")
 		return
 	}
 

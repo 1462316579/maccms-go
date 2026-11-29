@@ -16,19 +16,19 @@ jobs:
         include:
           - goos: linux
             goarch: amd64
-            output: maccms-go-linux-amd64
+            ext: ""
           - goos: linux
             goarch: arm64
-            output: maccms-go-linux-arm64
+            ext: ""
           - goos: windows
             goarch: amd64
-            output: maccms-go-windows-amd64.exe
+            ext: ".exe"
           - goos: darwin
             goarch: amd64
-            output: maccms-go-darwin-amd64
+            ext: ""
           - goos: darwin
             goarch: arm64
-            output: maccms-go-darwin-arm64
+            ext: ""
 
     steps:
       - uses: actions/checkout@v4
@@ -38,18 +38,24 @@ jobs:
         with:
           go-version: '1.24'
 
+      - name: Set artifact name
+        id: artifact
+        shell: bash
+        run: |
+          echo "name=maccms-${{ matrix.goos }}-${{ github.ref_name }}-${{ matrix.goarch }}${{ matrix.ext }}" >> "$GITHUB_OUTPUT"
+
       - name: Build
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
-          go build -o ${{ matrix.output }} .
+          go build -ldflags="-s -w" -o ${{ steps.artifact.outputs.name }} .
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.output }}
-          path: ${{ matrix.output }}
+          name: ${{ steps.artifact.outputs.name }}
+          path: ${{ steps.artifact.outputs.name }}
 
   release:
     needs: build
