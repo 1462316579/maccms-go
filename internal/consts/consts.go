@@ -9,7 +9,7 @@ import (
 
 const (
 	AppName     = "MacCMS"
-	AppVersion  = "1.0.1"
+	AppVersion  = "1.0.2"
 	DefaultPort = 9290
 
 	InstallLockFile = "install.lock"
