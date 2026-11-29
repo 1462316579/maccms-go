@@ -1573,7 +1573,7 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 					"manga_chapter_note": chapterNote,
 					"manga_time_update":  now,
 				}
-				_, err := db.Model(mangaTable).Where("manga_name", mangaName).Data(updateData).Update()
+				_, err := db.Model(mangaTable).Where("manga_id", record["manga_id"]).Data(updateData).Update()
 				if err == nil {
 					color = "blue"
 					des = "更新成功"
