@@ -116,6 +116,42 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 	})
 }
 
+// cleanupStaleWatchRooms 关闭长时间没有在线连接且不再是 Hub 活跃房间的记录。
+// 服务重启后 DB 的 current_users 可能残留旧值，这里以内存 Hub 为准补一次清理。
+func cleanupStaleWatchRooms(db gdb.DB) {
+	if db == nil {
+		return
+	}
+	now := time.Now().Unix()
+	rows, err := db.Model("idsapp_watch_room").
+		Fields("id").
+		Where("status", 1).
+		WhereLT("update_time", now-60).
+		All()
+	if err != nil {
+		return
+	}
+	for _, row := range rows {
+		roomID := row["id"].Int()
+		if GetWatchRoomHub().GetRoomOnlineCount(roomID) > 0 {
+			continue
+		}
+		db.Model("idsapp_watch_room").
+			Where("id", roomID).
+			Where("status", 1).
+			Update(g.Map{
+				"status":        0,
+				"current_users": 0,
+				"update_time":   now,
+			})
+	}
+}
+
+// watchRoomHasOnlineUsers reports whether the room still has live WS members.
+func watchRoomHasOnlineUsers(roomID int) bool {
+	return GetWatchRoomHub().GetRoomOnlineCount(roomID) > 0
+}
+
 // RoomList returns a list of active rooms.
 // GET /api/v1/watch/rooms
 func (c *WatchRoomApiController) RoomList(r *ghttp.Request) {
@@ -136,8 +172,12 @@ func (c *WatchRoomApiController) RoomList(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
 		return
 	}
+	cleanupStaleWatchRooms(db)
 
-	model := db.Model("idsapp_watch_room").Where("status", 1)
+	// 只展示仍有在线成员的房间；人数归零时 Hub 会把 status 置 0。
+	model := db.Model("idsapp_watch_room").
+		Where("status", 1).
+		Where("current_users >", 0)
 	if vodID > 0 {
 		model = model.Where("vod_id", vodID)
 	}
@@ -152,6 +192,10 @@ func (c *WatchRoomApiController) RoomList(r *ghttp.Request) {
 
 	var list []interface{}
 	for _, record := range records {
+		onlineCount := GetWatchRoomHub().GetRoomOnlineCount(record["id"].Int())
+		if onlineCount <= 0 {
+			continue
+		}
 		item := g.Map{
 			"room_id":       record["id"].Int(),
 			"room_name":     record["room_name"].String(),
@@ -161,7 +205,7 @@ func (c *WatchRoomApiController) RoomList(r *ghttp.Request) {
 			"creator_name":  record["creator_name"].String(),
 			"max_users":     record["max_users"].Int(),
 			"current_users": record["current_users"].Int(),
-			"online_count":  GetWatchRoomHub().GetRoomOnlineCount(record["id"].Int()),
+			"online_count":  onlineCount,
 			"has_password":  record["password"].String() != "",
 			"create_time":   record["create_time"].Int64(),
 		}
@@ -170,6 +214,8 @@ func (c *WatchRoomApiController) RoomList(r *ghttp.Request) {
 	if list == nil {
 		list = []interface{}{}
 	}
+	// 内存 Hub 过滤可能剔除数据库里的陈旧房间，返回实际可见数量。
+	total = len(list)
 
 	r.Response.WriteJson(g.Map{
 		"code":  1,
@@ -201,6 +247,10 @@ func (c *WatchRoomApiController) RoomDetail(r *ghttp.Request) {
 	record, err := db.Model("idsapp_watch_room").Where("id", roomID).One()
 	if err != nil || record == nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间不存在"})
+		return
+	}
+	if record["status"].Int() == 0 || !watchRoomHasOnlineUsers(roomID) {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间已解散"})
 		return
 	}
 
@@ -255,6 +305,10 @@ func (c *WatchRoomApiController) JoinRoom(r *ghttp.Request) {
 
 	if record["status"].Int() == 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间已关闭"})
+		return
+	}
+	if !watchRoomHasOnlineUsers(roomID) {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间已解散"})
 		return
 	}
 
