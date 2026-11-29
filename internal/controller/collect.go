@@ -293,8 +293,15 @@ func (c *CollectController) Del(r *ghttp.Request) {
 
 // ClearBind clears category bindings. Mirrors Collect::clearbind().
 func (c *CollectController) ClearBind(r *ghttp.Request) {
-	ids := r.Get("ids").Strings()
-	ids = append(ids, r.Get("ids[]").Strings()...)
+	rawIDs := append(r.Get("ids").Strings(), r.Get("ids[]").Strings()...)
+	ids := make([]string, 0, len(rawIDs))
+	for _, raw := range rawIDs {
+		for _, id := range strings.Split(raw, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
 	cjflag := r.Get("cjflag").String()
 	if len(ids) == 0 && cjflag == "" {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要清空绑定的采集接口"})
