@@ -103,3 +103,46 @@ func InvalidateHotData(key string) error {
 	}
 	return redisClient.Del(redisCtx, hotDataCacheKey(key)).Err()
 }
+
+// ========== APP user history/favorites mirror ==========
+//
+// MySQL's {prefix}ulog remains the authoritative store. These helpers keep a
+// compact per-user mirror in Redis so each write is immediately reflected in
+// `{cache_flag}:app:history|favorites:{userID}:{mid}` instead of relying only
+// on the old page-list cache.
+
+// AppUserList is the mirrored first page plus its authoritative total count.
+type AppUserList struct {
+	List  []interface{} `json:"list"`
+	Total int           `json:"total"`
+}
+
+func appUserListKey(kind string, userID, mid int) string {
+	return fmt.Sprintf("app:%s:%d:%d", kind, userID, mid)
+}
+
+// CacheAppUserList writes the user/content-model mirror.
+func CacheAppUserList(kind string, userID, mid int, data AppUserList) error {
+	if userID <= 0 {
+		return nil
+	}
+	return CacheHotData(appUserListKey(kind, userID, mid), data)
+}
+
+// GetAppUserList reads the user/content-model mirror.
+func GetAppUserList(kind string, userID, mid int) (AppUserList, error) {
+	var result AppUserList
+	if userID <= 0 {
+		return result, fmt.Errorf("invalid user")
+	}
+	err := GetHotData(appUserListKey(kind, userID, mid), &result)
+	return result, err
+}
+
+// InvalidateAppUserList removes the user/content-model mirror.
+func InvalidateAppUserList(kind string, userID, mid int) error {
+	if userID <= 0 {
+		return nil
+	}
+	return InvalidateHotData(appUserListKey(kind, userID, mid))
+}

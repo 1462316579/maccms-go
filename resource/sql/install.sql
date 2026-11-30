@@ -1711,19 +1711,7 @@ CREATE TABLE `{prefix}task` (
   KEY `task_sort` (`task_sort`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='任务定义表';
 
--- ----------------------------
--- Default data for mac_task
--- ----------------------------
-INSERT INTO `{prefix}task` (`task_name`,`task_type`,`task_action`,`task_desc`,`task_points`,`task_target`,`task_sort`,`task_status`,`task_time_add`,`task_time`) VALUES
-('每日签到',1,'daily_sign','每天签到获得积分奖励',5,1,1,1,0,0),
-('观看影片',1,'watch_vod','每日观看3部影片',3,3,2,1,0,0),
-('分享影片',1,'share_vod','每日分享1次影片到社交平台',2,1,3,1,0,0),
-('发表评论',1,'post_comment','每日发表1条评论',2,1,4,1,0,0),
-('绑定手机',2,'bind_phone','绑定手机号码',20,1,1,1,0,0),
-('绑定邮箱',2,'bind_email','绑定电子邮箱',20,1,2,1,0,0),
-('设置头像',2,'set_portrait','上传个人头像',10,1,3,1,0,0),
-('完善资料',2,'complete_profile','填写个人昵称等资料',10,1,4,1,0,0),
-('首次充值',2,'first_pay','完成首次充值',50,1,5,1,0,0);
+-- Task中心默认不预置任务，后台任务管理创建后才会在 APP 展示。
 
 -- ----------------------------
 -- Table structure for mac_task_log
@@ -1786,16 +1774,7 @@ CREATE TABLE `{prefix}sign_milestone` (
   KEY `milestone_sort` (`milestone_sort`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COMMENT='签到里程碑定义表';
 
--- ----------------------------
--- Default data for mac_sign_milestone
--- ----------------------------
-INSERT INTO `{prefix}sign_milestone` (`milestone_name`,`milestone_days`,`milestone_points`,`milestone_desc`,`milestone_sort`,`milestone_status`,`milestone_time_add`,`milestone_time`) VALUES
-('连续签到3天', 3, 5, '连续签到3天可领取5个金币', 1, 1, 0, 0),
-('连续签到10天', 10, 10, '连续签到10天可领取10个金币', 2, 1, 0, 0),
-('连续签到20天', 20, 20, '连续签到20天可领取20个金币', 3, 1, 0, 0),
-('连续签到35天', 35, 30, '连续签到35天可领取30个金币', 4, 1, 0, 0),
-('连续签到55天', 55, 50, '连续签到55天可领取50个金币', 5, 1, 0, 0),
-('连续签到85天', 85, 100, '连续签到85天可领取100个金币', 6, 1, 0, 0);
+-- 签到里程碑默认不预置，后台创建后才会出现在 APP。
 
 -- ----------------------------
 -- Table structure for mac_sign_milestone_log

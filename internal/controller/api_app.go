@@ -194,6 +194,47 @@ func invalidateAppListCacheAll(kind string, userID int) {
 	}
 }
 
+// appUserMirrorLimit is the canonical number of records kept in the Redis
+// mirror. Page caches remain keyed by the caller's page/limit; the mirror only
+// serves first-page requests that fit inside this window.
+const appUserMirrorLimit = 200
+
+// cacheAppList refreshes the normal first-page cache and the user mirror with
+// the same payload, so both Redis shapes stay in sync after every write.
+func (c *AppApiController) cacheAppList(kind string, userID, mid, page, limit int, list []interface{}, total int) {
+	if userID <= 0 || page != 1 {
+		return
+	}
+	_ = service.CacheHotData(appListCacheKey(kind, userID, mid, 1, limit), appCachedList{List: list, Total: total})
+	_ = service.CacheAppUserList(kind, userID, mid, service.AppUserList{List: list, Total: total})
+}
+
+// readAppListMirror serves a first-page request from the user mirror when the
+// mirror contains enough records for the requested page size.
+func (c *AppApiController) readAppListMirror(kind string, userID, mid, page, limit int) ([]interface{}, int, bool) {
+	if userID <= 0 || page != 1 {
+		return nil, 0, false
+	}
+	cached, err := service.GetAppUserList(kind, userID, mid)
+	if err != nil {
+		return nil, 0, false
+	}
+	if len(cached.List) == 0 && cached.Total > 0 {
+		return nil, 0, false
+	}
+	if len(cached.List) < limit && cached.Total > len(cached.List) {
+		return nil, 0, false
+	}
+	size := limit
+	if size > len(cached.List) {
+		size = len(cached.List)
+	}
+	if cached.List == nil {
+		cached.List = []interface{}{}
+	}
+	return cached.List[:size], cached.Total, true
+}
+
 // ==================== APP auth ====================
 
 // appTokenTTLSeconds is the lifetime of an issued APP token (30 days).
@@ -2593,39 +2634,10 @@ func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 	})
 }
 
-// GetHistory GET /v1/user/history
-func (c *AppApiController) GetHistory(r *ghttp.Request) {
-	page := r.Get("page").Int()
-	limit := r.Get("limit").Int()
-	if page < 1 {
-		page = 1
-	}
-	if limit <= 0 {
-		limit = 20
-	}
-
-	mid := appContentMid(r)
-	userID := appUserID(r)
-
-	// Try Redis cache first (only for first page)
-	cacheKey := appListCacheKey("history", userID, mid, page, limit)
-	if page == 1 && userID > 0 {
-		var cached appCachedList
-		if err := service.GetHotData(cacheKey, &cached); err == nil {
-			c.writeAppList(r, cached.List, cached.Total, page, limit)
-			return
-		}
-	}
-
-	db, err := service.GetDB()
-	if err != nil || db == nil || userID <= 0 {
-		c.writeAppList(r, []interface{}{}, 0, page, limit)
-		return
-	}
-	cfg := config.GetInstance()
-
-	// PHP-compatible watch history: ulog_type=4, ulog_nid = episode index,
-	// ulog_sid = source index, ulog_point = watched seconds.
+// loadHistoryList reads watch history from MySQL and enriches it with content
+// metadata. It deliberately bypasses Redis so it can be used to rebuild the
+// mirror after writes.
+func (c *AppApiController) loadHistoryList(db gdb.DB, cfg *config.Config, userID, mid, page, limit int) ([]interface{}, int) {
 	tableName := cfg.Database.Prefix + "ulog"
 	query := db.Model(tableName).
 		Where("user_id", userID).
@@ -2640,7 +2652,6 @@ func (c *AppApiController) GetHistory(r *ghttp.Request) {
 		Limit(limit).Offset(offset).
 		All()
 
-	// Batch-load content metadata (title/cover/source names) to avoid N+1.
 	contentTable, idCol, nameCol, picCol, remarksCol, fromCol := appContentTable(cfg.Database.Prefix, mid)
 	meta := map[int]g.Map{}
 	if err == nil && len(records) > 0 {
@@ -2662,7 +2673,7 @@ func (c *AppApiController) GetHistory(r *ghttp.Request) {
 		}
 	}
 
-	var list []interface{}
+	list := make([]interface{}, 0, len(records))
 	if err == nil {
 		for _, record := range records {
 			rid := gconv.Int(record["ulog_rid"])
@@ -2688,15 +2699,54 @@ func (c *AppApiController) GetHistory(r *ghttp.Request) {
 			list = append(list, item)
 		}
 	}
-	if list == nil {
-		list = []interface{}{}
+	return list, total
+}
+
+// syncAppHistoryMirror rebuilds the Redis mirror from MySQL after changes.
+func (c *AppApiController) syncAppHistoryMirror(db gdb.DB, cfg *config.Config, userID, mid int) {
+	if userID <= 0 || db == nil || cfg == nil {
+		return
+	}
+	list, total := c.loadHistoryList(db, cfg, userID, mid, 1, appUserMirrorLimit)
+	c.cacheAppList("history", userID, mid, 1, appUserMirrorLimit, list, total)
+}
+
+// GetHistory GET /v1/user/history
+func (c *AppApiController) GetHistory(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 20
 	}
 
-	// Cache first page in Redis
+	mid := appContentMid(r)
+	userID := appUserID(r)
+
 	if page == 1 && userID > 0 {
-		_ = service.CacheHotData(cacheKey, appCachedList{List: list, Total: total})
+		cacheKey := appListCacheKey("history", userID, mid, 1, limit)
+		var cached appCachedList
+		if err := service.GetHotData(cacheKey, &cached); err == nil {
+			c.writeAppList(r, cached.List, cached.Total, page, limit)
+			return
+		}
+		if list, total, ok := c.readAppListMirror("history", userID, mid, page, limit); ok {
+			c.writeAppList(r, list, total, page, limit)
+			return
+		}
 	}
 
+	db, err := service.GetDB()
+	if err != nil || db == nil || userID <= 0 {
+		c.writeAppList(r, []interface{}{}, 0, page, limit)
+		return
+	}
+	cfg := config.GetInstance()
+
+	list, total := c.loadHistoryList(db, cfg, userID, mid, page, limit)
+	c.cacheAppList("history", userID, mid, page, limit, list, total)
 	c.writeAppList(r, list, total, page, limit)
 }
 
@@ -2780,6 +2830,8 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 	}
 
 	invalidateAppListCache("history", userID, mid)
+	_ = service.InvalidateAppUserList("history", userID, mid)
+	c.syncAppHistoryMirror(db, cfg, userID, mid)
 	c.writeAppJSON(r, 1, "success", nil)
 }
 
@@ -2813,6 +2865,7 @@ func (c *AppApiController) DeleteHistoryItem(r *ghttp.Request) {
 		return
 	}
 	invalidateAppListCacheAll("history", userID)
+	c.syncAppHistoryMirrorAll(db, cfg, userID)
 
 	c.writeAppJSON(r, 0, "success", nil)
 }
@@ -2844,42 +2897,14 @@ func (c *AppApiController) DeleteAllHistory(r *ghttp.Request) {
 		return
 	}
 	invalidateAppListCacheAll("history", userID)
+	c.syncAppHistoryMirrorAll(db, cfg, userID)
 
 	c.writeAppJSON(r, 0, "success", nil)
 }
 
-// GetFavorites GET /v1/user/favorites
-func (c *AppApiController) GetFavorites(r *ghttp.Request) {
-	page := r.Get("page").Int()
-	limit := r.Get("limit").Int()
-	if page < 1 {
-		page = 1
-	}
-	if limit <= 0 {
-		limit = 20
-	}
-
-	mid := appContentMid(r)
-	userID := appUserID(r)
-
-	// Try Redis cache first (only for first page)
-	cacheKey := appListCacheKey("favorites", userID, mid, page, limit)
-	if page == 1 && userID > 0 {
-		var cached appCachedList
-		if err := service.GetHotData(cacheKey, &cached); err == nil {
-			c.writeAppList(r, cached.List, cached.Total, page, limit)
-			return
-		}
-	}
-
-	db, err := service.GetDB()
-	if err != nil || db == nil || userID <= 0 {
-		c.writeAppList(r, []interface{}{}, 0, page, limit)
-		return
-	}
-	cfg := config.GetInstance()
-
-	// Favorites are ulog_type=2 in the same table PHP uses.
+// loadFavoriteList reads favorites from MySQL and enriches them with content
+// metadata. It deliberately bypasses Redis so it can rebuild the mirror.
+func (c *AppApiController) loadFavoriteList(db gdb.DB, cfg *config.Config, userID, mid, page, limit int) ([]interface{}, int) {
 	tableName := cfg.Database.Prefix + "ulog"
 	query := db.Model(tableName).
 		Where("user_id", userID).
@@ -2894,7 +2919,6 @@ func (c *AppApiController) GetFavorites(r *ghttp.Request) {
 		Limit(limit).Offset(offset).
 		All()
 
-	// Batch-load metadata; short drama uses the drama table's vod_* columns.
 	contentTable, idCol, nameCol, picCol, remarksCol, _ := appContentTable(cfg.Database.Prefix, mid)
 	meta := map[int]g.Map{}
 	if err == nil && len(records) > 0 {
@@ -2915,7 +2939,7 @@ func (c *AppApiController) GetFavorites(r *ghttp.Request) {
 		}
 	}
 
-	var list []interface{}
+	list := make([]interface{}, 0, len(records))
 	if err == nil {
 		for _, record := range records {
 			rid := gconv.Int(record["ulog_rid"])
@@ -2931,15 +2955,71 @@ func (c *AppApiController) GetFavorites(r *ghttp.Request) {
 			list = append(list, item)
 		}
 	}
-	if list == nil {
-		list = []interface{}{}
+	return list, total
+}
+
+// syncAppFavoriteMirror rebuilds the Redis mirror from MySQL after changes.
+func (c *AppApiController) syncAppFavoriteMirror(db gdb.DB, cfg *config.Config, userID, mid int) {
+	if userID <= 0 || db == nil || cfg == nil {
+		return
+	}
+	list, total := c.loadFavoriteList(db, cfg, userID, mid, 1, appUserMirrorLimit)
+	c.cacheAppList("favorites", userID, mid, 1, appUserMirrorLimit, list, total)
+}
+
+// syncAppHistoryMirrorAll refreshes every supported content-model mirror.
+// Delete endpoints do not reliably carry mid, so all mirrors are rebuilt.
+func (c *AppApiController) syncAppHistoryMirrorAll(db gdb.DB, cfg *config.Config, userID int) {
+	for _, mid := range []int{1, 2, 12, 13} {
+		_ = service.InvalidateAppUserList("history", userID, mid)
+		c.syncAppHistoryMirror(db, cfg, userID, mid)
+	}
+}
+
+// syncAppFavoriteMirrorAll refreshes every supported content-model mirror.
+func (c *AppApiController) syncAppFavoriteMirrorAll(db gdb.DB, cfg *config.Config, userID int) {
+	for _, mid := range []int{1, 2, 12, 13} {
+		_ = service.InvalidateAppUserList("favorites", userID, mid)
+		c.syncAppFavoriteMirror(db, cfg, userID, mid)
+	}
+}
+
+// GetFavorites GET /v1/user/favorites
+func (c *AppApiController) GetFavorites(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 20
 	}
 
-	// Cache first page in Redis
+	mid := appContentMid(r)
+	userID := appUserID(r)
+
 	if page == 1 && userID > 0 {
-		_ = service.CacheHotData(cacheKey, appCachedList{List: list, Total: total})
+		cacheKey := appListCacheKey("favorites", userID, mid, 1, limit)
+		var cached appCachedList
+		if err := service.GetHotData(cacheKey, &cached); err == nil {
+			c.writeAppList(r, cached.List, cached.Total, page, limit)
+			return
+		}
+		if list, total, ok := c.readAppListMirror("favorites", userID, mid, page, limit); ok {
+			c.writeAppList(r, list, total, page, limit)
+			return
+		}
 	}
 
+	db, err := service.GetDB()
+	if err != nil || db == nil || userID <= 0 {
+		c.writeAppList(r, []interface{}{}, 0, page, limit)
+		return
+	}
+	cfg := config.GetInstance()
+
+	list, total := c.loadFavoriteList(db, cfg, userID, mid, page, limit)
+	c.cacheAppList("favorites", userID, mid, page, limit, list, total)
 	c.writeAppList(r, list, total, page, limit)
 }
 
@@ -2989,6 +3069,8 @@ func (c *AppApiController) AddFavorite(r *ghttp.Request) {
 	}
 
 	invalidateAppListCache("favorites", userID, mid)
+	_ = service.InvalidateAppUserList("favorites", userID, mid)
+	c.syncAppFavoriteMirror(db, cfg, userID, mid)
 	c.writeAppJSON(r, 1, "success", g.Map{"favorite_id": result, "mid": mid})
 }
 
@@ -3019,6 +3101,7 @@ func (c *AppApiController) RemoveFavorite(r *ghttp.Request) {
 	}
 
 	invalidateAppListCacheAll("favorites", userID)
+	c.syncAppFavoriteMirrorAll(db, cfg, userID)
 	c.writeAppJSON(r, 1, "success", nil)
 }
 

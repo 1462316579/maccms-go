@@ -18,7 +18,6 @@ type Config struct {
 	App      AppConfig      `json:"app"`
 	Database DatabaseConfig `json:"database"`
 	Redis    RedisConfig    `json:"redis"`
-	Auth     AuthConfig     `json:"auth"`
 	Admin    AdminConfig    `json:"admin"`
 	System   SystemConfig   `json:"system"`
 }
@@ -55,14 +54,6 @@ type RedisConfig struct {
 	Port     int    `json:"port"`
 	Password string `json:"password"`
 	DB       int    `json:"db"`
-}
-
-// AuthConfig points Go's admin login at the standalone Go authorization center.
-// Registered users there are the only Go backend administrators.
-type AuthConfig struct {
-	URL     string `json:"url"`
-	Token   string `json:"token"`
-	Timeout int    `json:"timeout"`
 }
 
 type AdminConfig struct {
@@ -122,11 +113,6 @@ func GetInstance() *Config {
 				Port:     6379,
 				Password: "",
 				DB:       0,
-			},
-			Auth: AuthConfig{
-				URL:     "http://154.37.212.194:2004",
-				Token:   "",
-				Timeout: 5,
 			},
 			Admin: AdminConfig{
 				Name:     "admin",

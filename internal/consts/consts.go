@@ -352,6 +352,10 @@ var MenuItems = []map[string]interface{}{
 		"name": "用户",
 		"icon": "xe62c",
 		"sub": []map[string]interface{}{
+			{"show": 1, "name": "管理员", "controller": "admin", "action": "index"},
+			{"show": 0, "name": "--管理员信息维护", "controller": "admin", "action": "info"},
+			{"show": 0, "name": "--管理员删除", "controller": "admin", "action": "del"},
+			{"show": 0, "name": "--管理员状态", "controller": "admin", "action": "field"},
 			{"show": 1, "name": "会员组", "controller": "group", "action": "index"},
 			{"show": 0, "name": "--会员组信息维护", "controller": "group", "action": "info"},
 			{"show": 0, "name": "--会员组删除", "controller": "group", "action": "del"},

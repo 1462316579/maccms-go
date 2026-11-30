@@ -94,6 +94,54 @@ func writeAdminAuthError(r *ghttp.Request, msg string) {
 	r.ExitAll()
 }
 
+// adminRouteAllowed implements the PHP admin check_auth() logic using the
+// administrator's admin_auth permission string stored in the session.
+// admin_id = 1 is the super administrator and always passes.
+func adminRouteAllowed(r *ghttp.Request) bool {
+	adminID := sessionAdminID(r)
+	if adminID == 1 {
+		return true
+	}
+	path := strings.Trim(strings.TrimPrefix(r.URL.Path, consts.AdminPath), "/")
+	if path == "" {
+		return true
+	}
+	parts := strings.Split(path, "/")
+	if len(parts) < 2 {
+		return true
+	}
+	key := strings.ToLower(parts[0]) + "/" + strings.ToLower(parts[1])
+	// These actions are reachable from the admin shell itself, matching the
+	// implicit permissions in PHP Admin::check_auth().
+	switch key {
+	case "index/index", "index/welcome", "index/logout", "index/login",
+		"index/quickmenu", "index/clear", "index/unlocked", "index/iframe",
+		"index/select", "upload/upload", "assistant/chat", "assistant/ping":
+		return true
+	}
+	auths := "," + strings.ToLower(strings.TrimSpace(r.Session.MustGet("admin_auth").String())) + ","
+	return strings.Contains(auths, ","+key+",")
+}
+
+func sessionAdminID(r *ghttp.Request) int64 {
+	if r == nil || r.Session == nil {
+		return 0
+	}
+	return r.Session.MustGet("admin_id").Int64()
+}
+
+func writeAdminPermissionError(r *ghttp.Request) {
+	if isAdminAjaxRequest(r) {
+		r.Response.WriteHeader(http.StatusOK)
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "权限不足"})
+		r.ExitAll()
+		return
+	}
+	r.Response.WriteStatus(http.StatusForbidden)
+	r.Response.Write("权限不足")
+	r.ExitAll()
+}
+
 func AuthMiddleware(r *ghttp.Request) {
 	// Check install.lock first - if not installed, redirect to install page
 	if !utils.IsInstalled() {
@@ -117,6 +165,10 @@ func AuthMiddleware(r *ghttp.Request) {
 		writeAdminAuthError(r, "登录已过期，请重新登录")
 		return
 	}
+	if sessionAdminID(r) <= 0 {
+		writeAdminAuthError(r, "登录已过期，请重新登录")
+		return
+	}
 
 	// Verify client IP matches the IP at login time.
 	// If the IP changes, force re-login for security.
@@ -129,6 +181,11 @@ func AuthMiddleware(r *ghttp.Request) {
 		// IP changed - force re-login
 		session.RemoveAll()
 		writeAdminAuthError(r, "登录IP已变化，请重新登录")
+		return
+	}
+
+	if !adminRouteAllowed(r) {
+		writeAdminPermissionError(r)
 		return
 	}
 

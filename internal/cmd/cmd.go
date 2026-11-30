@@ -537,14 +537,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						ctrl.ConfigPush(r)
 					})
 
-					// 授权中心发布的后端程序更新（弹窗检查 + 下载覆盖 + 自动重启）
-					adminGroup.ALL("/system/auth_update_check", func(r *ghttp.Request) {
-						controller.NewAuthUpdateController().Check(r)
-					})
-					adminGroup.ALL("/system/auth_update_install", func(r *ghttp.Request) {
-						controller.NewAuthUpdateController().Install(r)
-					})
-
 					// 调度任务
 					adminGroup.ALL("/timming/index", func(r *ghttp.Request) {
 						ctrl := controller.NewAdminController()
@@ -1063,7 +1055,22 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						ctrl.GenerateInviteCode(r)
 					})
 
-					// Go 后台账号来自授权 PHP，本地管理员管理入口已移除。
+					// 本地管理员管理（对齐 PHP Admin 控制器）
+					adminGroup.ALL("/admin/index", func(r *ghttp.Request) {
+						controller.NewAdminManageController().Index(r)
+					})
+					adminGroup.ALL("/admin/info", func(r *ghttp.Request) {
+						controller.NewAdminManageController().Info(r)
+					})
+					adminGroup.ALL("/admin/save", func(r *ghttp.Request) {
+						controller.NewAdminManageController().Save(r)
+					})
+					adminGroup.ALL("/admin/del", func(r *ghttp.Request) {
+						controller.NewAdminManageController().Del(r)
+					})
+					adminGroup.ALL("/admin/field", func(r *ghttp.Request) {
+						controller.NewAdminManageController().Field(r)
+					})
 
 					// Group management routes
 					adminGroup.ALL("/group/index", func(r *ghttp.Request) {

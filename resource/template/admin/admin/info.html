@@ -1,0 +1,72 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <form class="layui-form" method="post" action="{{url "save"}}">
+        <input type="hidden" name="admin_id" value="{{.info.admin_id}}">
+        <div class="layui-form-item">
+            <label class="layui-form-label">管理员账号</label>
+            <div class="layui-input-block">
+                <input type="text" name="admin_name" value="{{.info.admin_name}}" class="layui-input" required>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">管理员密码</label>
+            <div class="layui-input-block">
+                <input type="password" name="admin_pwd" value="" class="layui-input" autocomplete="new-password">
+                <div class="layui-form-mid layui-word-aux">新增时必填；编辑时留空表示不修改密码</div>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{lang "status"}}</label>
+            <div class="layui-input-block">
+                <input type="radio" name="admin_status" value="1" title="{{lang "normal"}}" {{if ne (toint (index .info "admin_status")) 0}}checked{{end}}>
+                <input type="radio" name="admin_status" value="0" title="{{lang "disable"}}" {{if eq (toint (index .info "admin_status")) 0}}checked{{end}}>
+            </div>
+        </div>
+        <fieldset class="layui-elem-field layui-field-title"><legend>权限分配</legend></fieldset>
+        <div class="layui-form-item">
+            <label class="layui-form-label">快捷操作</label>
+            <div class="layui-input-block">
+                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="adminAuthAll">全选</button>
+                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="adminAuthNone">取消全选</button>
+                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="adminAuthReverse">反选</button>
+            </div>
+        </div>
+        {{range $group := .menus}}
+        <fieldset class="layui-elem-field layui-field-title"><legend>{{$group.name}}</legend></fieldset>
+        <div class="layui-form-item">
+            <div class="layui-input-block">
+                {{range $item := $group.sub}}
+                {{$key := printf "%s/%s" (index $item "controller") (index $item "action")}}
+                <input type="checkbox" name="admin_auth[]" value="{{$key}}" lay-skin="primary" title="{{$item.name}}" {{if index $.checked $key}}checked{{end}}>
+                {{end}}
+            </div>
+        </div>
+        {{end}}
+        <div class="layui-form-item center">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit" data-child="true">{{lang "btn_save"}}</button>
+                <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
+            </div>
+        </div>
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+<script>
+layui.use(['form', 'jquery'], function () {
+    var form = layui.form, $ = layui.jquery;
+    form.render();
+    function setAuth(mode) {
+        $('input[name="admin_auth[]"]').each(function () {
+            if (mode === 'all') this.checked = true;
+            else if (mode === 'none') this.checked = false;
+            else this.checked = !this.checked;
+        });
+        form.render('checkbox');
+    }
+    $('#adminAuthAll').on('click', function () { setAuth('all'); });
+    $('#adminAuthNone').on('click', function () { setAuth('none'); });
+    $('#adminAuthReverse').on('click', function () { setAuth('reverse'); });
+});
+</script>
+</body>
+</html>

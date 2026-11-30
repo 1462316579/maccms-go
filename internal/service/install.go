@@ -140,7 +140,6 @@ func CreateAdminUser(cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("密码哈希失败: %v", err)
 	}
-	cfg.Admin.Password = hashedPwd
 
 	ctx := gctx.New()
 	d, err := gdb.New(gdb.ConfigNode{

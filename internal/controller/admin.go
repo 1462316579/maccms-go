@@ -7,10 +7,12 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -60,80 +62,81 @@ func NewAdminController() *AdminController {
 	return &AdminController{}
 }
 
-// authPHPUser is the subset of an authorization-center user needed to create
-// a Go admin session. The authorization center owns all admin accounts now.
-type authPHPUser struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	Email    string `json:"email"`
+// localAdminAccount is a PHP-compatible administrator record from {prefix}admin.
+// admin_id = 1 is the super administrator and bypasses permission checks.
+type localAdminAccount struct {
+	ID            int64
+	Name          string
+	Password      string
+	Auth          string
+	Random        string
+	LoginTime     int64
+	LoginIP       int64
+	LoginNum      int64
+	LastLoginTime int64
+	LastLoginIP   int64
 }
 
-type authPHPVerifyResponse struct {
-	Code int         `json:"code"`
-	Msg  string      `json:"msg"`
-	Data authPHPUser `json:"data"`
+// adminIPToLong matches PHP's mac_get_ip_long(): IPv4 stored as unsigned int.
+func adminIPToLong(ip string) int64 {
+	parsed := net.ParseIP(strings.TrimSpace(ip))
+	if parsed == nil {
+		return 0
+	}
+	v4 := parsed.To4()
+	if v4 == nil {
+		return 0
+	}
+	return int64(binary.BigEndian.Uint32(v4))
 }
 
-// verifyAuthPHPUser asks the standalone Go authorization center to validate
-// the credentials. The authorization center now only verifies registered user
-// credentials; no shared token is required.
-func verifyAuthPHPUser(username, password string) (*authPHPUser, error) {
+// adminLongToIP renders the PHP-style integer IP for display in templates.
+func adminLongToIP(value interface{}) string {
+	n := gconv.Int64(value)
+	if n <= 0 || n > 4294967295 {
+		return ""
+	}
+	return net.IPv4(byte(n>>24), byte(n>>16), byte(n>>8), byte(n)).String()
+}
+
+// verifyLocalAdmin validates credentials against the local admin table using
+// the same password verifier as PHP (bcrypt with legacy md5/plain fallback).
+func verifyLocalAdmin(username, password string) (*localAdminAccount, error) {
+	username = strings.TrimSpace(username)
+	if username == "" || password == "" {
+		return nil, fmt.Errorf("账号或密码错误")
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return nil, fmt.Errorf("数据库连接失败")
+	}
 	cfg := config.GetInstance()
-
-	authURL := strings.TrimSpace(cfg.Auth.URL)
-	if v := strings.TrimSpace(os.Getenv("MACCMS_AUTH_URL")); v != "" {
-		authURL = v
-	}
-	timeout := cfg.Auth.Timeout
-	if timeout <= 0 {
-		timeout = 5
-	}
-	if authURL == "" {
-		return nil, fmt.Errorf("未配置授权中心地址")
-	}
-
-	payload, err := json.Marshal(map[string]string{
-		"username": username,
-		"password": password,
-	})
+	row, err := db.Model(cfg.Database.Prefix + "admin").
+		Where("admin_name", username).
+		Where("admin_status", 1).
+		One()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("查询管理员失败")
 	}
-
-	endpoint := strings.TrimRight(authURL, "/") + "/api/go/verify"
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
+	if row == nil {
+		return nil, fmt.Errorf("账号或密码错误")
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-
-	client := &http.Client{Timeout: time.Duration(timeout) * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("无法连接授权中心: %v", err)
+	stored := gconv.String(row["admin_pwd"])
+	if !utils.VerifyPassword(password, stored) {
+		return nil, fmt.Errorf("账号或密码错误")
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("授权中心返回 HTTP %d", resp.StatusCode)
-	}
-
-	var result authPHPVerifyResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result); err != nil {
-		return nil, fmt.Errorf("授权中心响应格式错误: %v", err)
-	}
-	if result.Code != 1 {
-		msg := strings.TrimSpace(result.Msg)
-		if msg == "" {
-			msg = "授权校验失败"
-		}
-		return nil, fmt.Errorf("%s", msg)
-	}
-	if result.Data.ID <= 0 || strings.TrimSpace(result.Data.Username) == "" {
-		return nil, fmt.Errorf("授权中心返回的用户信息无效")
-	}
-	return &result.Data, nil
+	return &localAdminAccount{
+		ID:            gconv.Int64(row["admin_id"]),
+		Name:          gconv.String(row["admin_name"]),
+		Password:      stored,
+		Auth:          gconv.String(row["admin_auth"]),
+		Random:        gconv.String(row["admin_random"]),
+		LoginTime:     gconv.Int64(row["admin_login_time"]),
+		LoginIP:       gconv.Int64(row["admin_login_ip"]),
+		LoginNum:      gconv.Int64(row["admin_login_num"]),
+		LastLoginTime: gconv.Int64(row["admin_last_login_time"]),
+		LastLoginIP:   gconv.Int64(row["admin_last_login_ip"]),
+	}, nil
 }
 
 func (c *AdminController) Login(r *ghttp.Request) {
@@ -153,17 +156,43 @@ func (c *AdminController) Login(r *ghttp.Request) {
 			return
 		}
 
-		authUser, err := verifyAuthPHPUser(username, password)
+		admin, err := verifyLocalAdmin(username, password)
 		if err != nil {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "授权登录失败：" + err.Error()})
+			r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
 			return
 		}
 
+		clientIP := r.GetClientIp()
+		now := time.Now().Unix()
+		randomStr := utils.GenRandomString(32)
+		update := g.Map{
+			"admin_random":         randomStr,
+			"admin_login_time":     now,
+			"admin_login_ip":       adminIPToLong(clientIP),
+			"admin_login_num":      admin.LoginNum + 1,
+			"admin_last_login_time": admin.LoginTime,
+			"admin_last_login_ip":  admin.LastLoginIP,
+		}
+		// PHP upgrades md5/plain passwords to bcrypt on successful login.
+		if !strings.HasPrefix(strings.TrimSpace(admin.Password), "$2") {
+			if hashed, hashErr := utils.HashPassword(password); hashErr == nil {
+				update["admin_pwd"] = hashed
+			}
+		}
+		db, dbErr := service.GetDB()
+		if dbErr == nil && db != nil {
+			_, _ = db.Model(config.GetInstance().Database.Prefix+"admin").
+				Where("admin_id", admin.ID).Data(update).Update()
+		}
+
 		session := r.Session
-		session.Set("admin_id", authUser.ID)
-		session.Set("admin_name", authUser.Username)
-		session.Set("admin_login_time", time.Now().Unix())
-		session.Set("admin_login_ip", r.GetClientIp())
+		session.Set("admin_id", admin.ID)
+		session.Set("admin_name", admin.Name)
+		session.Set("admin_auth", admin.Auth)
+		session.Set("admin_login_time", now)
+		session.Set("admin_login_ip", clientIP)
+		session.Set("admin_last_login_time", admin.LoginTime)
+		session.Set("admin_last_login_ip", adminLongToIP(admin.LastLoginIP))
 
 		r.Response.WriteJson(g.Map{
 			"code": 1,

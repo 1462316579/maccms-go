@@ -182,6 +182,20 @@
         <input type="hidden" name="install_dir" value="{{.install_dir}}">
         <input type="hidden" name="__token__" value="{{.Request.token}}" />
         <fieldset class="layui-elem-field layui-field-title"></fieldset>
+        <div class="title-run" style="font-size:16px;margin-bottom:15px;">管理员账号</div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">管理员账号</label>
+            <div class="layui-input-inline w200">
+                <input type="text" class="layui-input" name="admin_name" lay-verify="required" autocomplete="off" placeholder="字母或数字">
+            </div>
+            <div class="layui-form-mid layui-word-aux">登录后即为超级管理员</div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">管理员密码</label>
+            <div class="layui-input-inline w200">
+                <input type="password" class="layui-input" name="admin_pwd" lay-verify="required" autocomplete="new-password" placeholder="6-20 位">
+            </div>
+        </div>
         <div class="step-btns">
             <a href="/install?step=2" class="layui-btn last fl">{{lang "install/back_step"}}</a>
             <button type="submit" class="layui-btn layui-btn-big layui-btn-normal fr" lay-submit=""

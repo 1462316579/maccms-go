@@ -1,0 +1,82 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <div class="mb10">
+            <form class="layui-form" method="post" action="{{url "index"}}">
+                <div class="layui-input-inline w100">
+                    <select name="status">
+                        <option value="">{{lang "select_status"}}</option>
+                        <option value="0" {{if eq (index .param "status") "0"}}selected{{end}}>{{lang "disable"}}</option>
+                        <option value="1" {{if eq (index .param "status") "1"}}selected{{end}}>{{lang "normal"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline">
+                    <input type="text" autocomplete="off" placeholder="管理员账号" class="layui-input" name="wd" value="{{.param.wd}}">
+                </div>
+                <button class="layui-btn mgl-20 j-search">{{lang "btn_search"}}</button>
+            </form>
+        </div>
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "info"}}" data-width="900px" data-height="600px" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
+            <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+        </div>
+    </div>
+
+    <form class="layui-form" method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th width="60">ID</th>
+                <th width="160">管理员账号</th>
+                <th width="180">上次登录时间</th>
+                <th width="140">上次登录IP</th>
+                <th width="90">登录次数</th>
+                <th width="80">{{lang "status"}}</th>
+                <th width="130">{{lang "opt"}}</th>
+            </tr>
+            </thead>
+            <tbody>
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "admin_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "admin_id"}}</td>
+                <td>{{index $vo "admin_name"}}</td>
+                <td>{{index $vo "admin_last_login_time"}}</td>
+                <td>{{index $vo "admin_last_login_ip"}}</td>
+                <td>{{index $vo "admin_login_num"}}</td>
+                <td>
+                    <a class="layui-bad-rim j-ajax" data-href="{{url "field"}}?col=admin_status&amp;ids={{index $vo "admin_id"}}&amp;val={{if eq (toint (index $vo "admin_status")) 0}}1{{else}}0{{end}}">
+                        {{if eq (toint (index $vo "admin_status")) 0}}<span class="layui-badge">{{lang "disable"}}</span>{{else}}<span class="layui-badge layui-bg-green">{{lang "normal"}}</span>{{end}}
+                    </a>
+                </td>
+                <td>
+                    <a data-href="{{url "info"}}?id={{index $vo "admin_id"}}" data-width="900px" data-height="600px" class="layui-badge-rim j-iframe" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{index $vo "admin_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        <div id="pages" class="center"></div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+var curUrl = "{{url "index"}}?page={page}&limit={limit}";
+layui.use(['laypage', 'form'], function () {
+    var laypage = layui.laypage;
+    laypage.render({
+        elem: 'pages', count: {{.total}}, limit: {{.limit}}, curr: {{.page}},
+        layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
+        jump: function (obj, first) {
+            if (!first) {
+                location.href = curUrl.replace('{page}', obj.curr).replace('{limit}', obj.limit);
+            }
+        }
+    });
+});
+</script>
+</body>
+</html>

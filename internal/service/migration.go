@@ -129,6 +129,11 @@ var migrations = []Migration{
 		Name: "create_tv_login_ticket_table",
 		Up:   migrateTvLoginTicketTable,
 	},
+	{
+		ID:   "20261201_000015",
+		Name: "clear_seeded_task_center_defaults",
+		Up:   migrateClearSeededTaskDefaults,
+	},
 }
 
 // MigrationStatus 记录最近一次迁移结果，便于部署后确认数据库是否真的更新。
@@ -277,6 +282,24 @@ func migrateTvLoginTicketTable(ctx context.Context, db gdb.DB, prefix string) er
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='TV扫码登录票据'`, table)
 	_, err := db.Exec(ctx, sql)
 	return err
+}
+
+// migrateClearSeededTaskDefaults removes the demo tasks/milestones that older
+// installs shipped with. The task center is empty until administrators create
+// tasks in the backend, and all data comes from /v1/task/* at runtime.
+func migrateClearSeededTaskDefaults(ctx context.Context, db gdb.DB, prefix string) error {
+	statements := []string{
+		fmt.Sprintf("DELETE FROM %s WHERE task_action IN ('daily_sign','watch_vod','share_vod','post_comment','bind_phone','bind_email','set_portrait','complete_profile','first_pay')",
+			quoteIdentifier(prefix+"task")),
+		fmt.Sprintf("DELETE FROM %s WHERE milestone_name IN ('连续签到3天','连续签到10天','连续签到20天','连续签到35天','连续签到55天','连续签到85天')",
+			quoteIdentifier(prefix+"sign_milestone")),
+	}
+	for _, stmt := range statements {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func loadAppliedMigrations(ctx context.Context, db gdb.DB, prefix string) (map[string]bool, error) {

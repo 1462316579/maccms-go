@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -290,13 +291,19 @@ func (c *InstallController) step5(r *ghttp.Request) {
 	}
 	_ = cfg.UpdateCacheSettings("redis", 300, "", "", "", 3600)
 
-	// Go 后台账号来自授权中心，不再创建本地管理员；使用默认/已配置授权地址。
-	if strings.TrimSpace(cfg.Auth.URL) == "" {
-		cfg.Auth.URL = "http://154.37.212.194:2004"
+	// 与 PHP 版安装流程一致：后台管理员来自本地 {prefix}admin 表。
+	adminName := strings.TrimSpace(r.Get("admin_name").String())
+	adminPwd := r.Get("admin_pwd").String()
+	if ok, _ := regexp.MatchString(`^[A-Za-z0-9]{1,30}$`, adminName); !ok {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "管理员账号只能包含字母和数字，长度 1-30"})
+		return
 	}
-	if cfg.Auth.Timeout <= 0 {
-		cfg.Auth.Timeout = 5
+	if len(adminPwd) < 6 || len(adminPwd) > 20 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "管理员密码长度必须为 6-20 位"})
+		return
 	}
+	cfg.Admin.Name = adminName
+	cfg.Admin.Password = adminPwd
 
 	// Reset DB singleton to use new config
 	service.ResetDB()
@@ -306,6 +313,14 @@ func (c *InstallController) step5(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/sql_err") + ": " + err.Error()})
 		return
 	}
+
+	// Create the first local administrator (admin_id = 1 is the super admin).
+	if err := service.CreateAdminUser(cfg); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/init_err") + ": " + err.Error()})
+		return
+	}
+	// Never persist the administrator password in config.json.
+	cfg.Admin.Password = ""
 
 	// Complete installation
 	if err := service.CompleteInstall(cfg); err != nil {
