@@ -141,7 +141,7 @@ func (c *TvLoginController) Create(r *ghttp.Request) {
 	c.writeJSON(r, 1, "success", g.Map{
 		"ticket":       ticket,
 		"secret":       secret,
-		"qr_url":       "ovofun://tv-login?ticket=" + url.QueryEscape(ticket),
+		"qr_url":       "idsfun://tv-login?ticket=" + url.QueryEscape(ticket),
 		"expires_in":   tvTicketTTLSeconds,
 		"poll_interval": tvTicketPollSeconds,
 	})

@@ -940,7 +940,7 @@ func (c *PaymentController) Return(r *ghttp.Request) {
 		`<button id="back" style="display:none;padding:10px 24px" onclick="openApp()">返回APP</button>` +
 		`</div><script>` +
 		`var orderCode=` + strconv.Quote(strings.TrimSpace(r.Get("out_trade_no").String())) + `;` +
-		`function openApp(){location.href='ovofun://payment/result?order_code='+encodeURIComponent(orderCode)}` +
+		`function openApp(){location.href='idsfun://payment/result?order_code='+encodeURIComponent(orderCode)}` +
 		`fetch('/api/v1/payment/order_status?order_code='+encodeURIComponent(orderCode)).then(function(x){return x.json()}).then(function(res){` +
 		`var paid=res&&res.code===1&&res.data&&Number(res.data.order_status)===1;` +
 		`document.getElementById('status').textContent=paid?'支付成功':'支付结果确认中';` +
