@@ -7,6 +7,7 @@ package i18n
 // applyGoOverridesLocked() alongside goOverrides.
 var uiOverrides = map[string]map[string]string{
 	"zh-cn": {
+		"admin/system/configinterface/pass_reset": "重置密码",
 		"admin/index/index/update_available":   "有新版本可用",
 		"admin/index/index/update_btn":         "更新",
 		"admin/index/index/main_module":        "主模块",
@@ -51,7 +52,7 @@ var uiOverrides = map[string]map[string]string{
 		"admin/index/welcome/hostname":         "主机名",
 		"admin/index/welcome/upload_limit":     "上传限制",
 		"admin/index/welcome/date":             "日期",
-		"admin/index/welcome/php_version":      "PHP版本",
+		"admin/index/welcome/go_version":       "Go版本",
 		"admin/index/welcome/thinkphp":         "框架",
 		"admin/index/welcome/maccms_version":   "苹果CMS版本",
 		"admin/index/welcome/memory":           "内存",
@@ -99,6 +100,7 @@ var uiOverrides = map[string]map[string]string{
 		"msg/set_fail":                         "设置失败",
 	},
 	"zh-tw": {
+		"admin/system/configinterface/pass_reset": "重設密碼",
 		"admin/index/index/update_available":   "有新版本可用",
 		"admin/index/index/update_btn":         "更新",
 		"admin/index/index/main_module":        "主模組",
@@ -139,6 +141,7 @@ var uiOverrides = map[string]map[string]string{
 		"install/select_lang":                  "請選擇語言包",
 	},
 	"en-us": {
+		"admin/system/configinterface/pass_reset": "Reset password",
 		"admin/index/index/update_available":   "New version available",
 		"admin/index/index/update_btn":         "Update",
 		"admin/index/index/main_module":        "Main module",
@@ -179,6 +182,7 @@ var uiOverrides = map[string]map[string]string{
 		"install/select_lang":                  "Select Language",
 	},
 	"ja-jp": {
+		"admin/system/configinterface/pass_reset": "パスワードをリセット",
 		"admin/index/index/update_available":   "新バージョンが利用可能",
 		"admin/index/index/update_btn":         "更新",
 		"admin/index/index/main_module":        "メインモジュール",
@@ -219,6 +223,7 @@ var uiOverrides = map[string]map[string]string{
 		"install/select_lang":                  "言語パックを選択してください",
 	},
 	"ko-kr": {
+		"admin/system/configinterface/pass_reset": "비밀번호 재설정",
 		"admin/index/index/update_available":   "새 버전을 사용할 수 있습니다",
 		"admin/index/index/update_btn":         "업데이트",
 		"admin/index/index/main_module":        "메인 모듈",
@@ -259,6 +264,7 @@ var uiOverrides = map[string]map[string]string{
 		"install/select_lang":                  "언어 팩을 선택하세요",
 	},
 	"fr-fr": {
+		"admin/system/configinterface/pass_reset": "Réinitialiser le mot de passe",
 		"admin/index/index/update_available":   "Nouvelle version disponible",
 		"admin/index/index/update_btn":         "Mettre à jour",
 		"admin/index/index/main_module":        "Module principal",
@@ -299,6 +305,7 @@ var uiOverrides = map[string]map[string]string{
 		"install/select_lang":                  "Veuillez sélectionner un pack de langue",
 	},
 	"de-de": {
+		"admin/system/configinterface/pass_reset": "Passwort zurücksetzen",
 		"admin/index/index/update_available":   "Neue Version verfügbar",
 		"admin/index/index/update_btn":         "Aktualisieren",
 		"admin/index/index/main_module":        "Hauptmodul",
@@ -339,6 +346,7 @@ var uiOverrides = map[string]map[string]string{
 		"install/select_lang":                  "Sprache auswählen",
 	},
 	"es-es": {
+		"admin/system/configinterface/pass_reset": "Restablecer contraseña",
 		"admin/index/index/update_available":   "Nueva versión disponible",
 		"admin/index/index/update_btn":         "Actualizar",
 		"admin/index/index/main_module":        "Módulo principal",
@@ -379,6 +387,7 @@ var uiOverrides = map[string]map[string]string{
 		"install/select_lang":                  "Seleccione un paquete de idioma",
 	},
 	"pt-pt": {
+		"admin/system/configinterface/pass_reset": "Redefinir palavra-passe",
 		"admin/index/index/update_available":   "Nova versão disponível",
 		"admin/index/index/update_btn":         "Atualizar",
 		"admin/index/index/main_module":        "Módulo principal",

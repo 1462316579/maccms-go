@@ -3,78 +3,96 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	"maccms-go/internal/consts"
 )
 
 type Config struct {
-	App      AppConfig      `json:"app"`
-	Database DatabaseConfig `json:"database"`
-	Redis    RedisConfig    `json:"redis"`
-	Admin    AdminConfig    `json:"admin"`
-	System   SystemConfig   `json:"system"`
+	App       AppConfig      `json:"app" yaml:"app"`
+	Database  DatabaseConfig `json:"database" yaml:"database"`
+	Redis     RedisConfig    `json:"redis" yaml:"redis"`
+	Admin     AdminConfig    `json:"admin" yaml:"admin"`
+	System    SystemConfig   `json:"system" yaml:"system"`
+	AdminPath string         `json:"admin_path" yaml:"admin_path"`
 }
 
 type AppConfig struct {
-	Name          string `json:"name"`
-	Version       string `json:"version"`
-	Debug         bool   `json:"debug"`
-	Lang          string `json:"lang"`
-	AppKey        string `json:"app_key"`
-	ImageHosts    string `json:"image_hosts"`
-	WSOrigins     string `json:"ws_origins"`
-	CacheType     string `json:"cache_type"`
-	CacheTime     int    `json:"cache_time"`
-	CacheFlag     string `json:"cache_flag"`
-	CacheCore     string `json:"cache_core"`
-	CachePage     string `json:"cache_page"`
-	CacheTimePage int    `json:"cache_time_page"`
+	Name             string `json:"name" yaml:"name"`
+	Version          string `json:"version" yaml:"version"`
+	Debug            bool   `json:"debug" yaml:"debug"`
+	Lang             string `json:"lang" yaml:"lang"`
+	AppKey           string `json:"app_key" yaml:"app_key"`
+	ImageHosts       string `json:"image_hosts" yaml:"image_hosts"`
+	WSOrigins        string `json:"ws_origins" yaml:"ws_origins"`
+	CacheType        string `json:"cache_type" yaml:"cache_type"`
+	CacheTime        int    `json:"cache_time" yaml:"cache_time"`
+	CacheFlag        string `json:"cache_flag" yaml:"cache_flag"`
+	CacheCore        string `json:"cache_core" yaml:"cache_core"`
+	CachePage        string `json:"cache_page" yaml:"cache_page"`
+	CacheTimePage    int    `json:"cache_time_page" yaml:"cache_time_page"`
+	AdminLoginVerify string `json:"admin_login_verify" yaml:"admin_login_verify"`
 }
 
 type DatabaseConfig struct {
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	User     string `json:"user"`
-	Password string `json:"password"`
-	Database string `json:"database"`
-	Prefix   string `json:"prefix"`
-	Charset  string `json:"charset"`
+	Host     string `json:"host" yaml:"host"`
+	Port     int    `json:"port" yaml:"port"`
+	User     string `json:"user" yaml:"user"`
+	Password string `json:"password" yaml:"password"`
+	Database string `json:"database" yaml:"database"`
+	Prefix   string `json:"prefix" yaml:"prefix"`
+	Charset  string `json:"charset" yaml:"charset"`
 }
 
 type RedisConfig struct {
-	Enabled  bool   `json:"enabled"`
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Password string `json:"password"`
-	DB       int    `json:"db"`
+	Enabled  bool   `json:"enabled" yaml:"enabled"`
+	Host     string `json:"host" yaml:"host"`
+	Port     int    `json:"port" yaml:"port"`
+	Password string `json:"password" yaml:"password"`
+	DB       int    `json:"db" yaml:"db"`
 }
 
 type AdminConfig struct {
-	Name     string `json:"name"`
-	Password string `json:"password"`
-	Email    string `json:"email"`
+	Name     string `json:"name" yaml:"name"`
+	Password string `json:"password" yaml:"password"`
+	Email    string `json:"email" yaml:"email"`
 }
 
 type SystemConfig struct {
-	NewVersion bool   `json:"new_version"`
-	AdminTitle string `json:"admin_title"`
+	NewVersion bool   `json:"new_version" yaml:"new_version"`
+	AdminTitle string `json:"admin_title" yaml:"admin_title"`
 }
 
 var (
-	instance *Config
-	once     sync.Once
-	mu       sync.RWMutex
+	instance         *Config
+	once             sync.Once
+	mu               sync.RWMutex
+	defaultAdminPath atomic.Value
 
 	configPathOnce     sync.Once
 	resolvedConfigPath string
 )
+
+var adminPathPattern = regexp.MustCompile(`^[A-Za-z0-9]{6,8}$`)
+
+func init() {
+	defaultAdminPath.Store("/abcdef")
+}
+
+func ResetInstance() {
+	mu.Lock()
+	defer mu.Unlock()
+	instance = nil
+	defaultAdminPath.Store("/abcdef")
+}
 
 func GetInstance() *Config {
 	mu.RLock()
@@ -89,14 +107,15 @@ func GetInstance() *Config {
 	if instance == nil {
 		instance = &Config{
 			App: AppConfig{
-				Name:          consts.AppName,
-				Version:       consts.AppVersion,
-				Debug:         false,
-				Lang:          consts.DefaultLang,
-				CacheType:     "redis",
-				CacheTime:     300,
-				CacheFlag:     "maccms",
-				CacheTimePage: 3600,
+				Name:             consts.AppName,
+				Version:          consts.AppVersion,
+				Debug:            false,
+				Lang:             consts.DefaultLang,
+				CacheType:        "redis",
+				CacheTime:        300,
+				CacheFlag:        "maccms",
+				CacheTimePage:    3600,
+				AdminLoginVerify: "",
 			},
 			Database: DatabaseConfig{
 				Host:     "127.0.0.1",
@@ -124,13 +143,87 @@ func GetInstance() *Config {
 				AdminTitle: "MacCMS",
 			},
 		}
-		instance.Load()
+		_ = instance.Load()
+		adminPathInvalid := !adminPathPattern.MatchString(strings.TrimSpace(instance.AdminPath))
+		if adminPathInvalid {
+			instance.AdminPath = GenerateAdminPath()
+		}
+		if adminPathInvalid && ConfigExists() {
+			_ = instance.saveLocked()
+		}
 	}
 	return instance
 }
 
-// configCandidates 返回启动时可能使用的数据库配置文件位置。
-// 升级部署时常见情况是：新二进制被放到另一个目录，而 config.json 还在旧目录；
+func GenerateAdminPath() string {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	var random [1]byte
+	lengthByte := [1]byte{}
+	if _, err := rand.Read(lengthByte[:]); err != nil {
+		return "abcdef"
+	}
+	length := 6 + int(lengthByte[0])%3
+	path := make([]byte, length)
+	for i := range path {
+		if _, err := rand.Read(random[:]); err != nil {
+			return "abcdef"
+		}
+		path[i] = alphabet[int(random[0])%len(alphabet)]
+	}
+	return string(path)
+}
+
+func (c *Config) GetAdminPath() string {
+	mu.RLock()
+	defer mu.RUnlock()
+	value := strings.TrimSpace(c.AdminPath)
+	if !adminPathPattern.MatchString(value) {
+		return defaultAdminPath.Load().(string)
+	}
+	return "/" + value
+}
+
+// SetAdminPath updates the in-memory prefix without persisting it. Install
+// setup uses this before saving config.yaml for the first time.
+func (c *Config) SetAdminPath(path string) {
+	mu.Lock()
+	defer mu.Unlock()
+	c.AdminPath = strings.TrimSpace(path)
+}
+
+func SetDefaultAdminPath(path string) {
+	path = strings.Trim(path, "/")
+	if adminPathPattern.MatchString(path) {
+		defaultAdminPath.Store("/" + path)
+	}
+}
+
+func (c *Config) UpdateAdminPath(path string) error {
+	path, err := ValidateAdminPath(path)
+	if err != nil {
+		return err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	activePath := c.AdminPath
+	c.AdminPath = path
+	if err := c.saveLocked(); err != nil {
+		c.AdminPath = activePath
+		return err
+	}
+	return nil
+}
+
+func ValidateAdminPath(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if strings.Trim(path, "/") != path || !adminPathPattern.MatchString(path) {
+		return "", fmt.Errorf("后台访问前缀必须是 6-8 位英文字母或数字")
+	}
+	return path, nil
+}
+
+// configCandidates 返回 config.yaml 的候选位置。
+// 升级部署时常见情况是：新二进制被放到另一个目录，而配置文件还在旧目录；
 // 或者 systemd 从符号链接启动，os.Executable() 指向真实路径。这里同时兼容
 // 可执行文件目录、当前工作目录、它们的上级目录以及显式环境变量。
 func configCandidates() []string {
@@ -153,6 +246,7 @@ func configCandidates() []string {
 	for _, envName := range []string{"MACCMS_CONFIG", "MACCMS_CONFIG_PATH"} {
 		if v := strings.TrimSpace(os.Getenv(envName)); v != "" {
 			add(v)
+			return out
 		}
 	}
 
@@ -180,27 +274,28 @@ func configCandidates() []string {
 // 保证安装流程仍能把新配置写到可执行文件旁边。
 func ResolveConfigPath() string {
 	configPathOnce.Do(func() {
-		for _, p := range configCandidates() {
+		candidates := configCandidates()
+		resolvedConfigPath = candidates[0]
+		for _, p := range candidates {
 			if info, err := os.Stat(p); err == nil && !info.IsDir() {
 				resolvedConfigPath = p
 				return
 			}
 		}
-		if candidates := configCandidates(); len(candidates) > 0 {
-			resolvedConfigPath = candidates[0]
-		}
 	})
 	return resolvedConfigPath
 }
 
-// ConfigExists 判断任意候选位置是否已写入数据库配置。
+// ResetConfigPath allows tests to isolate environment-based path discovery.
+func ResetConfigPath() {
+	configPathOnce = sync.Once{}
+	resolvedConfigPath = ""
+}
+
+// ConfigExists 判断当前选定的配置文件是否存在。
 func ConfigExists() bool {
-	for _, p := range configCandidates() {
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	return false
+	info, err := os.Stat(ResolveConfigPath())
+	return err == nil && !info.IsDir()
 }
 
 func configFilePath() string {
@@ -214,7 +309,7 @@ func (c *Config) Load() error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(data, c)
+	return yaml.Unmarshal(data, c)
 }
 
 func (c *Config) Save() error {
@@ -224,7 +319,7 @@ func (c *Config) Save() error {
 }
 
 func (c *Config) saveLocked() error {
-	data, err := json.MarshalIndent(c, "", "  ")
+	data, err := yaml.Marshal(c)
 	if err != nil {
 		return err
 	}
@@ -305,6 +400,18 @@ func (c *Config) UpdateCacheSettings(cacheType string, cacheTime int, cacheFlag,
 	return c.saveLocked()
 }
 
+// UpdateAdminLoginVerify persists whether administrator login requires CAPTCHA.
+func (c *Config) UpdateAdminLoginVerify(enabled bool) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if enabled {
+		c.App.AdminLoginVerify = "1"
+	} else {
+		c.App.AdminLoginVerify = "0"
+	}
+	return c.saveLocked()
+}
+
 // SecuritySettings returns a copy safe for admin templates; the signing key is
 // deliberately not exposed.
 func (c *Config) SecuritySettings() map[string]interface{} {
@@ -332,10 +439,4 @@ func (c *Config) WSOriginAllowlist() string {
 
 func (c *Config) SetLang(lang string) {
 	c.App.Lang = lang
-}
-
-func ResetInstance() {
-	mu.Lock()
-	defer mu.Unlock()
-	instance = nil
 }

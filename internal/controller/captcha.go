@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"math/rand"
+	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -26,6 +27,11 @@ func (c *CaptchaController) Index(r *ghttp.Request) {
 	// Generate 4-digit numeric captcha code
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	code := fmt.Sprintf("%04d", rng.Intn(10000))
+	// A refresh may land in the same clock tick as the previous image. Avoid
+	// presenting the same value again, otherwise the old image looks cached.
+	if previous := r.Session.MustGet("captcha_code").String(); code == previous {
+		code = fmt.Sprintf("%04d", (rng.Intn(9999)+1)%10000)
+	}
 
 	// Store captcha code in session
 	r.Session.Set("captcha_code", code)
@@ -51,12 +57,12 @@ func (c *CaptchaController) Index(r *ghttp.Request) {
 // The stored code is cleared after verification (one-time use).
 func VerifyCaptcha(r *ghttp.Request, input string) bool {
 	stored := r.Session.MustGet("captcha_code").String()
-	if stored == "" || input == "" {
+	if stored == "" || strings.TrimSpace(input) == "" {
 		return false
 	}
 	// Clear captcha after verification (one-time use)
 	r.Session.Remove("captcha_code")
-	return stored == input
+	return stored == strings.TrimSpace(input)
 }
 
 // generateCaptchaImage creates a PNG image with the given captcha code.

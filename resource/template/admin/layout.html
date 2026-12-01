@@ -82,7 +82,7 @@
                 <ul class="submenu" id="submenu_{{$key}}">
                     {{range $subkey, $sub := index $menu "sub"}}
                     <li>
-                        <a href="/admin/{{index $sub "controller"}}/{{index $sub "action"}}">
+                        <a href="{{url (printf "%s/%s" (index $sub "controller") (index $sub "action"))}}">
                             {{index $sub "name"}}
                         </a>
                     </li>
@@ -110,7 +110,7 @@
                 <div class="user-info">
                     <div class="avatar">A</div>
                     <span>admin</span>
-                    <a href="/admin/index/logout" class="btn btn-default btn-sm">退出</a>
+                    <a href="{{url "index/logout"}}" class="btn btn-default btn-sm">退出</a>
                 </div>
             </div>
         </header>
@@ -125,7 +125,7 @@
         if (el) el.classList.toggle('show');
     }
     function switchLang(lang) {
-        fetch('/admin/system/configlang', {
+        fetch('{{url "system/configlang"}}', {
             method: 'POST',
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: 'lang=' + lang

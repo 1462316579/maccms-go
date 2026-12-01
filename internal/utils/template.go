@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"maccms-go/internal/consts"
+	"maccms-go/internal/config"
 	"maccms-go/internal/i18n"
 )
 
@@ -33,7 +33,7 @@ var funcMap = template.FuncMap{
 		return i18n.GetInstance().T(key)
 	},
 	"url": func(path string, params ...interface{}) string {
-		result := consts.AdminPath + "/" + path
+		result := config.GetInstance().GetAdminPath() + "/" + path
 		if len(params) > 0 {
 			result += "?"
 			for i, p := range params {
@@ -68,7 +68,7 @@ var funcMap = template.FuncMap{
 		}
 	},
 	"tplURL": func(path string, params ...string) template.HTML {
-		result := consts.AdminPath + "/" + path
+		result := config.GetInstance().GetAdminPath() + "/" + path
 		for _, p := range params {
 			if p != "" {
 				if strings.Contains(result, "?") {

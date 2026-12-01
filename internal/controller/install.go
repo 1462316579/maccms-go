@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,7 +22,6 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"maccms-go/internal/config"
-	"maccms-go/internal/consts"
 	"maccms-go/internal/i18n"
 	"maccms-go/internal/middleware"
 	"maccms-go/internal/service"
@@ -39,41 +39,58 @@ func NewInstallController() *InstallController {
 // step=4 (POST): test DB connection, step=5 (POST): execute installation.
 func (c *InstallController) Index(r *ghttp.Request) {
 	if utils.IsInstalled() {
-		if r.Get("step").Int() == 0 {
-			r.Response.RedirectTo("/admin/index/index")
-			return
-		}
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "系统已安装，安装向导不可再次访问"})
+		lang := installRequestLanguage(r)
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/already_installed", lang)})
 		return
 	}
-
 	step := r.Get("step").Int()
-	lang := r.Get("lang").String()
-	if lang == "" {
-		lang = i18n.GetInstance().GetLang()
-	} else {
-		i18n.GetInstance().SetLang(lang)
-	}
-
+	lang := installRequestLanguage(r)
+	adminPath := config.GetInstance().GetAdminPath()
 	switch step {
 	case 2:
-		c.step2(r, lang)
+		c.step2(r, lang, adminPath)
 	case 3:
-		c.step3(r, lang)
+		c.step3(r, lang, adminPath)
 	case 4:
+		installRequestLanguage(r)
 		c.step4(r)
 	case 5:
+		installRequestLanguage(r)
 		c.step5(r)
 	case 6:
+		installRequestLanguage(r)
 		c.step6(r)
 	default:
-		c.step1(r, lang)
+		c.step1(r, lang, adminPath)
 	}
+}
+
+func installRequestLanguage(r *ghttp.Request) string {
+	code := strings.ToLower(strings.TrimSpace(r.Get("lang").String()))
+	if !supportedInstallLanguage(code) {
+		return i18n.GetInstance().GetLang()
+	}
+	i18n.GetInstance().SetLang(code)
+	return code
+}
+
+func supportedInstallLanguage(code string) bool {
+	code = strings.ToLower(strings.TrimSpace(code))
+	for _, language := range i18n.GetInstance().GetLanguages() {
+		if language["code"] == code {
+			return true
+		}
+	}
+	return false
 }
 
 // renderInstallTpl renders an install template, resolving {{template "path" .}}
 // includes manually since g.View().Parse() does not auto-resolve them.
 func renderInstallTpl(r *ghttp.Request, tplPath string, data g.Map) {
+	adminPath, _ := data["admin_path"].(string)
+	if adminPath != "" {
+		data["admin_path_q"] = url.QueryEscape(adminPath)
+	}
 	// Try manual rendering first (handles template includes + syntax conversion)
 	content := renderTemplateWithIncludes(tplPath, data)
 	if content == "" {
@@ -89,24 +106,24 @@ func renderInstallTpl(r *ghttp.Request, tplPath string, data g.Map) {
 }
 
 // step1: agreement page
-func (c *InstallController) step1(r *ghttp.Request, lang string) {
-	if lang != "" {
-		i18n.GetInstance().SetLang(lang)
-	}
+func (c *InstallController) step1(r *ghttp.Request, lang, adminPath string) {
 	data := g.Map{
-		"title":    i18n.GetInstance().T("install/title"),
-		"langs":    getInstallLangs(),
-		"lang":     lang,
-		"mac_lang": lang,
+		"title":      i18n.GetInstance().T("install/title", lang),
+		"langs":      getInstallLangs(),
+		"lang":       lang,
+		"mac_lang":   lang,
+		"admin_path": adminPath,
+		"Request":    g.Map{"token": middleware.EnsureCSRFToken(r)},
 	}
 	renderInstallTpl(r, "install/index.html", data)
 }
 
 // step2: environment check
-func (c *InstallController) step2(r *ghttp.Request, lang string) {
+func (c *InstallController) step2(r *ghttp.Request, lang, adminPath string) {
 	data := g.Map{
-		"title":    i18n.GetInstance().T("install/title"),
-		"mac_lang": lang,
+		"title":      i18n.GetInstance().T("install/title", lang),
+		"mac_lang":   lang,
+		"admin_path": adminPath,
 		"data": g.Map{
 			"env":  checkEnv(),
 			"dir":  checkDir(),
@@ -117,11 +134,13 @@ func (c *InstallController) step2(r *ghttp.Request, lang string) {
 }
 
 // step3: database config form
-func (c *InstallController) step3(r *ghttp.Request, lang string) {
+func (c *InstallController) step3(r *ghttp.Request, lang, adminPath string) {
 	data := g.Map{
-		"title":       i18n.GetInstance().T("install/title"),
+		"title":       i18n.GetInstance().T("install/title", lang),
 		"mac_lang":    lang,
 		"install_dir": "/",
+		"lang":        lang,
+		"admin_path":  adminPath,
 		// CSRF token is generated while rendering the form and verified by
 		// CSRFMiddleware on every step=4/5/6 POST.
 		"Request": g.Map{"token": middleware.EnsureCSRFToken(r)},
@@ -131,8 +150,9 @@ func (c *InstallController) step3(r *ghttp.Request, lang string) {
 
 // step4: test database connection (POST, returns JSON)
 func (c *InstallController) step4(r *ghttp.Request) {
+	lang := installRequestLanguage(r)
 	if r.Method != "POST" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/access_denied")})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/access_denied", lang)})
 		return
 	}
 
@@ -145,14 +165,14 @@ func (c *InstallController) step4(r *ghttp.Request) {
 	cover := r.Get("cover").Int()
 
 	if host == "" || user == "" || database == "" || prefix == "" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/database_connect_err")})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/database_connect_err", lang)})
 		return
 	}
 
 	// Test connection to MySQL server (without specifying database first)
 	err := service.TestDBConnection(host, port, user, password, "")
 	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/database_connect_err")})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/database_connect_err", lang)})
 		return
 	}
 
@@ -161,19 +181,20 @@ func (c *InstallController) step4(r *ghttp.Request) {
 	// an accidental overwrite.
 	if cover == 0 {
 		if err := service.TestDBConnection(host, port, user, password, database); err == nil {
-			r.Response.WriteJson(g.Map{"code": 2, "msg": i18n.GetInstance().T("install/database_name_haved")})
+			r.Response.WriteJson(g.Map{"code": 2, "msg": i18n.GetInstance().T("install/database_name_haved", lang)})
 			return
 		}
 	}
 
 	// Create database if not exists
 	if err := service.CreateDatabase(host, port, user, password, database); err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/database_connect_err")})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/database_connect_err", lang)})
 		return
 	}
 
 	// Only store configuration after the database is confirmed usable. This
 	// prevents step5 from running with stale settings from a failed test.
+	r.Session.Set("install_lang", lang)
 	r.Session.Set("install_db", g.Map{
 		"hostname": host,
 		"hostport": port,
@@ -184,19 +205,20 @@ func (c *InstallController) step4(r *ghttp.Request) {
 		"cover":    cover,
 	})
 
-	r.Response.WriteJson(g.Map{"code": 1, "msg": i18n.GetInstance().T("install/database_connect_ok")})
+	r.Response.WriteJson(g.Map{"code": 1, "msg": i18n.GetInstance().T("install/database_connect_ok", lang)})
 }
 
 // step6: test Redis connection (POST, returns JSON)
 func (c *InstallController) step6(r *ghttp.Request) {
+	lang := installRequestLanguage(r)
 	if r.Method != "POST" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "访问被拒绝"})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/access_denied", lang)})
 		return
 	}
 
 	enabled := r.Get("redis_enabled").Int()
 	if enabled != 1 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "Go 版本仅支持 Redis 缓存，请启用 Redis"})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/redis_required", lang)})
 		return
 	}
 
@@ -225,7 +247,7 @@ func (c *InstallController) step6(r *ghttp.Request) {
 
 	_, err := client.Ping(ctx).Result()
 	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "Redis连接失败: " + err.Error()})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/redis_connect_err", lang) + ": " + err.Error()})
 		return
 	}
 
@@ -238,31 +260,37 @@ func (c *InstallController) step6(r *ghttp.Request) {
 		"db":       db,
 	})
 
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "Redis连接成功"})
+	r.Response.WriteJson(g.Map{"code": 1, "msg": i18n.GetInstance().T("install/redis_connect_ok", lang)})
 }
 
 // step5: execute installation (POST, returns JSON)
 func (c *InstallController) step5(r *ghttp.Request) {
+	lang := strings.TrimSpace(r.Get("lang").String())
+	if lang == "" {
+		lang = r.Session.MustGet("install_lang").String()
+	}
+	if !supportedInstallLanguage(lang) {
+		lang = i18n.GetInstance().GetLang()
+	}
 	if r.Method != "POST" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/access_denied")})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/access_denied", lang)})
 		return
 	}
 
 	// Get DB config from session
 	dbConfig := r.Session.MustGet("install_db").Map()
 	if dbConfig == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/please_test_connect")})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/please_test_connect", lang)})
 		return
 	}
 
-	// Refuse to touch the database when config.json / install.lock cannot be
+	// Refuse to touch the database when config.yaml / install.lock cannot be
 	// written later; otherwise the install fails at the very last step and
 	// leaves a populated database behind.
 	if err := service.CheckInstallPreconditions(); err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
 		return
 	}
-
 	cfg := config.GetInstance()
 	cfg.Database.Host = gconv.String(dbConfig["hostname"])
 	cfg.Database.Port = gconv.Int(dbConfig["hostport"])
@@ -289,46 +317,65 @@ func (c *InstallController) step5(r *ghttp.Request) {
 	if cfg.Redis.Port <= 0 {
 		cfg.Redis.Port = 6379
 	}
-	_ = cfg.UpdateCacheSettings("redis", 300, "", "", "", 3600)
 
 	// 与 PHP 版安装流程一致：后台管理员来自本地 {prefix}admin 表。
 	adminName := strings.TrimSpace(r.Get("admin_name").String())
 	adminPwd := r.Get("admin_pwd").String()
-	if ok, _ := regexp.MatchString(`^[A-Za-z0-9]{1,30}$`, adminName); !ok {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "管理员账号只能包含字母和数字，长度 1-30"})
+	adminPwd2 := r.Get("admin_pwd2").String()
+	if ok, _ := regexp.MatchString(`^[A-Za-z0-9]{4,30}$`, adminName); !ok {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "管理员账号只能包含字母和数字，长度 4-30"})
 		return
 	}
 	if len(adminPwd) < 6 || len(adminPwd) > 20 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "管理员密码长度必须为 6-20 位"})
 		return
 	}
+	if adminPwd2 != adminPwd {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "两次输入的管理员密码不一致"})
+		return
+	}
+	adminVerify := r.Get("admin_login_verify").String()
+	if adminVerify != "0" {
+		adminVerify = "1"
+	}
+	if err := cfg.UpdateAdminLoginVerify(adminVerify != "0"); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存安装配置失败: " + err.Error()})
+		return
+	}
 	cfg.Admin.Name = adminName
 	cfg.Admin.Password = adminPwd
+	cfg.AdminPath = strings.Trim(config.GetInstance().GetAdminPath(), "/")
+	if err := cfg.Save(); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存安装配置失败: " + err.Error()})
+		return
+	}
 
 	// Reset DB singleton to use new config
 	service.ResetDB()
 
 	// Run installation
 	if err := service.RunInstall(cfg); err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/sql_err") + ": " + err.Error()})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/sql_err", lang) + ": " + err.Error()})
 		return
 	}
 
 	// Create the first local administrator (admin_id = 1 is the super admin).
 	if err := service.CreateAdminUser(cfg); err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/init_err") + ": " + err.Error()})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/init_err", lang) + ": " + err.Error()})
 		return
 	}
-	// Never persist the administrator password in config.json.
+	// Never persist the administrator password in config.yaml.
 	cfg.Admin.Password = ""
+	adminPath := config.GetInstance().GetAdminPath()
+	_ = cfg.UpdateCacheSettings("redis", 300, "", "", "", 3600)
 
 	// Complete installation
 	if err := service.CompleteInstall(cfg); err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/init_err")})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/init_err", lang)})
 		return
 	}
 
-	r.Response.WriteJson(g.Map{"code": 1, "msg": i18n.GetInstance().T("install/is_ok"), "url": "/admin/index/login"})
+	r.Response.WriteJson(g.Map{"code": 1, "msg": i18n.GetInstance().T("install/is_ok", lang), "url": adminPath + "/index/login"})
 }
 
 // getInstallLangs returns available language codes for the install page
@@ -381,8 +428,6 @@ func checkDir() [][]string {
 	lang := i18n.GetInstance()
 	rw := lang.T("install/read_and_write")
 	notWritable := lang.T("install/not_writable")
-	exeDir := utils.GetExecDir()
-
 	check := func(kind, name, path string) []string {
 		current, status := notWritable, "no"
 		if kind == "dir" {
@@ -405,8 +450,8 @@ func checkDir() [][]string {
 	embeddedOK2 := []string{"dir", "static", rw + " (embedded)", rw, "ok"}
 	_ = notWritable
 	return [][]string{
-		check("file", "config.json", filepath.Join(exeDir, consts.ConfigFile)),
-		check("file", "install.lock", filepath.Join(exeDir, consts.InstallLockFile)),
+		check("file", "config.yaml", utils.ConfigPath()),
+		check("file", "install.lock", utils.InstallLockPath()),
 		embeddedOK,
 		embeddedOK2,
 	}

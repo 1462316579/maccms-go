@@ -11,9 +11,8 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gctx"
-	"github.com/gogf/gf/v2/text/gstr"
 
-	"maccms-go/internal/consts"
+	"maccms-go/internal/config"
 	"maccms-go/internal/utils"
 )
 
@@ -48,8 +47,9 @@ func EnsureCSRFToken(r *ghttp.Request) string {
 func CSRFMiddleware(r *ghttp.Request) {
 	token := EnsureCSRFToken(r)
 	path := r.URL.Path
-	isAdminPath := path == consts.AdminPath || strings.HasPrefix(path, consts.AdminPath+"/")
-	isInstallPath := path == "/install" || strings.HasPrefix(path, "/install/")
+	adminPath := config.GetInstance().GetAdminPath()
+	isAdminPath := path == adminPath || strings.HasPrefix(path, adminPath+"/")
+	isInstallPath := isAdminPath
 	if (!isAdminPath && !isInstallPath) || token == "" {
 		r.Middleware.Next()
 		return
@@ -90,7 +90,7 @@ func writeAdminAuthError(r *ghttp.Request, msg string) {
 		r.ExitAll()
 		return
 	}
-	r.Response.RedirectTo(consts.AdminPath + "/index/login")
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/index/login")
 	r.ExitAll()
 }
 
@@ -102,7 +102,7 @@ func adminRouteAllowed(r *ghttp.Request) bool {
 	if adminID == 1 {
 		return true
 	}
-	path := strings.Trim(strings.TrimPrefix(r.URL.Path, consts.AdminPath), "/")
+	path := strings.Trim(strings.TrimPrefix(r.URL.Path, config.GetInstance().GetAdminPath()), "/")
 	if path == "" {
 		return true
 	}
@@ -153,7 +153,7 @@ func AuthMiddleware(r *ghttp.Request) {
 			r.ExitAll()
 			return
 		}
-		r.Response.RedirectTo("/install")
+		r.Response.RedirectTo(config.GetInstance().GetAdminPath())
 		r.ExitAll()
 		return
 	}
@@ -195,8 +195,9 @@ func AuthMiddleware(r *ghttp.Request) {
 func InstallCheckMiddleware(r *ghttp.Request) {
 	if !utils.IsInstalled() {
 		path := r.URL.Path
-		if path != "/install" && !gstr.Contains(path, "/install/") {
-			r.Response.RedirectTo("/install")
+		adminPath := config.GetInstance().GetAdminPath()
+		if path != adminPath && !strings.HasPrefix(path, adminPath+"/") {
+			r.Response.RedirectTo(adminPath)
 			r.ExitAll()
 			return
 		}
@@ -207,24 +208,6 @@ func InstallCheckMiddleware(r *ghttp.Request) {
 func CorsMiddleware(r *ghttp.Request) {
 	r.Response.CORSDefault()
 	r.Middleware.Next()
-}
-
-// MonitorMetricsMiddleware 只在内存里累计请求指标。监控 cron 每分钟把
-// 聚合结果写入 mac_monitor_metric_min，避免请求路径产生数据库写入。
-func MonitorMetricsMiddleware(r *ghttp.Request) {
-	start := time.Now()
-	r.Middleware.Next()
-
-	path := r.URL.Path
-	if path == "/monitor/cron" || strings.HasPrefix(path, "/static/") {
-		return
-	}
-	status := r.Response.Status
-	if status == 0 {
-		status = http.StatusOK
-	}
-	utils.RecordHTTPRequest(status, time.Since(start))
-	utils.RecordAccess(r.GetClientIp(), path, r.UserAgent(), status)
 }
 
 func LogMiddleware(r *ghttp.Request) {

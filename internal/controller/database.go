@@ -42,10 +42,10 @@ func fileExists(p string) bool {
 func (c *DatabaseController) Index(r *ghttp.Request) {
 	group := r.Get("group").String()
 	if group == "import" {
-		r.Response.RedirectTo("/admin/database/import")
+		r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/database/import")
 		return
 	}
-	r.Response.RedirectTo("/admin/database/export")
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/database/export")
 }
 
 // Export GET 列出所有表；POST 执行备份

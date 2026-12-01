@@ -95,7 +95,7 @@ func (c *OrderController) Index(r *ghttp.Request) {
 	if wd != "" {
 		params.Set("wd", wd)
 	}
-	curURL := "/admin/order/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/order/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/order/index.html", g.Map{
 		"list":    list,

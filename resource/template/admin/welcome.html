@@ -106,19 +106,19 @@
                         <h3>{{lang "admin/index/welcome/quick_actions"}}</h3>
                     </div>
                     <div class="panel-body quick-actions">
-                        <a href="/admin/vod/data" class="quick-action">
+                        <a href="{{url "vod/data"}}" class="quick-action">
                             <i class="layui-icon layui-icon-video"></i>
                             <span>{{lang "vod"}}</span>
                         </a>
-                        <a href="/admin/art/data" class="quick-action">
+                        <a href="{{url "art/data"}}" class="quick-action">
                             <i class="layui-icon layui-icon-read"></i>
                             <span>{{lang "novel"}}</span>
                         </a>
-                        <a href="/admin/type/index" class="quick-action">
+                        <a href="{{url "type/index"}}" class="quick-action">
                             <i class="layui-icon layui-icon-category"></i>
                             <span>{{lang "menu/base"}}</span>
                         </a>
-                        <a href="/admin/system/config" class="quick-action">
+                        <a href="{{url "system/config"}}" class="quick-action">
                             <i class="layui-icon layui-icon-set"></i>
                             <span>{{lang "menu/system"}}</span>
                         </a>
@@ -161,7 +161,7 @@
         var $ = layui.jquery;
 
         function loadStats() {
-            $.get('/admin/api/stats', function(data) {
+            $.get('{{url "api/stats"}}', function(data) {
                 if (data.code == 1) {
                     $('#vod_count').text(data.data.vod_count || 0);
                     $('#art_count').text(data.data.art_count || 0);
@@ -172,7 +172,7 @@
         }
 
         function loadRecent() {
-            $.get('/admin/api/recent', function(data) {
+            $.get('{{url "api/recent"}}', function(data) {
                 if (data.code == 1 && data.data && data.data.length > 0) {
                     var html = '';
                     data.data.forEach(function(item) {

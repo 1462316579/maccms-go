@@ -245,8 +245,8 @@ func (m *HotUpdateManager) Start() error {
 	configCandidates := []string{
 		"maccms_config.json",
 		filepath.Join("manifest", "config", "config.yaml"),
-		filepath.Join("manifest", "config", "config.json"),
-		"config.json",
+		filepath.Join("manifest", "config", "config.yaml"),
+		"config.yaml",
 	}
 	for _, rel := range configCandidates {
 		full := tryResolveCandidate(rel)

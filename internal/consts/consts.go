@@ -5,6 +5,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
+
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -13,13 +16,30 @@ const (
 	DefaultPort = 9290
 
 	InstallLockFile = "install.lock"
-	ConfigFile      = "config.json"
+	ConfigFile      = "config.yaml"
 
-	AdminPath = "/admin"
-	ApiPath   = "/api"
+	ApiPath = "/api"
 
 	DefaultLang = "zh-cn"
 )
+
+var adminPath atomic.Value
+
+func init() {
+	adminPath.Store("/abcdef")
+}
+
+func GetAdminPath() string {
+	return adminPath.Load().(string)
+}
+
+func SetAdminPath(path string) {
+	path = strings.Trim(path, "/")
+	if len(path) < 6 || len(path) > 8 || strings.Trim(path, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
+		return
+	}
+	adminPath.Store("/" + path)
+}
 
 func parsePortValue(v interface{}) int {
 	switch val := v.(type) {
@@ -40,7 +60,7 @@ func parsePortValue(v interface{}) int {
 // 1. Command line arg --port=XXXX or -port=XXXX
 // 2. Environment variables (PORT, APP_PORT, SERVER_PORT)
 // 3. port.txt file
-// 4. config.json / maccms_config.json (top-level port or app.port)
+// 4. config.yaml / maccms_config.json (top-level port or app.port)
 // 5. Default port 9290
 func GetAppPort() int {
 	// 1. Check command line args
@@ -75,11 +95,17 @@ func GetAppPort() int {
 		}
 	}
 
-	// 4. Check config.json (top-level "port" or "app.port")
-	for _, name := range []string{"config.json", "maccms_config.json"} {
+	// 4. Check config.yaml / maccms_config.json (top-level "port" or "app.port")
+	for _, name := range []string{"config.yaml", "maccms_config.json"} {
 		if data, err := os.ReadFile(name); err == nil {
 			var cfg map[string]interface{}
-			if json.Unmarshal(data, &cfg) == nil {
+			var unmarshalErr error
+			if name == "config.yaml" {
+				unmarshalErr = yaml.Unmarshal(data, &cfg)
+			} else {
+				unmarshalErr = json.Unmarshal(data, &cfg)
+			}
+			if unmarshalErr == nil {
 				if p := parsePortValue(cfg["port"]); p > 0 {
 					return p
 				}
@@ -104,7 +130,6 @@ var MenuItems = []map[string]interface{}{
 		"icon": "xe625",
 		"sub": []map[string]interface{}{
 			{"show": 1, "name": "欢迎页面", "controller": "index", "action": "welcome"},
-			{"show": 1, "name": "自定义菜单配置", "controller": "index", "action": "quickmenu"},
 			{"show": 0, "name": "--清理缓存", "controller": "index", "action": "clear"},
 			{"show": 0, "name": "--锁屏解锁", "controller": "index", "action": "unlocked"},
 			{"show": 0, "name": "--公共下拉选择框", "controller": "index", "action": "select"},
@@ -138,11 +163,10 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "站外入库配置", "controller": "system", "action": "configinterface"},
 			{"show": 0, "name": "开放API配置", "controller": "system", "action": "configapi"},
 			{"show": 1, "name": "对接与账号", "controller": "system", "action": "configconnect"},
-			{"show": 0, "name": "在线支付配置", "controller": "system", "action": "configpay"},
+			{"show": 1, "name": "支付配置", "controller": "system", "action": "configpay"},
 			{"show": 0, "name": "微信对接配置", "controller": "system", "action": "configweixin"},
 			{"show": 1, "name": "邮件与短信", "controller": "system", "action": "configemail"},
 			{"show": 1, "name": "短信发送配置", "controller": "system", "action": "configsms"},
-			{"show": 1, "name": "Web推送配置", "controller": "system", "action": "configpush"},
 			{"show": 1, "name": "调度任务", "controller": "timming", "action": "index"},
 			{"show": 0, "name": "--定时任务信息维护", "controller": "timming", "action": "info"},
 			{"show": 0, "name": "--定时任务删除", "controller": "timming", "action": "del"},
@@ -157,17 +181,19 @@ var MenuItems = []map[string]interface{}{
 		"name": "基础",
 		"icon": "xe64b",
 		"sub": []map[string]interface{}{
-			{"show": 1, "name": "专题管理", "controller": "topic", "action": "data"},
-			{"show": 0, "name": "--专题信息维护", "controller": "topic", "action": "info"},
-			{"show": 0, "name": "--专题批量修改", "controller": "topic", "action": "batch"},
-			{"show": 0, "name": "--专题删除", "controller": "topic", "action": "del"},
-			{"show": 0, "name": "--专题状态", "controller": "topic", "action": "field"},
 			{"show": 1, "name": "友链管理", "controller": "link", "action": "index"},
 			{"show": 0, "name": "--友链信息维护", "controller": "link", "action": "info"},
 			{"show": 0, "name": "--友链批量修改", "controller": "link", "action": "batch"},
 			{"show": 0, "name": "--友链删除", "controller": "link", "action": "del"},
 			{"show": 0, "name": "--友链状态", "controller": "link", "action": "field"},
 			{"show": 1, "name": "留言管理", "controller": "gbook", "action": "data"},
+			{"show": 1, "name": "公告管理", "controller": "notify", "action": "index"},
+			{"show": 0, "name": "--公告详情", "controller": "notify", "action": "info"},
+			{"show": 0, "name": "--删除公告", "controller": "notify", "action": "del"},
+			{"show": 0, "name": "--发送公告", "controller": "notify", "action": "broadcast"},
+			{"show": 0, "name": "--APP留言回复", "controller": "gbook", "action": "app_reply"},
+			{"show": 0, "name": "--APP留言保存回复", "controller": "gbook", "action": "app_save_reply"},
+			{"show": 0, "name": "--APP留言删除", "controller": "gbook", "action": "app_del"},
 			{"show": 0, "name": "--留言信息维护", "controller": "gbook", "action": "info"},
 			{"show": 0, "name": "--留言删除", "controller": "gbook", "action": "del"},
 			{"show": 0, "name": "--留言状态", "controller": "gbook", "action": "field"},
@@ -176,32 +202,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--评论信息维护", "controller": "comment", "action": "info"},
 			{"show": 0, "name": "--评论删除", "controller": "comment", "action": "del"},
 			{"show": 0, "name": "--评论状态", "controller": "comment", "action": "field"},
-			{"show": 1, "name": "聊天室管理", "controller": "chatroom", "action": "data"},
-			{"show": 0, "name": "--删除", "controller": "chatroom", "action": "del"},
-			{"show": 0, "name": "--状态", "controller": "chatroom", "action": "field"},
-			{"show": 1, "name": "弹幕管理", "controller": "danmaku", "action": "data"},
-			{"show": 0, "name": "--删除", "controller": "danmaku", "action": "del"},
-			{"show": 0, "name": "--状态", "controller": "danmaku", "action": "field"},
-			{"show": 1, "name": "求片找片", "controller": "idsapp", "action": "view_piece_list"},
-			{"show": 1, "name": "意见反馈", "controller": "idsapp", "action": "view_feedback_list"},
-			{"show": 1, "name": "催更列表", "controller": "idsapp", "action": "view_update_list"},
-			{"show": 1, "name": "任务管理", "controller": "task", "action": "data"},
-			{"show": 0, "name": "--添加", "controller": "task", "action": "info"},
-			{"show": 0, "name": "--删除", "controller": "task", "action": "del"},
-			{"show": 0, "name": "--状态", "controller": "task", "action": "field"},
-			{"show": 1, "name": "任务记录", "controller": "task", "action": "log"},
-			{"show": 0, "name": "--删除", "controller": "task", "action": "log_del"},
-			{"show": 1, "name": "签到里程碑", "controller": "sign_milestone", "action": "data"},
-			{"show": 0, "name": "--添加", "controller": "sign_milestone", "action": "info"},
-			{"show": 0, "name": "--删除", "controller": "sign_milestone", "action": "del"},
-			{"show": 0, "name": "--状态", "controller": "sign_milestone", "action": "field"},
-			{"show": 1, "name": "附件管理", "controller": "annex", "action": "data"},
-			{"show": 0, "name": "--附件文件夹", "controller": "annex", "action": "file"},
-			{"show": 0, "name": "--附件检测", "controller": "annex", "action": "check"},
-			{"show": 0, "name": "--附件数据初始化", "controller": "annex", "action": "init"},
-			{"show": 0, "name": "--附件删除", "controller": "annex", "action": "del"},
-			{"show": 0, "name": "--同步图片选项", "controller": "images", "action": "opt"},
-			{"show": 0, "name": "--同步图片方法", "controller": "images", "action": "sync"},
 		},
 	},
 	{
@@ -223,7 +223,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--小说状态", "controller": "art", "action": "field"},
 			{"show": 1, "name": "添加小说", "controller": "art", "action": "info"},
 			{"show": 1, "name": "未审核", "controller": "art", "action": "data", "param": "status=0"},
-			{"show": 1, "name": "批量设置", "controller": "art", "action": "batch"},
 			{"show": 1, "name": "批量操作小说", "controller": "art", "action": "batch"},
 			{"show": 1, "name": "重复数据", "controller": "art", "action": "data", "param": "repeat=1"},
 			{"show": 1, "name": "无地址小说", "controller": "art", "action": "data", "param": "url=1"},
@@ -250,7 +249,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--漫画状态", "controller": "manga", "action": "field"},
 			{"show": 1, "name": "添加漫画", "controller": "manga", "action": "info"},
 			{"show": 1, "name": "未审核", "controller": "manga", "action": "data", "param": "status=0"},
-			{"show": 1, "name": "批量设置", "controller": "manga", "action": "batch"},
 			{"show": 1, "name": "批量操作漫画", "controller": "manga", "action": "batch"},
 			{"show": 1, "name": "重复数据", "controller": "manga", "action": "data", "param": "repeat=1"},
 			{"show": 1, "name": "无地址漫画", "controller": "manga", "action": "data", "param": "url=1"},
@@ -288,10 +286,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 1, "name": "无地址视频", "controller": "vod", "action": "data", "param": "url=1"},
 			{"show": 1, "name": "已锁定视频", "controller": "vod", "action": "data", "param": "lock=1"},
 			{"show": 1, "name": "未审核视频", "controller": "vod", "action": "data", "param": "status=0"},
-			{"show": 1, "name": "已驳回视频", "controller": "vod", "action": "data", "param": "status=2"},
-			{"show": 1, "name": "草稿视频", "controller": "vod", "action": "data", "param": "status=3"},
-			{"show": 1, "name": "定时发布视频", "controller": "vod", "action": "data", "param": "status=4"},
-			{"show": 1, "name": "审核自动规则", "controller": "vodauditrule", "action": "index"},
 			{"show": 0, "name": "--审核规则维护", "controller": "vodauditrule", "action": "info"},
 			{"show": 0, "name": "--审核规则删除", "controller": "vodauditrule", "action": "del"},
 			{"show": 0, "name": "--审核规则状态", "controller": "vodauditrule", "action": "field"},
@@ -335,16 +329,10 @@ var MenuItems = []map[string]interface{}{
 			{"show": 1, "name": "无地址短剧", "controller": "drama", "action": "data", "param": "url=1"},
 			{"show": 1, "name": "已锁定短剧", "controller": "drama", "action": "data", "param": "lock=1"},
 			{"show": 1, "name": "未审核短剧", "controller": "drama", "action": "data", "param": "status=0"},
-			{"show": 1, "name": "已驳回短剧", "controller": "drama", "action": "data", "param": "status=2"},
-			{"show": 1, "name": "草稿短剧", "controller": "drama", "action": "data", "param": "status=3"},
-			{"show": 1, "name": "定时发布短剧", "controller": "drama", "action": "data", "param": "status=4"},
-			{"show": 1, "name": "审核自动规则", "controller": "vodauditrule", "action": "index"},
 			{"show": 1, "name": "需积分短剧", "controller": "drama", "action": "data", "param": "points=1"},
 			{"show": 1, "name": "有分集剧情", "controller": "drama", "action": "data", "param": "plot=1"},
 			{"show": 1, "name": "批量操作短剧", "controller": "drama", "action": "batch"},
 			{"show": 1, "name": "重名短剧数据", "controller": "drama", "action": "data", "param": "repeat=1"},
-			{"show": 1, "name": "演员库", "controller": "actor", "action": "data"},
-			{"show": 1, "name": "角色库", "controller": "role", "action": "data"},
 			{"show": 1, "name": "播放失败统计", "controller": "vodplayfail", "action": "index"},
 		},
 	},
@@ -379,11 +367,16 @@ var MenuItems = []map[string]interface{}{
 			{"show": 1, "name": "运营统计", "controller": "analytics", "action": "index"},
 			{"show": 0, "name": "--行为分析设置", "controller": "system", "action": "configanalytics"},
 			{"show": 0, "name": "--积分日志删除", "controller": "plog", "action": "del"},
-			{"show": 1, "name": "消息中心", "controller": "notify", "action": "index"},
-			{"show": 0, "name": "--发送公告", "controller": "notify", "action": "info"},
-			{"show": 0, "name": "--删除", "controller": "notify", "action": "del"},
-			{"show": 0, "name": "--发送公告", "controller": "notify", "action": "broadcast"},
-			{"show": 0, "name": "--设置", "controller": "notify", "action": "field"},
+			{"show": 1, "name": "任务管理", "controller": "task", "action": "data"},
+			{"show": 0, "name": "--添加", "controller": "task", "action": "info"},
+			{"show": 0, "name": "--删除", "controller": "task", "action": "del"},
+			{"show": 0, "name": "--状态", "controller": "task", "action": "field"},
+			{"show": 1, "name": "任务记录", "controller": "task", "action": "log"},
+			{"show": 0, "name": "--删除", "controller": "task", "action": "log_del"},
+			{"show": 1, "name": "签到里程碑", "controller": "sign_milestone", "action": "data"},
+			{"show": 0, "name": "--添加", "controller": "sign_milestone", "action": "info"},
+			{"show": 0, "name": "--删除", "controller": "sign_milestone", "action": "del"},
+			{"show": 0, "name": "--状态", "controller": "sign_milestone", "action": "field"},
 			{"show": 0, "name": "--运营统计趋势接口", "controller": "analytics", "action": "trend"},
 			{"show": 0, "name": "--运营统计导出", "controller": "analytics", "action": "export"},
 			{"show": 1, "name": "操作审计", "controller": "adminaudit", "action": "index"},
@@ -407,35 +400,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--删除", "controller": "seckill", "action": "del"},
 			{"show": 0, "name": "--设置", "controller": "seckill", "action": "field"},
 			{"show": 0, "name": "--保存", "controller": "seckill", "action": "save"},
-		},
-	},
-	{
-		"name": "模版",
-		"icon": "xe72d",
-		"sub": []map[string]interface{}{
-			{"show": 1, "name": "模板管理", "controller": "template", "action": "index"},
-			{"show": 0, "name": "--模板信息维护", "controller": "template", "action": "info"},
-			{"show": 0, "name": "--模板删除", "controller": "template", "action": "del"},
-			{"show": 1, "name": "广告位管理", "controller": "template", "action": "ads"},
-			{"show": 1, "name": "标签向导", "controller": "template", "action": "wizard"},
-			{"show": 1, "name": "主题配置", "controller": "tpl_config", "action": "theme"},
-			{"show": 1, "name": "主题设计", "controller": "theme_design", "action": "design"},
-			{"show": 0, "name": "--主题设计入口", "controller": "theme_design", "action": "index"},
-			{"show": 0, "name": "--主题设计加载", "controller": "theme_design", "action": "load"},
-			{"show": 0, "name": "--主题设计保存草稿", "controller": "theme_design", "action": "save_step"},
-			{"show": 0, "name": "--主题设计预览", "controller": "theme_design", "action": "preview"},
-			{"show": 0, "name": "--主题设计发布", "controller": "theme_design", "action": "publish"},
-			{"show": 0, "name": "--主题设计历史", "controller": "theme_design", "action": "history"},
-			{"show": 0, "name": "--主题设计回滚", "controller": "theme_design", "action": "rollback"},
-			{"show": 0, "name": "--主题设计上传", "controller": "theme_design", "action": "upload"},
-			{"show": 0, "name": "--主题设计AI生成", "controller": "theme_design", "action": "generate"},
-			{"show": 0, "name": "--主题设计AI探测", "controller": "theme_design", "action": "detect"},
-			{"show": 0, "name": "--主题设计AI应用", "controller": "theme_design", "action": "generate_apply"},
-			{"show": 0, "name": "--主题设计AI生成图片", "controller": "theme_design", "action": "gen_image"},
-			{"show": 1, "name": "模板市场", "controller": "template_market", "action": "index"},
-			{"show": 0, "name": "--模板市场刷新", "controller": "template_market", "action": "refresh"},
-			{"show": 0, "name": "--模板市场安装", "controller": "template_market", "action": "install"},
-			{"show": 0, "name": "--模板市场启用", "controller": "template_market", "action": "activate"},
 		},
 	},
 	{
@@ -505,29 +469,13 @@ var MenuItems = []map[string]interface{}{
 		},
 	},
 	{
-		"name": "应用",
+		"name": "安全",
 		"icon": "xe621",
 		"sub": []map[string]interface{}{
-			{"show": 1, "name": "本地应用", "controller": "addon", "action": "index"},
-			{"show": 1, "name": "URL推送", "controller": "urlsend", "action": "index"},
 			{"show": 1, "name": "文件安全检测", "controller": "safety", "action": "file"},
 			{"show": 1, "name": "安全体检", "controller": "safety", "action": "checkup"},
 			{"show": 1, "name": "数据挂马检测", "controller": "safety", "action": "data"},
 			{"show": 0, "name": "--安全体检一键修复", "controller": "safety", "action": "fix"},
-			{"show": 0, "name": "--推送入口", "controller": "urlsend", "action": "push"},
-			{"show": 0, "name": "--百度主动推送", "controller": "urlsend", "action": "baidu_push"},
-			{"show": 0, "name": "--百度熊掌推送", "controller": "urlsend", "action": "baidu_bear"},
-			{"show": 0, "name": "--应用插件列表", "controller": "addon", "action": "downloaded"},
-			{"show": 0, "name": "--应用插件安装", "controller": "addon", "action": "install"},
-			{"show": 0, "name": "--应用插件卸载", "controller": "addon", "action": "uninstall"},
-			{"show": 0, "name": "--应用插件配置", "controller": "addon", "action": "config"},
-			{"show": 0, "name": "--应用插件状态", "controller": "addon", "action": "state"},
-			{"show": 0, "name": "--应用插件上传", "controller": "addon", "action": "local"},
-			{"show": 0, "name": "--应用插件升级", "controller": "addon", "action": "upgrade"},
-			{"show": 0, "name": "--应用插件添加", "controller": "addon", "action": "add"},
-			{"show": 0, "name": "--插件云目录刷新", "controller": "addon", "action": "cloudrefresh"},
-			{"show": 0, "name": "--插件云安装", "controller": "addon", "action": "cloudinstall"},
-			{"show": 0, "name": "--插件云目录", "controller": "addon", "action": "cloudcatalog"},
 		},
 	},
 	{
@@ -544,45 +492,15 @@ var MenuItems = []map[string]interface{}{
 		},
 	},
 	{
-		"name": "监控告警",
-		"icon": "xe621",
-		"sub": []map[string]interface{}{
-			{"show": 1, "name": "服务器性能", "controller": "monitor", "action": "index"},
-			{"show": 1, "name": "实时面板", "controller": "monitor", "action": "realtime"},
-			{"show": 1, "name": "监控设置", "controller": "monitor", "action": "setting"},
-			{"show": 0, "name": "--监控曲线数据", "controller": "monitor", "action": "series"},
-			{"show": 0, "name": "--监控实时数据", "controller": "monitor", "action": "live"},
-			{"show": 0, "name": "--监控配置保存", "controller": "monitor", "action": "setting_save"},
-			{"show": 0, "name": "--监控令牌重置", "controller": "monitor", "action": "cron_token_reset"},
-			{"show": 1, "name": "告警规则", "controller": "monitor", "action": "rule"},
-			{"show": 1, "name": "告警记录", "controller": "monitor", "action": "event"},
-			{"show": 0, "name": "--告警规则编辑", "controller": "monitor", "action": "rule_info"},
-			{"show": 0, "name": "--告警规则保存", "controller": "monitor", "action": "rule_save"},
-			{"show": 0, "name": "--告警规则删除", "controller": "monitor", "action": "rule_del"},
-			{"show": 0, "name": "--告警规则状态", "controller": "monitor", "action": "rule_field"},
-			{"show": 0, "name": "--启用推荐规则", "controller": "monitor", "action": "rule_enable_recommended"},
-			{"show": 0, "name": "--测试推送渠道", "controller": "monitor", "action": "rule_test"},
-			{"show": 0, "name": "--告警确认", "controller": "monitor", "action": "event_ack"},
-			{"show": 1, "name": "异常访问", "controller": "monitor", "action": "access"},
-			{"show": 0, "name": "--封禁IP", "controller": "monitor", "action": "access_ban"},
-			{"show": 0, "name": "--解封IP", "controller": "monitor", "action": "access_unban"},
-		},
-	},
-	{
-		"name": "APP",
-		"icon": "xe621",
+		"name": "APP管理",
+		"icon": "xe6b8",
 		"sub": []map[string]interface{}{
 			{"show": 1, "name": "版本管理", "controller": "idsapp", "action": "view_version"},
-			{"show": 0, "name": "--应用打包", "controller": "idsapp", "action": "view_app_build_form"},
-			{"show": 0, "name": "--解析规则", "controller": "idsapp", "action": "view_player_parse"},
 			{"show": 1, "name": "系统配置", "controller": "idsapp", "action": "view_system_form"},
 			{"show": 1, "name": "自定义菜单", "controller": "idsapp", "action": "view_custom_menu_list"},
 			{"show": 1, "name": "广告配置", "controller": "idsapp", "action": "view_advert_config_form"},
 			{"show": 1, "name": "自定义广告", "controller": "idsapp", "action": "view_advert_list_banner"},
-			{"show": 1, "name": "公告管理", "controller": "idsapp", "action": "view_notice_list"},
 			{"show": 1, "name": "一起看", "controller": "idsapp", "action": "view_watch_room_list"},
-			{"show": 0, "name": "--APP用户", "controller": "idsapp", "action": "view_user_list"},
-			{"show": 0, "name": "--评论审核", "controller": "idsapp", "action": "view_comment_list"},
 		},
 	},
 }

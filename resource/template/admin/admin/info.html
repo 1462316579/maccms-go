@@ -1,28 +1,43 @@
 {{template "admin/public/head.html" .}}
+{{$infoID := toint (index .info "admin_id")}}
 <div class="page-container p10">
     <form class="layui-form" method="post" action="{{url "save"}}">
         <input type="hidden" name="admin_id" value="{{.info.admin_id}}">
         <div class="layui-form-item">
             <label class="layui-form-label">管理员账号</label>
             <div class="layui-input-block">
-                <input type="text" name="admin_name" value="{{.info.admin_name}}" class="layui-input" required>
+                <input type="text" name="admin_name" value="{{.info.admin_name}}" class="layui-input" maxlength="30" required>
+                <div class="layui-form-mid layui-word-aux">最多 30 个字符，不能包含空格</div>
             </div>
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">管理员密码</label>
             <div class="layui-input-block">
-                <input type="password" name="admin_pwd" value="" class="layui-input" autocomplete="new-password">
+                <input type="password" name="admin_pwd" value="" class="layui-input" minlength="6" maxlength="20" autocomplete="new-password" placeholder="6-20 位">
                 <div class="layui-form-mid layui-word-aux">新增时必填；编辑时留空表示不修改密码</div>
             </div>
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "status"}}</label>
             <div class="layui-input-block">
+                {{if eq $infoID 1}}
+                <input type="hidden" name="admin_status" value="1">
+                <span class="layui-badge layui-bg-green">{{lang "normal"}}</span>
+                <div class="layui-form-mid layui-word-aux">超级管理员（admin_id=1）不能被禁用或删除。</div>
+                {{else}}
                 <input type="radio" name="admin_status" value="1" title="{{lang "normal"}}" {{if ne (toint (index .info "admin_status")) 0}}checked{{end}}>
                 <input type="radio" name="admin_status" value="0" title="{{lang "disable"}}" {{if eq (toint (index .info "admin_status")) 0}}checked{{end}}>
+                {{end}}
             </div>
         </div>
         <fieldset class="layui-elem-field layui-field-title"><legend>权限分配</legend></fieldset>
+        {{if eq $infoID 1}}
+        <div class="layui-form-item">
+            <div class="layui-input-block">
+                <span class="layui-badge layui-bg-orange">超级管理员拥有全部权限</span>
+            </div>
+        </div>
+        {{else}}
         <div class="layui-form-item">
             <label class="layui-form-label">快捷操作</label>
             <div class="layui-input-block">
@@ -37,10 +52,16 @@
             <div class="layui-input-block">
                 {{range $item := $group.sub}}
                 {{$key := printf "%s/%s" (index $item "controller") (index $item "action")}}
+                {{if eq $key "index/welcome"}}
+                <input type="checkbox" lay-skin="primary" title="{{$item.name}}（必选）" checked disabled>
+                <input type="hidden" name="admin_auth[]" value="{{$key}}">
+                {{else}}
                 <input type="checkbox" name="admin_auth[]" value="{{$key}}" lay-skin="primary" title="{{$item.name}}" {{if index $.checked $key}}checked{{end}}>
+                {{end}}
                 {{end}}
             </div>
         </div>
+        {{end}}
         {{end}}
         <div class="layui-form-item center">
             <div class="layui-input-block">

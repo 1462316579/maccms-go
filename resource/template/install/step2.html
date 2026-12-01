@@ -23,7 +23,7 @@
         vertical-align: middle;
         height: 16px;
         margin-right: 4px;
-        background: url(/static/images/install/monitor_ic_check.png) 100% 100%;
+        background: url({{.admin_path}}/static/images/install/monitor_ic_check.png) 100% 100%;
     }
 
     .layui-table tbody tr.ok td:last-child::before {
@@ -33,7 +33,7 @@
         height: 16px;
         vertical-align: middle;
         margin-right: 4px;
-        background: url(/static/images/install/monitor_ic_check.png) 100% 100%;
+        background: url({{.admin_path}}/static/images/install/monitor_ic_check.png) 100% 100%;
     }
 
     .layui-table tbody tr.no td:last-child::before {
@@ -43,7 +43,7 @@
         width: 16px;
         height: 16px;
         margin-right: 4px;
-        background: url(/static/images/install/monitor_ic_wrong.png) 100% 100%;
+        background: url({{.admin_path}}/static/images/install/monitor_ic_wrong.png) 100% 100%;
     }
 
     .install-box {
@@ -146,9 +146,9 @@
     </div>
 
     <div class="step-btns">
-        <a href="/install" class="last layui-btn layui-btn-primary layui-btn-big fl">{{lang "install/back_step"}}</a>
+        <a href="{{.admin_path}}?admin_path={{.admin_path_q}}" class="last layui-btn layui-btn-primary layui-btn-big fl">{{lang "install/back_step"}}</a>
 
-        <a href="/install?step=3" class="layui-btn layui-btn-big layui-btn-normal fl">{{lang "install/next_step"}}</a><div style="padding: 9px 9px !important;" class="layui-form-mid layui-word-aux">{{lang "install/next_step_tips"}}</div>
+        <a href="{{.admin_path}}?admin_path={{.admin_path_q}}&amp;step=3" class="layui-btn layui-btn-big layui-btn-normal fl">{{lang "install/next_step"}}</a><div style="padding: 9px 9px !important;" class="layui-form-mid layui-word-aux">{{lang "install/next_step_tips"}}</div>
 
         <a target="_blank" href="http://www.maccms.la/doc/v10/faq.html"
             class="layui-btn common fr">{{lang "install/question"}}</a>

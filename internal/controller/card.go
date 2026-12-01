@@ -138,7 +138,7 @@ func (c *CardController) Index(r *ghttp.Request) {
 	if t != "" {
 		params.Set("time", t)
 	}
-	curURL := "/admin/card/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/card/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/card/index.html", g.Map{
 		"list":    list,

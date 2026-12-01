@@ -469,6 +469,9 @@ func (c *DramaController) Save(r *ghttp.Request) {
 			data["type_id_1"] = typeRecord["type_pid"].Int()
 		}
 	}
+	// The drama table has its own canonical drama_* columns as well as
+	// compatibility vod_* columns used by existing APP/API clients.
+	data = withDramaFields(data)
 
 	if id > 0 {
 		data["vod_time"] = utils.GenRandomNumbers(10)
@@ -601,7 +604,7 @@ func (c *DramaController) Audit(r *ghttp.Request) {
 	}
 
 	tableName := cfg.Database.Prefix + "drama"
-	_, err = db.Model(tableName).WhereIn("vod_id", ids).Data(g.Map{"vod_status": status}).Update()
+	_, err = db.Model(tableName).WhereIn("vod_id", ids).Data(withDramaFields(g.Map{"vod_status": status})).Update()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "审核失败: " + err.Error()})
 		return

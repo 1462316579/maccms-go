@@ -1,0 +1,35 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <form class="layui-form layui-form-pane" method="post" action="{{url "gbook/app_save_reply"}}">
+        <input type="hidden" name="kind" value="{{.kind}}">
+        <input type="hidden" name="id" value="{{.id}}">
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{.title}}内容</label>
+            <div class="layui-input-block"><textarea class="layui-textarea" readonly>{{.content}}</textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">回复内容</label>
+            <div class="layui-input-block"><textarea name="reply_content" class="layui-textarea" required>{{.reply_content}}</textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">跳转参数</label>
+            <div class="layui-input-block"><input name="reply_link" class="layui-input" value="{{.reply_link}}" placeholder="选填：视频ID或链接"></div>
+        </div>
+        <div class="layui-form-item"><div class="layui-input-block"><button class="layui-btn" lay-submit lay-filter="mailboxReply">保存回复</button></div></div>
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+<script>
+layui.use(['form', 'layer'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.$;
+    form.on('submit(mailboxReply)', function (data) {
+        $.post(data.form.action, data.field, function (res) {
+            layer.msg(res.msg || '完成');
+            if (res.code === 1) {
+                parent.location.reload();
+            }
+        });
+        return false;
+    });
+});
+</script>

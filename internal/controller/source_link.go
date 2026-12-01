@@ -5,6 +5,14 @@ import (
 	"strings"
 )
 
+// parseReaderSources preserves the stored chapter addresses for the admin form.
+func parseReaderSources(from, url, server, note string) []map[string]string {
+	if strings.HasPrefix(strings.TrimSpace(from), "[") {
+		return ParseSourceList(from)
+	}
+	return ParseSourceListLegacy(from, url, server, note)
+}
+
 // normalizeSourceFrom keeps source/player codes stable and maps placeholder
 // values used by the admin forms to an explicit "direct" source.
 //

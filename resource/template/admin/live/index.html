@@ -50,13 +50,14 @@
             </tr>
             </thead>
             <tbody>
+            {{$categories := .cate_list}}
             {{range $vo := .list}}
             <tr>
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "live_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "live_id"}}</td>
                 <td>{{index $vo "live_sort"}}</td>
                 <td>
-                    {{range $cate := .cate_list}}
+                    {{range $cate := $categories}}
                     {{if eq (index $vo "cate_id") (index $cate "cate_id")}}{{index $cate "cate_name"}}{{end}}
                     {{end}}
                 </td>

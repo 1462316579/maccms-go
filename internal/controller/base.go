@@ -8,8 +8,10 @@ import (
 	"html/template"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
@@ -41,7 +43,7 @@ func registerTemplateFuncs() {
 		return i18n.GetInstance().T(key)
 	})
 	g.View().BindFunc("url", func(path string) string {
-		return consts.AdminPath + "/" + path
+		return config.GetInstance().GetAdminPath() + "/" + path
 	})
 	g.View().BindFunc("default", func(def interface{}, val ...interface{}) interface{} {
 		if len(val) == 0 || val[0] == nil || val[0] == "" {
@@ -242,6 +244,7 @@ func NewBasePageData(title string) *BasePageData {
 func BuildAdminPage(data *BasePageData) string {
 	menusHTML := buildMenusHTML(data.Menus)
 	langHTML := buildLangSwitchHTML(data.Languages, data.CurrentLang)
+	adminPath := config.GetInstance().GetAdminPath()
 
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="zh-CN">
@@ -249,7 +252,7 @@ func BuildAdminPage(data *BasePageData) string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>%s - MacCMS v10</title>
-    <link rel="stylesheet" href="/static/layui/css/layui.css">
+    <link rel="stylesheet" href="%s/static/layui/css/layui.css">
     <style>
         body { background-color: #f2f2f2; margin: 0; padding: 0; font-family: "Microsoft YaHei", Arial, sans-serif; }
         .admin-layout { display: flex; min-height: 100vh; }
@@ -330,7 +333,7 @@ func BuildAdminPage(data *BasePageData) string {
                 <div class="user-info">
                     <div class="avatar">A</div>
                     <span>admin</span>
-                    <a href="/admin/index/logout" class="btn btn-default btn-sm">退出</a>
+                    <a href="%s/index/logout" class="btn btn-default btn-sm">退出</a>
                 </div>
             </div>
         </header>
@@ -345,7 +348,7 @@ func BuildAdminPage(data *BasePageData) string {
         if (el) el.classList.toggle('show');
     }
     function switchLang(lang) {
-        fetch('/admin/system/configlang', {
+        fetch('%s/system/configlang', {
             method: 'POST',
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: 'lang=' + lang
@@ -357,10 +360,13 @@ func BuildAdminPage(data *BasePageData) string {
 </body>
 </html>`,
 		html.EscapeString(data.Title),
+		html.EscapeString(adminPath),
 		menusHTML,
 		html.EscapeString(data.Title),
 		langHTML,
+		html.EscapeString(adminPath),
 		data.Content,
+		html.EscapeString(adminPath),
 	)
 }
 
@@ -386,11 +392,11 @@ func buildMenusHTML(menus []map[string]interface{}) string {
 				action := getString(s, "action")
 				subName := getString(s, "name")
 				result += fmt.Sprintf(`<li>
-                        <a href="/admin/%s/%s">
+                        <a href="%s/%s/%s">
                             %s
                         </a>
                     </li>`,
-					html.EscapeString(controller), html.EscapeString(action), html.EscapeString(subName),
+					html.EscapeString(config.GetInstance().GetAdminPath()), html.EscapeString(controller), html.EscapeString(action), html.EscapeString(subName),
 				)
 			}
 			result += "</ul>"
@@ -467,13 +473,14 @@ func WriteAdminPage(r *ghttp.Request, title string, contentHTML string) {
 	cfg := config.GetInstance()
 	tplData := g.Map{
 		"title":    title,
-		"menus":    GetMenus(),
+		"menus":    GetMenusForRequest(r),
 		"langs":    GetLangs(),
 		"config":   g.Map{"app": g.Map{"lang": cfg.App.Lang}},
 		"version":  g.Map{"code": consts.AppVersion},
 		"mac_lang": cfg.App.Lang,
 		"key":      "",
 	}
+	tplData["adminPath"] = cfg.GetAdminPath()
 
 	// Render head.html and foot.html separately, then combine with content.
 	// This matches the original maccmsv10 iframe page structure.
@@ -508,26 +515,19 @@ func GetMenus() []map[string]interface{} {
 				}
 				controller := getString(s, "controller")
 				action := getString(s, "action")
-				url := fmt.Sprintf("%s/%s/%s", consts.AdminPath, controller, action)
+				url := fmt.Sprintf("%s/%s/%s", config.GetInstance().GetAdminPath(), controller, action)
 				// Support param field (e.g. "lock=1", "status=0")
 				if param := getString(s, "param"); param != "" {
 					url += "?" + param
 				}
 				subItem := map[string]string{
-					"name": i18nInst.T(getString(s, "name")),
-					"url":  url,
-					"icon": getString(s, "icon"),
+					"name":       i18nInst.T(getString(s, "name")),
+					"url":        url,
+					"icon":       getString(s, "icon"),
+					"controller": controller,
+					"action":     action,
 				}
 				subList = append(subList, subItem)
-			}
-			// 首页菜单：注入「自定义菜单配置」入口 + 用户自定义快捷链接
-			if getString(menu, "name") == "首页" {
-				subList = append(subList, map[string]string{
-					"name": "自定义菜单配置",
-					"url":  consts.AdminPath + "/index/quickmenu",
-					"icon": "",
-				})
-				subList = append(subList, loadQuickmenuItems(i18nInst)...)
 			}
 			item["sub"] = subList
 		}
@@ -536,41 +536,63 @@ func GetMenus() []map[string]interface{} {
 	return result
 }
 
-// loadQuickmenuItems 读取自定义快捷菜单配置并转为菜单项列表
-func loadQuickmenuItems(i18nInst *i18n.Lang) []map[string]string {
-	items := []map[string]string{}
-	content := gfile.GetContents("application/extra/quickmenu.php")
-	if content == "" {
-		return items
+// GetMenusForRequest filters the admin menu by the logged-in administrator's
+// admin_auth, matching PHP Index::index(). admin_id = 1 is the super admin and
+// sees every menu item; unauthenticated requests (login page) keep the full
+// structure because the sidebar is not rendered there.
+func GetMenusForRequest(r *ghttp.Request) []map[string]interface{} {
+	menus := GetMenus()
+	if r == nil || r.Session == nil {
+		return menus
 	}
-	for _, line := range strings.Split(content, "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "'") || !strings.Contains(line, "=>") {
-			continue
-		}
-		kv := strings.SplitN(line, "=>", 2)
-		if len(kv) < 2 {
-			continue
-		}
-		name := strings.Trim(strings.TrimSpace(kv[0]), "'")
-		url := strings.Trim(strings.TrimSpace(kv[1]), "',")
-		if name == "" || url == "" {
-			continue
-		}
-		if strings.HasPrefix(url, "http") || strings.HasPrefix(url, "//") || strings.HasPrefix(url, "/") {
-			// 原样保留
-		} else if strings.Contains(url, "###") || strings.HasPrefix(url, "javascript:") {
-			continue
-		} else {
-			url = consts.AdminPath + "/" + url
-		}
-		items = append(items, map[string]string{
-			"name": name,
-			"url":  url,
-			"icon": "",
-		})
+	adminID := r.Session.MustGet("admin_id").Int64()
+	if adminID <= 1 {
+		return menus
 	}
-	return items
+
+	auths := "," + strings.ToLower(strings.TrimSpace(r.Session.MustGet("admin_auth").String())) + ","
+	implicit := map[string]bool{
+		"index/index":    true,
+		"index/welcome":  true,
+		"index/logout":   true,
+		"index/login":    true,
+		"index/clear":    true,
+		"index/unlocked": true,
+		"index/iframe":   true,
+		"index/select":   true,
+		"upload/upload":  true,
+		"assistant/chat": true,
+		"assistant/ping": true,
+	}
+
+	result := make([]map[string]interface{}, 0, len(menus))
+	for _, menu := range menus {
+		sub, ok := menu["sub"].([]map[string]string)
+		if !ok {
+			result = append(result, menu)
+			continue
+		}
+		allowed := make([]map[string]string, 0, len(sub))
+		for _, item := range sub {
+			controller := strings.ToLower(strings.TrimSpace(item["controller"]))
+			action := strings.ToLower(strings.TrimSpace(item["action"]))
+			// Custom quick links have no controller/action; PHP keeps them.
+			if controller == "" && action == "" {
+				allowed = append(allowed, item)
+				continue
+			}
+			key := controller + "/" + action
+			if implicit[key] || strings.Contains(auths, ","+key+",") {
+				allowed = append(allowed, item)
+			}
+		}
+		if len(allowed) == 0 {
+			continue
+		}
+		menu["sub"] = allowed
+		result = append(result, menu)
+	}
+	return result
 }
 
 // GetLangs returns the list of supported language codes.
@@ -585,6 +607,9 @@ func GetLangs() []string {
 var (
 	templateFuncsRegistered = false
 	lastObservedReloadEpoch uint64
+	adminTemplateCacheMu    sync.RWMutex
+	adminTemplateCache      = map[string]*template.Template{}
+	adminTemplateCacheEpoch uint64
 )
 
 // ResetTemplateFuncsRegistered invalidates the "template funcs already bound"
@@ -605,6 +630,10 @@ func refreshForHotReload() {
 	// Drop our local caches in a deterministic order.
 	templateFuncsRegistered = false
 	ResetMaccmsConfigCache()
+	adminTemplateCacheMu.Lock()
+	adminTemplateCache = map[string]*template.Template{}
+	adminTemplateCacheEpoch = cur
+	adminTemplateCacheMu.Unlock()
 	lastObservedReloadEpoch = cur
 }
 
@@ -629,9 +658,7 @@ func RenderAdminTpl(r *ghttp.Request, tplPath string, data ...g.Map) {
 		appCfg = map[string]interface{}{}
 	}
 	appCfg["lang"] = cfg.App.Lang
-	if _, ok := appCfg["admin_login_verify"]; !ok {
-		appCfg["admin_login_verify"] = "1"
-	}
+	appCfg["admin_login_verify"] = cfg.App.AdminLoginVerify
 	cfgData["app"] = appCfg
 
 	paramMap := r.GetMap()
@@ -640,7 +667,7 @@ func RenderAdminTpl(r *ghttp.Request, tplPath string, data ...g.Map) {
 	}
 	tplData := g.Map{
 		"title":       "MacCMS 管理后台",
-		"menus":       GetMenus(),
+		"menus":       GetMenusForRequest(r),
 		"langs":       GetLangs(),
 		"config":      cfgData,
 		"version":     g.Map{"code": consts.AppVersion},
@@ -673,6 +700,7 @@ func RenderAdminTpl(r *ghttp.Request, tplPath string, data ...g.Map) {
 			tplData[k] = v
 		}
 	}
+	tplData["adminPath"] = config.GetInstance().GetAdminPath()
 
 	// Ensure HTML content is rendered by browser, not displayed as plain text
 	r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -694,6 +722,23 @@ func RenderAdminTpl(r *ghttp.Request, tplPath string, data ...g.Map) {
 // by reading the file content and combining it with the main template.
 // Applies translateTemplateSyntax to convert ThinkPHP template syntax to Go template syntax.
 func renderTemplateWithIncludes(tplPath string, data g.Map) string {
+	adminTemplateCacheMu.RLock()
+	cachedTemplate := adminTemplateCache[tplPath]
+	adminTemplateCacheMu.RUnlock()
+	if cachedTemplate != nil {
+		return executeAdminTemplate(cachedTemplate, tplPath, data, "")
+	}
+
+	// Pair installer and login forms with the handlers shipped in this binary.
+	// An older deployment may still have incompatible templates on disk.
+	if useBundledAuthTemplate(tplPath) {
+		content, err := service.GetEmbeddedTemplateContent("template/" + tplPath)
+		if err != nil {
+			return ""
+		}
+		return renderTemplateContent(tplPath, string(content), data)
+	}
+
 	// Collect all candidate template directories to handle different deployment modes
 	candidates := []string{}
 	if exePath, err := os.Executable(); err == nil {
@@ -746,9 +791,17 @@ func renderTemplateWithIncludes(tplPath string, data g.Map) string {
 func renderTemplateContent(tplPath, rawContent string, data g.Map) string {
 	// Apply ThinkPHP to Go template syntax conversion
 	content := utils.TranslateTemplateSyntax(rawContent)
+	if !strings.HasPrefix(tplPath, "install/") {
+		content = strings.ReplaceAll(content, "/static/", config.GetInstance().GetAdminPath()+"/static/")
+	}
+	content = strings.ReplaceAll(content, "/admin/", config.GetInstance().GetAdminPath()+"/")
 
 	// Resolve {{template "path" .}} includes by replacing them with file content
 	re := regexp.MustCompile(`\{\{template "([^"]+)" \.\}\}`)
+	includeDir := ""
+	if !useBundledAuthTemplate(tplPath) {
+		includeDir = tplDirForInclude(tplPath)
+	}
 	for {
 		match := re.FindStringSubmatch(content)
 		if match == nil {
@@ -757,10 +810,10 @@ func renderTemplateContent(tplPath, rawContent string, data g.Map) string {
 		includePath := match[1]
 		var incContent []byte
 		var err error
-		if tplDirForInclude(tplPath) != "" {
-			incContent, err = os.ReadFile(filepath.Join(tplDirForInclude(tplPath), includePath))
+		if includeDir != "" {
+			incContent, err = os.ReadFile(filepath.Join(includeDir, includePath))
 		}
-		if tplDirForInclude(tplPath) == "" || err != nil {
+		if includeDir == "" || err != nil {
 			incContent, err = service.GetEmbeddedTemplateContent("template/" + includePath)
 		}
 		if err != nil {
@@ -768,6 +821,10 @@ func renderTemplateContent(tplPath, rawContent string, data g.Map) string {
 			continue
 		}
 		incConverted := utils.TranslateTemplateSyntax(string(incContent))
+		if !strings.HasPrefix(tplPath, "install/") {
+			incConverted = strings.ReplaceAll(incConverted, "/static/", config.GetInstance().GetAdminPath()+"/static/")
+		}
+		incConverted = strings.ReplaceAll(incConverted, "/admin/", config.GetInstance().GetAdminPath()+"/")
 		content = strings.Replace(content, match[0], incConverted, 1)
 	}
 
@@ -782,30 +839,52 @@ func renderTemplateContent(tplPath, rawContent string, data g.Map) string {
 	if ctrlDir != "" {
 		funcMap["url"] = func(path string) string {
 			if strings.Contains(path, "/") {
-				return consts.AdminPath + "/" + path
+				return config.GetInstance().GetAdminPath() + "/" + path
 			}
 			if strings.HasPrefix(path, ctrlDir+"/") {
-				return consts.AdminPath + "/" + path
+				return config.GetInstance().GetAdminPath() + "/" + path
 			}
-			return consts.AdminPath + "/" + ctrlDir + "/" + path
+			return config.GetInstance().GetAdminPath() + "/" + ctrlDir + "/" + path
 		}
 	}
 
-	t, err := template.New("page").Funcs(funcMap).Parse(content)
-	if err != nil {
-		debugPath := "debug_combined_template.txt"
-		os.WriteFile(debugPath, []byte(content), 0644)
-		return "模板解析错误[" + tplPath + "]: " + err.Error() + " (combined content written to debug_combined_template.txt)"
+	adminTemplateCacheMu.RLock()
+	t := adminTemplateCache[tplPath]
+	adminTemplateCacheMu.RUnlock()
+	if t == nil {
+		parsed, err := template.New("page").Funcs(funcMap).Parse(content)
+		if err != nil {
+			debugPath := "debug_combined_template.txt"
+			os.WriteFile(debugPath, []byte(content), 0644)
+			return "模板解析错误[" + tplPath + "]: " + err.Error() + " (combined content written to debug_combined_template.txt)"
+		}
+		adminTemplateCacheMu.Lock()
+		if existing := adminTemplateCache[tplPath]; existing != nil {
+			t = existing
+		} else {
+			adminTemplateCache[tplPath] = parsed
+			t = parsed
+		}
+		adminTemplateCacheMu.Unlock()
 	}
 
+	return executeAdminTemplate(t, tplPath, data, content)
+}
+
+func executeAdminTemplate(t *template.Template, tplPath string, data g.Map, content string) string {
 	var buf strings.Builder
 	if err := t.Execute(&buf, data); err != nil {
 		debugPath := "debug_combined_template.txt"
-		os.WriteFile(debugPath, []byte(content), 0644)
+		if content != "" {
+			os.WriteFile(debugPath, []byte(content), 0644)
+		}
 		return "模板执行错误: " + err.Error() + " (combined content written to debug_combined_template.txt)"
 	}
-
 	return buf.String()
+}
+
+func useBundledAuthTemplate(path string) bool {
+	return strings.HasPrefix(path, "install/") || path == "admin/index/login.html"
 }
 
 // tplDirForInclude returns the first usable on-disk template directory.
@@ -924,8 +1003,51 @@ func templateInt64(v interface{}) int64 {
 
 func getTemplateFuncMap() template.FuncMap {
 	return template.FuncMap{
+		"index": func(value interface{}, keys ...interface{}) interface{} {
+			if value == nil {
+				return nil
+			}
+			current := reflect.ValueOf(value)
+			for _, key := range keys {
+				for current.IsValid() && (current.Kind() == reflect.Interface || current.Kind() == reflect.Pointer) {
+					if current.IsNil() {
+						return nil
+					}
+					current = current.Elem()
+				}
+				if !current.IsValid() {
+					return nil
+				}
+				switch current.Kind() {
+				case reflect.Map:
+					mapKey := reflect.ValueOf(key)
+					if !mapKey.IsValid() {
+						return nil
+					}
+					if !mapKey.Type().AssignableTo(current.Type().Key()) {
+						if !mapKey.Type().ConvertibleTo(current.Type().Key()) {
+							return nil
+						}
+						mapKey = mapKey.Convert(current.Type().Key())
+					}
+					current = current.MapIndex(mapKey)
+				case reflect.Array, reflect.Slice:
+					idx := templateInt64(key)
+					if idx < 0 || idx >= int64(current.Len()) {
+						return nil
+					}
+					current = current.Index(int(idx))
+				default:
+					return nil
+				}
+			}
+			if !current.IsValid() {
+				return nil
+			}
+			return current.Interface()
+		},
 		"lang": func(key string) string { return i18n.GetInstance().T(key) },
-		"url":  func(path string) string { return consts.AdminPath + "/" + path },
+		"url":  func(path string) string { return config.GetInstance().GetAdminPath() + "/" + path },
 		"md5":  func(s string) string { h := md5.Sum([]byte(s)); return fmt.Sprintf("%x", h) },
 		"strpos": func(haystack interface{}, needle string) bool {
 			if haystack == nil {

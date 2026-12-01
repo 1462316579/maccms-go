@@ -15,8 +15,8 @@
         roleAssistant: "助手",
         disabled: "AI 助手未启用"
     };
-    var chatUrl = "/admin/assistant/chat";
-    var pingUrl = "/admin/assistant/ping";
+    var chatUrl = "{{.adminPath}}/assistant/chat";
+    var pingUrl = "{{.adminPath}}/assistant/ping";
     var fab = document.createElement('button');
     fab.type = 'button';
     fab.id = 'mac-admin-assistant-fab';

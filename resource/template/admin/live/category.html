@@ -37,8 +37,8 @@
                     {{end}}
                 </td>
                 <td>
-                    <a class="layui-badge-rim j-iframe" data-href="" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
-                    <a class="layui-badge-rim j-tr-del" data-href="" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "category_info"}}?id={{index $vo "cate_id"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "category_del"}}?ids={{index $vo "cate_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
                 </td>
             </tr>
             {{end}}

@@ -62,23 +62,23 @@ func (c *UserController) Index(r *ghttp.Request) {
 
 		for _, record := range records {
 			item := g.Map{
-				"user_id":              record["user_id"].String(),
-				"user_name":            record["user_name"].String(),
-				"user_pwd":             record["user_pwd"].String(),
-				"user_status":          record["user_status"].String(),
-				"user_group_id":        record["user_group_id"].String(),
-				"group_id":             record["group_id"].String(),
-				"user_points":          record["user_points"].String(),
-				"user_invite_code":     record["user_invite_code"].String(),
-				"user_invite_count":    record["user_invite_count"].String(),
+				"user_id":                 record["user_id"].String(),
+				"user_name":               record["user_name"].String(),
+				"user_pwd":                record["user_pwd"].String(),
+				"user_status":             record["user_status"].String(),
+				"user_group_id":           record["user_group_id"].String(),
+				"group_id":                record["group_id"].String(),
+				"user_points":             record["user_points"].String(),
+				"user_invite_code":        record["user_invite_code"].String(),
+				"user_invite_count":       record["user_invite_count"].String(),
 				"user_invite_reward_time": record["user_invite_reward_time"].String(),
-				"user_login_time":      record["user_login_time"].String(),
-				"user_login_ip":        record["user_login_ip"].String(),
-				"user_login_num":       record["user_login_num"].String(),
-				"user_portrait":        record["user_portrait"].String(),
-				"user_nickname":        record["user_nickname"].String(),
-				"user_email":           record["user_email"].String(),
-				"user_mobile":          record["user_mobile"].String(),
+				"user_login_time":         record["user_login_time"].String(),
+				"user_login_ip":           record["user_login_ip"].String(),
+				"user_login_num":          record["user_login_num"].String(),
+				"user_portrait":           record["user_portrait"].String(),
+				"user_nickname":           record["user_nickname"].String(),
+				"user_email":              record["user_email"].String(),
+				"user_mobile":             record["user_mobile"].String(),
 			}
 			list = append(list, item)
 		}
@@ -101,7 +101,7 @@ func (c *UserController) Index(r *ghttp.Request) {
 	if group != "" {
 		params.Set("group", group)
 	}
-	curURL := "/admin/user/data?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/user/data?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/user/index.html", g.Map{
 		"list":       list,

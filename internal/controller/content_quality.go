@@ -100,7 +100,7 @@ func (c *ContentQualityController) Index(r *ghttp.Request) {
 	if maxScore != "" {
 		params.Set("max_score", maxScore)
 	}
-	curURL := "/admin/content_quality/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/content_quality/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/content_quality/index.html", g.Map{
 		"list":           list,
@@ -166,16 +166,16 @@ func buildQualityList(records gdb.Result, nameMap g.Map, db gdb.DB, cfg *config.
 			}
 		}
 		out = append(out, g.Map{
-			"mid":             v["mid"].String(),
-			"content_id":      v["content_id"].String(),
-			"type_id":         v["type_id"].String(),
-			"score_total":     v["score_total"].String(),
-			"score_behavior":  v["score_behavior"].String(),
-			"score_interact":  v["score_interact"].String(),
-			"score_complete":  v["score_complete"].String(),
-			"score_fresh":     v["score_fresh"].String(),
-			"is_cold_start":   v["is_cold_start"].String(),
-			"calc_date":       v["calc_date"].String(),
+			"mid":            v["mid"].String(),
+			"content_id":     v["content_id"].String(),
+			"type_id":        v["type_id"].String(),
+			"score_total":    v["score_total"].String(),
+			"score_behavior": v["score_behavior"].String(),
+			"score_interact": v["score_interact"].String(),
+			"score_complete": v["score_complete"].String(),
+			"score_fresh":    v["score_fresh"].String(),
+			"is_cold_start":  v["is_cold_start"].String(),
+			"calc_date":      v["calc_date"].String(),
 		})
 	}
 	return out

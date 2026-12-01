@@ -96,7 +96,7 @@ func (c *UlogController) Index(r *ghttp.Request) {
 	if uid != "" {
 		params.Set("uid", uid)
 	}
-	curURL := "/admin/ulog/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/ulog/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/ulog/index.html", g.Map{
 		"list":    list,

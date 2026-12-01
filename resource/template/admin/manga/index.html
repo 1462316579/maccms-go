@@ -16,9 +16,9 @@
                         <option value="">{{lang "select_type"}}</option>
                         {{range $vo := .type_tree}}
                         {{if eq (toint $vo.type_mid) 12}}
-                        <option value="{{index $vo "type_id"}}" {{if eq (index .param "type") $vo.type_id}}selected {{end}}>{{index $vo "type_name"}}</option>
+                        <option value="{{$vo.type_id}}" {{if eq $.param.type $vo.type_id}}selected {{end}}>{{$vo.type_name}}</option>
                         {{range $ch := $vo.child}}
-                        <option value="{{index $ch "type_id"}}" {{if eq (index .param "type") $ch.type_id}}selected {{end}}>&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{index $ch "type_name"}}</option>
+                        <option value="{{$ch.type_id}}" {{if eq $.param.type $ch.type_id}}selected {{end}}>&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{$ch.type_name}}</option>
                         {{end}}
                         {{end}}
                         {{end}}
@@ -82,10 +82,10 @@
         <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
             {{if eq (toint .param.recycle) 1}}
             <a href="{{url "data"}}" class="layui-btn layui-btn-primary">{{lang "admin/recycle/back_list"}}</a>
-            <a data-href="{{url "restore"}}" class="layui-btn layui-btn-normal j-page-btns confirm">{{lang "recycle_restore"}}</a>
+            <a data-href="{{url "del"}}?restore=1" class="layui-btn layui-btn-normal j-page-btns confirm">{{lang "recycle_restore"}}</a>
             <a data-href="{{url "del"}}?purge=1" class="layui-btn layui-btn-danger j-page-btns confirm">{{lang "recycle_purge"}}</a>
             {{else}}
-            <a href="" class="layui-btn layui-btn-primary">{{lang "admin/recycle/bin"}}</a>
+            <a href="{{url "data"}}?recycle=1" class="layui-btn layui-btn-primary">{{lang "admin/recycle/bin"}}</a>
             <a data-href="{{url "info"}}" data-full="1" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
             <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
             <a data-href="{{url "index/select"}}?tab=manga&col=type_id&tpl=select_type&url=manga/field" data-width="270" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "type"}}</a>
@@ -132,17 +132,17 @@
                 <td>[{{$vo.type.type_name}}] <a target="_blank" class="layui-badge-rim " href="#">{{$vo.manga_name}}</a> {{if eq (toint $vo.manga_status) 0}} <span class="layui-badge">{{lang "reviewed_not"}}</span>{{end}} {{if eq (toint $vo.manga_lock) 1}} <span class="layui-badge">{{lang "lock"}}</span>{{end}}</td>
                 <td>{{index $vo "manga_hits"}}</td>
                 <td>{{index $vo "manga_score"}}</td>
-                <td><a data-href="{{url "index/select"}}?tab=manga&col=manga_level&tpl=select_level&url=manga/field&ids={{index $vo "manga_id"}}" data-width="270" data-height="100" class=" j-select"><span class="layui-badge layui-bg-orange">{{index $vo "manga_level"}}</span></a></td>
+                <td><a data-href="{{url "index/select"}}?tab=manga&col=manga_level&tpl=select_level&url=manga/field&ids={{index $vo "manga_id"}}" data-width="270" data-height="100" class="j-select"><span class="layui-badge layui-bg-orange">{{index $vo "manga_level"}}</span></a></td>
                 <td>{{if eq (toint $vo.ismake) 1}}<a target="_blank" class="layui-badge layui-bg-green " href="#">Y</a>{{else}}<a class="layui-badge" href="{{url "make/make?ac=info&tab=manga"}}?ids={{index $vo "manga_id"}}&ref=1">N</a>{{end}}</td>
                 <td>{{$vo.manga_author}}</td>
                 <td>{{$vo.manga_time}}</td>
                 <td>
-                    {{if eq (toint .param.recycle) 1}}
-                    <a class="layui-badge-rim j-tr-del" data-href="" href="javascript:;" title="{{lang "recycle_restore"}}">{{lang "recycle_restore"}}</a>
-                    <a class="layui-badge-rim j-tr-del" data-href="" href="javascript:;" title="{{lang "recycle_purge"}}">{{lang "recycle_purge"}}</a>
+                    {{if eq (toint $.param.recycle) 1}}
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{$vo.manga_id}}&restore=1" href="javascript:;" title="{{lang "recycle_restore"}}">{{lang "recycle_restore"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{$vo.manga_id}}&purge=1" href="javascript:;" title="{{lang "recycle_purge"}}">{{lang "recycle_purge"}}</a>
                     {{else}}
-                    <a class="layui-badge-rim j-iframe" data-full="1" data-href="" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
-                    <a class="layui-badge-rim j-tr-del" data-href="" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                    <a class="layui-badge-rim j-iframe" data-full="1" data-href="{{url "info"}}?id={{$vo.manga_id}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{$vo.manga_id}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
                     {{end}}
                 </td>
             </tr>

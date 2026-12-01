@@ -13,7 +13,6 @@
     <div class="layui-tab" lay-filter="tb_user">
         <ul class="layui-tab-title">
             <li class="layui-this" lay-id="user_main">{{lang "admin/system/configuser/title"}}</li>
-            <li lay-id="user_comment">{{lang "menu/configcomment"}}</li>
         </ul>
         <div class="layui-tab-content">
 
@@ -45,34 +44,6 @@
                             <input type="radio" name="user[reg_status]" value="1" title="{{lang "reviewed"}}" {{if eq (toint (index (index .config "user") "reg_status")) 1}}checked {{end}} form="form_config_user">
                         </div>
                     </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/phone_reg_verify"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="user[reg_phone_sms]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "reg_phone_sms")) 1}}checked {{end}} form="form_config_user">
-                            <input type="radio" name="user[reg_phone_sms]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "user") "reg_phone_sms")) 1}}checked {{end}} form="form_config_user">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/email_reg_verify"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="user[reg_email_sms]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "reg_email_sms")) 1}}checked {{end}} form="form_config_user">
-                            <input type="radio" name="user[reg_email_sms]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "user") "reg_email_sms")) 1}}checked {{end}} form="form_config_user">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/email_white_hosts"}}：</label>
-                        <div class="layui-input-block">
-                            <textarea name="user[email_white_hosts]" class="layui-textarea"
-                                placeholder="{{lang "admin/system/configuser/email_white_hosts_tip"}}" form="form_config_user">{{.config.user.email_white_hosts}}</textarea>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/email_black_hosts"}}：</label>
-                        <div class="layui-input-block">
-                            <textarea name="user[email_black_hosts]" class="layui-textarea"
-                                placeholder="{{lang "admin/system/configuser/email_black_hosts_tip"}}" form="form_config_user">{{.config.user.email_black_hosts}}</textarea>
-                        </div>
-                    </div>
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configuser/reg_verify"}}：</label>
@@ -87,148 +58,6 @@
                             <input type="radio" name="user[login_verify]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "login_verify")) 1}}checked {{end}} form="form_config_user">
                             <input type="radio" name="user[login_verify]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "user") "login_verify")) 1}}checked {{end}} form="form_config_user">
                         </div>
-                    </div>
-
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/reg_points"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[reg_points]" placeholder=""
-                                value="{{.config.user.reg_points}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configuser/reg_points_tip"}}
-                        </div>
-                        <label class="layui-form-label">{{lang "admin/system/configuser/reg_num"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[reg_num]" placeholder="" value="{{.config.user.reg_num}}"
-                                class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configuser/reg_num_tip"}}</div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/invite_reg_points"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[invite_reg_points]" placeholder=""
-                                value="{{.config.user.invite_reg_points}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">
-                            {{lang "admin/system/configuser/invite_reg_points_tip"}}</div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/invite_visit_points"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[invite_visit_points]" placeholder=""
-                                value="{{.config.user.invite_visit_points}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">
-                            {{lang "admin/system/configuser/invite_visit_points_tip"}}</div>
-                        <label class="layui-form-label">{{lang "admin/system/configuser/reg_num"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[invite_visit_num]" placeholder=""
-                                value="{{.config.user.invite_visit_num}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">
-                            {{lang "admin/system/configuser/invite_visit_num_tip"}}</div>
-                    </div>
-
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/reward_status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="user[reward_status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "reward_status")) 1}}checked {{end}} form="form_config_user">
-                            <input type="radio" name="user[reward_status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "user") "reward_status")) 1}}checked {{end}} form="form_config_user">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/reward_ratio"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[reward_ratio]"
-                                placeholder="{{lang "admin/system/configuser/reward_unit"}}"
-                                value="{{.config.user.reward_ratio}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <label class="layui-form-label">{{lang "admin/system/configuser/reward_ratio2"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[reward_ratio_2]"
-                                placeholder="{{lang "admin/system/configuser/reward_unit"}}"
-                                value="{{.config.user.reward_ratio_2}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <label class="layui-form-label">{{lang "admin/system/configuser/reward_ratio3"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[reward_ratio_3]"
-                                placeholder="{{lang "admin/system/configuser/reward_unit"}}"
-                                value="{{.config.user.reward_ratio_3}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configuser/reward_tip"}}</div>
-                    </div>
-
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/invite_reward_status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="user[invite_reward_status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "invite_reward_status")) 1}}checked {{end}} form="form_config_user">
-                            <input type="radio" name="user[invite_reward_status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "user") "invite_reward_status")) 1}}checked {{end}} form="form_config_user">
-                        </div>
-                    </div>
-
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/invite_reward_config"}}：</label>
-                        <div class="layui-input-block">
-                            <table class="layui-table" style="margin-bottom: 10px;">
-                                <thead>
-                                    <tr>
-                                        <th width="100">{{lang "admin/system/configuser/invite_count"}}</th>
-                                        <th>{{lang "admin/system/configuser/vip_group"}}</th>
-                                        <th width="100">{{lang "admin/system/configuser/vip_duration"}}</th>
-                                        <th width="100">{{lang "admin/system/configuser/reward_points"}}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {{range $k, $reward := .invite_reward_form}}
-                                    <tr>
-                                        <td><input type="text" name="user[invite_reward][{{.k}}][count]" value="{{index $reward "count"}}" class="layui-input" placeholder="如：5" form="form_config_user"></td>
-                                        <td>
-                                            <select name="user[invite_reward][{{.k}}][group_id]" form="form_config_user">
-                                                {{range $g := .group_list}}
-                                                <option value="{{index $g "group_id"}}" {{if eq $reward.group_id $g.group_id}}selected{{end}}>{{index $g "group_name"}}</option>
-                                                {{end}}
-                                            </select>
-                                        </td>
-                                        <td>
-                                            <select name="user[invite_reward][{{.k}}][long]" form="form_config_user">
-                                                <option value="day" {{if eq $reward.long "day"}}selected{{end}}>{{lang "admin/system/configuser/vip_day"}}</option>
-                                                <option value="week" {{if eq $reward.long "week"}}selected{{end}}>{{lang "admin/system/configuser/vip_week"}}</option>
-                                                <option value="month" {{if eq $reward.long "month"}}selected{{end}}>{{lang "admin/system/configuser/vip_month"}}</option>
-                                                <option value="year" {{if eq $reward.long "year"}}selected{{end}}>{{lang "admin/system/configuser/vip_year"}}</option>
-                                            </select>
-                                        </td>
-                                        <td><input type="text" name="user[invite_reward][{{.k}}][points]" value="{{index $reward "points"}}" class="layui-input" form="form_config_user"></td>
-                                    </tr>
-                                    {{end}}
-                                </tbody>
-                            </table>
-                            <div class="layui-word-aux">{{lang "admin/system/configuser/invite_reward_tip"}}</div>
-                        </div>
-                    </div>
-
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/cash_status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="user[cash_status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "cash_status")) 1}}checked {{end}} form="form_config_user">
-                            <input type="radio" name="user[cash_status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "user") "cash_status")) 1}}checked {{end}} form="form_config_user">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/cash_ratio"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[cash_ratio]"
-                                placeholder="{{lang "admin/system/configuser/cash_ratio_tip"}}"
-                                value="{{.config.user.cash_ratio}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configuser/cash_ratio_tip"}}
-                        </div>
-                        <label class="layui-form-label">{{lang "admin/system/configuser/cash_min"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[cash_min]" placeholder=""
-                                value="{{.config.user.cash_min}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configuser/cash_min_tip"}}</div>
                     </div>
 
                     <div class="layui-form-item">
@@ -267,15 +96,6 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
-                        <label class="layui-form-label">漫画积分扣费：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="user[manga_points_type]" value="0"
-                                title="按章扣费" {{if ne (toint (index (index .config "user") "manga_points_type")) 1}}checked {{end}}>
-                            <input type="radio" name="user[manga_points_type]" value="1"
-                                title="按部扣费" {{if eq (toint (index (index .config "user") "manga_points_type")) 1}}checked {{end}}>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configuser/portrait_status"}}：</label>
                         <div class="layui-input-block">
                             <input type="radio" name="user[portrait_status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "portrait_status")) 1}}checked {{end}} form="form_config_user">
@@ -308,18 +128,6 @@
             </div>
                 </div>
 
-            <div class="layui-tab-item" id="config_tab_comment">
-                <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configcomment}}">
-                    <input type="hidden" name="__token__" value="{{.Request.token}}" />
-                    {{template "admin/system/config_embed_comment.html" .}}
-                    <div class="layui-form-item center">
-                        <div class="layui-input-block">
-                            <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit">{{lang "btn_save"}}</button>
-                            <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
-                        </div>
-                    </div>
-                </form>
-            </div>
         </div>
     </div>
 </div>
@@ -338,8 +146,8 @@
             form.render();
         });
 
-        if (mergeTab === 'comment') {
-            element.tabChange('tb_user', 'user_comment');
+        if ($.cookie('config_user_tab') === 'user_comment') {
+            $.removeCookie('config_user_tab');
         } else if ($.cookie('config_user_tab') != null) {
             element.tabChange('tb_user', $.cookie('config_user_tab'));
         }

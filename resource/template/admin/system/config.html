@@ -29,6 +29,13 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/admin_path"}}<span class="mac-required">{{lang "admin/system/config/required_mark"}}</span></label>
+                        <div class="layui-input-block">
+                            <input type="text" name="admin_path" value="{{.admin_path}}" class="layui-input" lay-verify="required">
+                            <div class="layui-word-aux">{{lang "admin/system/config/admin_path_tip"}}</div>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/config/site_wapurl"}}</label>
                         <div class="layui-input-block">
                             <input type="text" name="site_wapurl" placeholder="{{lang "admin/system/config/site_wapurl_tip"}}" value="{{.config.site.site_wapurl}}" class="layui-input">
@@ -233,6 +240,13 @@
 
                 <!-- 安全设置 -->
                 <div class="layui-tab-item">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_security"}}</label>
+                        <div class="layui-input-block">
+                            <span>{{lang "admin/system/config/admin_path"}}: <code>{{.admin_path}}</code></span>
+                            <div class="layui-word-aux">{{lang "admin/system/config/admin_path_tip"}}</div>
+                        </div>
+                    </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">APP {{lang "admin/system/config/api_jwt_secret"}}</label>
                         <div class="layui-input-block">

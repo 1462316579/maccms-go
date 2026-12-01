@@ -5,10 +5,9 @@
         <ul class="layui-tab-title">
             <li class="layui-this" lay-id="conn_oauth">{{lang "menu/configconnect"}}</li>
             <li lay-id="conn_weixin">{{lang "menu/configweixin"}}</li>
-            <li lay-id="conn_pay">{{lang "menu/configpay"}}</li>
         </ul>
         <div class="layui-tab-content">
-            <div class="layui-tab-item layui-show" id="config_tab_connect">
+        <div class="layui-tab-item layui-show" id="config_tab_connect">
     <form class="layui-form layui-form-pane" action="">
         <input type="hidden" name="__token__" value="{{.Request.token}}" />
                     <blockquote class="layui-elem-quote layui-quote-nm">
@@ -23,6 +22,15 @@
                         </legend>
                     </fieldset>
 
+                    {{range $provider := .oauth_providers}}
+                    <fieldset class="layui-elem-field layui-field-title" style="margin-top: 30px;"><legend>{{$provider.title}}</legend></fieldset>
+                    <div class="layui-form-item"><label class="layui-form-label">{{lang "status"}}：</label><div class="layui-input-block">
+                        <input type="radio" name="connect[{{$provider.key}}][status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index (index $.config "connect") $provider.key) "status")) 1}}checked{{end}}>
+                        <input type="radio" name="connect[{{$provider.key}}][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index $.config "connect") $provider.key) "status")) 1}}checked{{end}}>
+                    </div></div>
+                    <div class="layui-form-item"><label class="layui-form-label">Client ID：</label><div class="layui-input-block"><input class="layui-input" name="connect[{{$provider.key}}][key]" value="{{index (index (index $.config "connect") $provider.key) "key"}}"></div></div>
+                    <div class="layui-form-item"><label class="layui-form-label">Client Secret：</label><div class="layui-input-block"><input class="layui-input" type="password" name="connect[{{$provider.key}}][secret]" value="{{index (index (index $.config "connect") $provider.key) "secret"}}"></div></div>
+                    {{end}}
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "status"}}：</label>
                         <div class="layui-input-block">
@@ -90,12 +98,6 @@
                     {{template "admin/system/config_embed_weixin.html" .}}
                 </form>
             </div>
-            <div class="layui-tab-item" id="config_tab_pay">
-                <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configpay}}">
-                    <input type="hidden" name="__token__" value="{{.Request.token}}" />
-                    {{template "admin/system/config_embed_pay.html" .}}
-                </form>
-            </div>
         </div>
     </div>
 </div>
@@ -111,8 +113,6 @@
         });
         if (mergeTab === 'weixin') {
             element.tabChange('tb_conn', 'conn_weixin');
-        } else if (mergeTab === 'pay') {
-            element.tabChange('tb_conn', 'conn_pay');
         } else if ($.cookie('config_conn_tab') != null) {
             element.tabChange('tb_conn', $.cookie('config_conn_tab'));
         }

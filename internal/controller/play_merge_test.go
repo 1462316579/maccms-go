@@ -14,6 +14,22 @@ func TestSerializeSourceFieldsSkipsPlaceholderGroups(t *testing.T) {
 	}
 }
 
+func TestReaderCollectionStoresChapterURLsInAlignedLegacyFields(t *testing.T) {
+	from, url, _, note := SerializeSourceFields(
+		[]string{"chapter", "chapter2"},
+		[]string{"第一章$one\n第二章$two", "第三章$three"},
+		nil,
+		[]string{"目录", "补充"},
+	)
+	if from != "chapter$$$chapter2" || url != "第一章$one#第二章$two$$$第三章$three" || note != "目录$$$补充" {
+		t.Fatalf("unexpected serialized chapters: from=%q url=%q note=%q", from, url, note)
+	}
+	groups := ParseSourceListLegacy(from, url, "", note)
+	if len(groups) != 2 || groups[0]["url"] != "第一章$one\n第二章$two" {
+		t.Fatalf("chapter URLs do not round-trip: %#v", groups)
+	}
+}
+
 func TestMergePlayURLsNormalizesOldEmptyJSON(t *testing.T) {
 	from, url, server, note, changed := mergePlayURLs(
 		"[]", "", "", "",

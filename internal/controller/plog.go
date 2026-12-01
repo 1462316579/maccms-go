@@ -86,7 +86,7 @@ func (c *PlogController) Index(r *ghttp.Request) {
 	if uid != "" {
 		params.Set("uid", uid)
 	}
-	curURL := "/admin/plog/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/plog/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/plog/index.html", g.Map{
 		"list":    list,

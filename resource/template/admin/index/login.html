@@ -42,16 +42,32 @@
         left: 12px;
         margin: 0 !important;
     }
+
+    .login-body { min-height: 100vh; padding: 24px 16px; }
+    .fixbox { width: 100%; max-width: 1240px; gap: 24px; align-items: center; }
+    .login-box { width: 100%; max-width: 500px; height: auto; box-sizing: border-box; }
+    .login-box .layui-btn { width: 100%; }
+    .captcha-row { display: flex; gap: 12px; align-items: center; }
+    .captcha-row input { min-width: 0; }
+    .captcha-row button { flex: 0 0 auto; border: 0; padding: 0; cursor: pointer; }
+    .captcha-row button img { display: block; width: 130px; height: 40px; margin: 0; }
+    .captcha-image { display: block; width: 130px; height: 40px; cursor: pointer; }
+    #login-message { color: #b42318; margin-top: 12px; }
+    @media (max-width: 900px) {
+        .fixbox { flex-direction: column; }
+        .login-head { height: auto; font-size: 28px; text-align: center; }
+        .login-box { padding: 16px; }
+    }
 </style>
 
 <body class="w-full h-full">
-    <div class="login-body body hidden  lg:flex w-full h-full">
+    <div class="login-body body hidden lg:flex w-full h-full">
         <div class="fixbox">
             <div class="login-head">
                 {{lang "admin/index/login/tip_welcome"}}
             </div>
             <div class="login-box">
-                <form class="layui-form layui-form-pane" method="post" action="">
+                <form class="layui-form layui-form-pane" method="post" action="" autocomplete="off">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
                     <div class="layui-form-item mt-[20px]">
                         <h3>{{lang "admin/index/login/tip_sys"}}</h3>
@@ -61,7 +77,7 @@
                         <div class="layui-input-block">
                             <img class="fix-icon" src="/static/images/signin_ic_account.png" alt="" srcset="">
                             <input type="text" name="admin_name" class="layui-input" lay-verify="admin_name"
-                                placeholder="" autocomplete="on" maxlength="20" />
+                                placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" />
                         </div>
                     </div>
                     <div class="layui-form-item">
@@ -69,22 +85,23 @@
                         <div class="layui-input-block">
                             <img class="fix-icon" src="/static/images/signin_ic_password.png" alt="" srcset="">
                             <input type="password" name="admin_pwd" class="layui-input" lay-verify="admin_pwd"
-                                placeholder="" maxlength="20" />
+                                placeholder="" autocomplete="new-password" maxlength="64" />
                         </div>
                     </div>
-                    {{if ne (index (index .config "app") "admin_login_verify") "0"}}
+                    {{if .verifyCaptcha}}
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "verify"}}：</label>
                         <div class="layui-input-block">
                             <img class="fix-icon" src="/static/images/signin_ic_code.png" alt="" srcset="">
-                            <input type="number" name="verify" class="layui-input" lay-verify="verify" placeholder=""
-                                maxlength="4" max="9999" /><img id="verify_img"
-                                src="/admin/verify" onclick="this.src = this.src+'?'">
+                            <input type="text" name="verify" class="layui-input" lay-verify="{{if .verifyCaptcha}}verify{{else}}verify_optional{{end}}" placeholder=""
+                                inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" />
+                            <button type="button" class="captcha-refresh" aria-label="刷新验证码" onclick="return refreshCaptcha()"><img id="verify_img" class="captcha-image" src="{{.adminPath}}/verify" alt="验证码，点击刷新"></button>
                         </div>
                     </div>
                     {{end}}
                     <button type="button" class="layui-btn btn-submit pc-submit" lay-submit=""
                         lay-filter="sub">{{lang "admin/index/login/btn_submit"}}</button>
+                    <div id="login-message" role="alert" aria-live="polite"></div>
                 </form>
                 <div class="copyright">
                     {{lang "maccms_copyright"}}
@@ -105,7 +122,7 @@
                 {{lang "admin/index/login/tip_welcome"}}
             </div>
             <div class="w-full h-full px-10">
-                <form class="layui-form layui-form-pane" method="post" action="">
+                <form class="layui-form layui-form-pane" method="post" action="" autocomplete="off">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
                     <div class="layui-form-item mt-[20px] text-center">
                         <h3 class="font-medium text-lg">{{lang "admin/index/login/tip_sys"}}</h3>
@@ -115,7 +132,7 @@
                         <div class="layui-input-block">
                             <img class="fix-icon" src="/static/images/signin_ic_account.png" alt="" srcset="">
                             <input type="text" name="admin_name" class="layui-input" lay-verify="admin_name"
-                                placeholder="" autocomplete="on" maxlength="20" />
+                                placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" />
                         </div>
                     </div>
                     <div class="layui-form-item">
@@ -123,23 +140,23 @@
                         <div class="layui-input-block">
                             <img class="fix-icon" src="/static/images/signin_ic_password.png" alt="" srcset="">
                             <input type="password" name="admin_pwd" class="layui-input" lay-verify="admin_pwd"
-                                placeholder="" maxlength="20" />
+                                placeholder="" autocomplete="new-password" maxlength="64" />
                         </div>
                     </div>
-                    {{if ne (index (index .config "app") "admin_login_verify") "0"}}
+                    {{if .verifyCaptcha}}
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "verify"}}：</label>
                         <div class="layui-input-block flex gap-5">
                             <img class="fix-icon" src="/static/images/signin_ic_code.png" alt="" srcset="">
-                            <input type="number" name="verify" class="layui-input" lay-verify="verify" placeholder=""
-                                maxlength="4" max="9999" />
-                            <img id="verify_img" src="/admin/verify"
-                                onclick="this.src = this.src+'?'">
+                            <input type="text" name="verify" class="layui-input" lay-verify="{{if .verifyCaptcha}}verify{{else}}verify_optional{{end}}" placeholder=""
+                                inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" />
+                            <button type="button" class="captcha-refresh" aria-label="刷新验证码" onclick="return refreshCaptcha()"><img id="verify_img" class="captcha-image" src="{{.adminPath}}/verify" alt="验证码，点击刷新"></button>
                         </div>
                     </div>
                     {{end}}
                     <button type="button" class="layui-btn btn-submit w-full" lay-submit=""
                         lay-filter="sub1">{{lang "admin/index/login/btn_submit"}}</button>
+                    <div id="login-message" role="alert" aria-live="polite"></div>
                 </form>
                 <div class="copyright text-center py-5 text-lg">
                     {{lang "maccms_copyright"}}
@@ -156,7 +173,6 @@
 
 
     <script type="text/javascript" src="/static/layui/layui.js"></script>
-    <script type="text/javascript" src="/static/js/admin_common.js"></script>
     <script type="text/javascript">
         // CSRF token for standalone login page
         (function(){
@@ -191,15 +207,16 @@
                         return "{{lang "admin/index/login/verify_pass"}}";
                     }
                 },
+                verify_optional: function () {},
                 verify: function (value) {
-                    if (value == "") {
+                    if (value == "" && {{if .verifyCaptcha}}true{{else}}false{{end}}) {
                         return "{{lang "admin/index/login/verify_verify"}}";
                     }
                 }
             });
 
             // 提交监听
-            form.on('submit(sub)', function (data) {
+            function submitLogin(data) {
                 var loadIndex = layer.msg("{{lang "wait_submit"}}", { time: 10000 });
                 $.ajax({
                     url: "{{url "index/login"}}",
@@ -213,52 +230,36 @@
                         }
                         else {
                             layer.msg(r.msg, { time: 1800 });
-                            refreshCaptcha();
+                            $('#login-message').text(r.msg || '登录失败');
+                            if (r.refresh_captcha) refreshCaptcha();
                         }
                     },
                     error: function (xhr, status, error) {
                         layer.close(loadIndex);
                         layer.msg('{{lang "request_err"}}: ' + status, { time: 3000 });
+                        $('#login-message').text('{{lang "request_err"}}: ' + status);
                         refreshCaptcha();
                     }
                 });
                 return false;
+            }
+            form.on('submit(sub)', function (data) {
+                if (submitLogin(data) === false) return false;
             });
             // 提交监听
             form.on('submit(sub1)', function (data) {
-                var loadIndex = layer.msg("{{lang "wait_submit"}}", { time: 10000 });
-                $.ajax({
-                    url: "{{url "index/login"}}",
-                    type: 'POST',
-                    data: data.field,
-                    dataType: 'json',
-                    success: function (r) {
-                        layer.close(loadIndex);
-                        if (r.code == 1) {
-                            location.href = "{{url "index/index"}}";
-                        }
-                        else {
-                            layer.msg(r.msg, { time: 1800 });
-                            // Auto-refresh captcha on error
-                            refreshCaptcha();
-                        }
-                    },
-                    error: function (xhr, status, error) {
-                        layer.close(loadIndex);
-                        layer.msg('{{lang "request_err"}}: ' + status, { time: 3000 });
-                        refreshCaptcha();
-                    }
-                });
-                return false;
+                if (submitLogin(data) === false) return false;
             });
 
             // Refresh captcha image
             function refreshCaptcha() {
-                var img = document.getElementById('verify_img');
-                if (img) {
-                    img.src = '/admin/verify?' + new Date().getTime();
-                }
+                var images = document.querySelectorAll('#verify_img');
+                if (!images.length) return false;
+                var url = '{{.adminPath}}/verify?_=' + Date.now() + Math.random().toString(16).slice(2);
+                images.forEach(function (img) { img.src = url; });
+                return false;
             }
+            window.refreshCaptcha = refreshCaptcha;
 
 
             $("input[name='admin_name']").bind('keypress', function (event) {
@@ -272,6 +273,10 @@
             $("input[name='admin_pwd']").bind('keypress', function (event) {
                 if (event.keyCode == "13") {
                     if ($("input[name='admin_pwd']").val() != '') {
+                        if (!document.querySelector('input[name="verify"]')) {
+                            $('.pc-submit:visible, button[lay-filter="sub1"]:visible').first().click();
+                            return;
+                        }
                         $("input[name='verify']").focus();
                     }
                 }

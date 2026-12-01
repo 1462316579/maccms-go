@@ -1,9 +1,12 @@
 {{template "admin/public/head.html" .}}
 <div class="page-container p10">
+    <nav class="mb10">
+        <a class="layui-btn layui-btn-sm" href="{{url "gbook/data"}}">网站留言</a>
+    </nav>
 
     <div class="my-toolbar-box" >
         <div class=" mb10">
-            <form class="layui-form " method="post" action="{{url "data"}}">
+            <form class="layui-form " method="get" action="{{url "gbook/data"}}">
                 <div class="layui-input-inline w100">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
@@ -12,7 +15,7 @@
                     </select>
                 </div>
                 <div class="layui-input-inline w100">
-                    <select name="type">
+                    <select name="reply">
                         <option value="">{{lang "select_reply_status"}}</option>
                         <option value="1" {{if eq (index .param "reply") "1"}}selected {{end}}>{{lang "reply_not"}}</option>
                         <option value="2" {{if eq (index .param "reply") "2"}}selected {{end}}>{{lang "reply_yes"}}</option>
@@ -57,8 +60,8 @@
             <tr>
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "gbook_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "gbook_id"}}</td>
-                <td>{{if eq (toint $vo.gbook_status) 0}}<span class="layui-badge">{{lang "reviewed_not"}}</span>{{else}}<span class="layui-badge layui-bg-green">{{lang "reviewed"}}</span>{{end}}</td>
-                <td>{{if eq (toint $vo.gbook_rid) 0}}{{lang "gbook"}}{{else}}{{lang "report"}}{{end}}</td>
+                <td>{{if $vo.app_kind}}<span class="layui-badge layui-bg-green">APP</span>{{else if eq (toint $vo.gbook_status) 0}}<span class="layui-badge">{{lang "reviewed_not"}}</span>{{else}}<span class="layui-badge layui-bg-green">{{lang "reviewed"}}</span>{{end}}</td>
+                <td>{{if eq $vo.app_kind "feedback"}}APP反馈{{else if eq $vo.app_kind "request"}}APP求片{{else if eq (toint $vo.gbook_rid) 0}}{{lang "gbook"}}{{else}}{{lang "report"}}{{end}}</td>
                 <td>
                     <div class="c-999 f-12">
                         <u style="cursor:pointer" class="text-primary">{{$vo.gbook_name}}：</u>
@@ -67,7 +70,7 @@
                     </div>
                     <div class="f-12 c-999">
                         <span class="ml-20">{{lang "status"}}：</span>
-                        {{lang "gbook"}}：{{$vo.gbook_content}}
+                        {{$vo.gbook_content}}
                     </div>
                 </td>
                 <td>
@@ -80,8 +83,8 @@
                     <div> </div>
                 </td>
                 <td>
-                    <a class="layui-badge-rim j-iframe" data-href="" href="javascript:;" title="{{lang "reply"}}">{{lang "reply"}}</a>
-                    <a class="layui-badge-rim j-tr-del" data-href="" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "gbook/info"}}?gbook_id={{$vo.gbook_id}}" href="javascript:;" title="{{lang "reply"}}">{{lang "reply"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "gbook/del"}}?ids={{$vo.gbook_id}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
                 </td>
             </tr>
             {{end}}
@@ -96,7 +99,6 @@
 {{template "admin/public/foot.html" .}}
 
 <script type="text/javascript">
-    var curUrl="";
     layui.use(['laypage', 'layer','form'], function() {
         var laypage = layui.laypage
                 , layer = layui.layer,
@@ -110,7 +112,10 @@
             ,layout: ['count', 'prev', 'page', 'next', 'limit', 'skip']
             ,jump: function(obj,first){
                 if(!first){
-                    location.href = curUrl.replace('%7Bpage%7D',obj.curr).replace('%7Blimit%7D',obj.limit);
+                    var url = new URL(location.href);
+                    url.searchParams.set('page', obj.curr);
+                    url.searchParams.set('limit', obj.limit);
+                    location.href = url.href;
                 }
             }
         });

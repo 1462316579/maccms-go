@@ -95,10 +95,10 @@
                             <td>{{$os_date := ""}}{{if .os_data}}{{$os_date = index .os_data "os_date"}}{{end}}{{$os_date}}</td>
                         </tr>
                         <tr>
-                            <td>{{lang "admin/index/welcome/php_version"}}</td>
-                            <td>Go</td>
+                            <td>{{lang "admin/index/welcome/go_version"}}</td>
+                    <td>{{$go := ""}}{{if .os_data}}{{$go = index .os_data "go_version"}}{{end}}{{$go}}</td>
                             <td>{{lang "admin/index/welcome/thinkphp"}}</td>
-                            <td>GoFrame</td>
+                    <td>{{$server := ""}}{{if .os_data}}{{$server = index .os_data "server"}}{{end}}{{$server}}</td>
                         </tr>
                         <tr>
                             <td>{{lang "admin/index/welcome/maccms_version"}}</td>
@@ -168,9 +168,6 @@
                 <div class="cont-Card-Content">
                     <h3 class="cont-Card-Title">{{lang "admin/index/welcome/visit_chart"}}</h3>
                 </div>
-                <div class="cont-Card-Tools">
-                    <input type="text" id="visitDateRange" class="layui-input" style="width:200px;display:inline-block;" readonly>
-                </div>
             </div>
             <div class="cont-Card-Content">
                 <div id="visitChart" style="min-height:300px;"></div>
@@ -178,29 +175,6 @@
         </div>
     </div>
 
-    <div class="cont-Card mt10">
-        <div class="cont-Card-body">
-            <div class="cont-Card-Header">
-                <div class="cont-Card-Content">
-                    <h3 class="cont-Card-Title">{{lang "admin/index/welcome/spider_chart"}}</h3>
-                </div>
-                <div class="cont-Card-Tools">
-                    <select id="spiderSelect" class="layui-select" style="width:150px;">
-                        {{range $key, $bot := .spider_data}}
-                        {{if eq $key "0"}}
-                        <option value="{{$key}}" selected>{{index $bot "name"}}</option>
-                        {{else}}
-                        <option value="{{$key}}">{{index $bot "name"}}</option>
-                        {{end}}
-                        {{end}}
-                    </select>
-                </div>
-            </div>
-            <div class="cont-Card-Content">
-                <div id="spiderChart" style="min-height:300px;"></div>
-            </div>
-        </div>
-    </div>
 </div>
 
 <script src="/static/js/apexcharts.min.js"></script>
@@ -240,30 +214,6 @@
     {{end}}
     {{end}}
 
-    var spiderDates = [];
-    var spiderSeries = [];
-    {{if .spider_data}}
-    {{range $key, $bot := .spider_data}}
-    {{if eq $key "0"}}
-    var spiderData0 = [];
-    {{$bot_data := index $bot "data"}}
-    {{if $bot_data}}
-    {{range $bk, $bv := $bot_data}}
-    spiderData0.push({{index $bv "num"}});
-    {{end}}
-    {{end}}
-    {{end}}
-    {{end}}
-    {{range $key, $bot := .spider_data}}
-    {{$bot_data := index $bot "data"}}
-    {{if $bot_data}}
-    {{range $bk, $bv := $bot_data}}
-    spiderDates.push("{{index $bv "date"}}");
-    {{end}}
-    {{end}}
-    {{end}}
-    {{end}}
-
     if (typeof ApexCharts !== 'undefined') {
         if (document.getElementById('registerChart') && registerDates.length) {
             new ApexCharts(document.getElementById('registerChart'), {
@@ -281,22 +231,8 @@
                 colors: ['#FFB800']
             }).render();
         }
-        if (document.getElementById('spiderChart') && spiderDates.length) {
-            new ApexCharts(document.getElementById('spiderChart'), {
-                chart: { type: 'bar', height: 300 },
-                series: [{ name: '{{lang "admin/index/welcome/spider"}}', data: spiderData0 }],
-                xaxis: { categories: spiderDates },
-                colors: ['#00D68F']
-            }).render();
-        }
     }
 
-    if (window.layui && document.getElementById('visitDateRange')) {
-        layui.use(['laydate'], function () {
-            var laydate = layui.laydate;
-            laydate.render({ elem: '#visitDateRange', range: true });
-        });
-    }
 })();
 </script>
 {{template "admin/public/foot.html" .}}

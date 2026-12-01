@@ -13,7 +13,7 @@
     <script type="text/javascript" src="/static/js/jquery.js?v={{.MAC_VERSION}}"></script>
     <script type="text/javascript" src="/static/layui/layui.js?v={{.MAC_VERSION}}"></script>
     <script>
-        var ROOT_PATH="",ADMIN_PATH="/admin", MAC_VERSION="v10";
+        var ROOT_PATH="",ADMIN_PATH="{{.adminPath}}", MAC_VERSION="v10";
     </script>
 </head>
 <body>
@@ -32,10 +32,10 @@
         if (!raw || /^(?:javascript|mailto|tel|data):/i.test(raw)) return false;
         try {
             var pathname = new URL(raw, location.href).pathname;
-            var adminPath = window.ADMIN_PATH || '/admin';
+            var adminPath = window.ADMIN_PATH || '{{.adminPath}}';
             return pathname === adminPath || pathname.indexOf(adminPath + '/') === 0;
         } catch (e) {
-            return /^\/admin(\/|$)/.test(raw);
+            return raw.indexOf('{{.adminPath}}') === 0;
         }
     }
 

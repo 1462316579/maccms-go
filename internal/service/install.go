@@ -54,13 +54,11 @@ func GetSQLFilePath(filename string) string {
 	return filepath.Join(utils.GetExecDir(), "resource", "sql", filename)
 }
 
-// CheckInstallPreconditions verifies that config.json and install.lock can be
+// CheckInstallPreconditions verifies that config.yaml and install.lock can be
 // written BEFORE any schema changes are made. Otherwise a permission problem
 // would leave a fully populated database with no way to finish the install.
 func CheckInstallPreconditions() error {
-	dir := utils.GetExecDir()
-	for _, name := range []string{consts.ConfigFile, consts.InstallLockFile} {
-		path := filepath.Join(dir, name)
+	for _, path := range []string{utils.ConfigPath(), utils.InstallLockPath()} {
 		if utils.FileExists(path) {
 			f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0644)
 			if err != nil {
@@ -69,8 +67,8 @@ func CheckInstallPreconditions() error {
 			_ = f.Close()
 			continue
 		}
-		if !utils.IsDirWritable(dir) {
-			return fmt.Errorf("目录 %s 不可写，无法创建 %s", dir, name)
+		if dir := filepath.Dir(path); !utils.IsDirWritable(dir) {
+			return fmt.Errorf("目录 %s 不可写，无法创建 %s", dir, filepath.Base(path))
 		}
 	}
 	return nil
@@ -130,7 +128,7 @@ func CleanupAfterInstall() {
 
 func CreateAdminUser(cfg *config.Config) error {
 	if cfg.Admin.Name == "" || cfg.Admin.Password == "" {
-		return nil
+		return fmt.Errorf("未配置管理员账号或密码")
 	}
 
 	// 使用 bcrypt 哈希密码，对齐 PHP 版 mac_hash_password (password_hash + PASSWORD_BCRYPT)。

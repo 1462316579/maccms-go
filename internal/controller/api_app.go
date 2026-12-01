@@ -12,13 +12,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
@@ -116,11 +119,6 @@ func (c *AppApiController) writeAppListData(r *ghttp.Request, list interface{}) 
 	})
 }
 
-type appCachedList struct {
-	List  []interface{} `json:"list"`
-	Total int           `json:"total"`
-}
-
 // appContentMid returns the content model id for APP favorite/like/comment/
 // history APIs. Older clients omit it and must keep working as video (mid=1).
 func appContentMid(r *ghttp.Request) int {
@@ -176,36 +174,16 @@ func appSourceIndex(playFrom, source string) int {
 	return 0
 }
 
-func appListCacheKey(kind string, userID, mid, page, limit int) string {
-	return fmt.Sprintf("%s:%d:%d:%d:%d", kind, userID, mid, page, limit)
-}
-
-func invalidateAppListCache(kind string, userID, mid int) {
-	for _, limit := range []int{5, 10, 20, 50, 100, 200} {
-		_ = service.InvalidateHotData(appListCacheKey(kind, userID, mid, 1, limit))
-	}
-}
-
-// invalidateAppListCacheAll clears every content-model variant. Used by
-// delete-by-id endpoints which do not carry a mid parameter.
-func invalidateAppListCacheAll(kind string, userID int) {
-	for _, mid := range []int{1, 2, 12, 13} {
-		invalidateAppListCache(kind, userID, mid)
-	}
-}
-
 // appUserMirrorLimit is the canonical number of records kept in the Redis
-// mirror. Page caches remain keyed by the caller's page/limit; the mirror only
-// serves first-page requests that fit inside this window.
+// mirror. It serves first-page requests that fit inside this window.
 const appUserMirrorLimit = 200
 
-// cacheAppList refreshes the normal first-page cache and the user mirror with
-// the same payload, so both Redis shapes stay in sync after every write.
-func (c *AppApiController) cacheAppList(kind string, userID, mid, page, limit int, list []interface{}, total int) {
-	if userID <= 0 || page != 1 {
+// Write the mirror only after a mutation so a concurrent read cannot refill it
+// with a snapshot taken before the mutation.
+func (c *AppApiController) cacheAppList(kind string, userID, mid int, list []interface{}, total int) {
+	if userID <= 0 {
 		return
 	}
-	_ = service.CacheHotData(appListCacheKey(kind, userID, mid, 1, limit), appCachedList{List: list, Total: total})
 	_ = service.CacheAppUserList(kind, userID, mid, service.AppUserList{List: list, Total: total})
 }
 
@@ -1501,13 +1479,16 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 		Where("comment_rid", vodID).
 		Where("comment_mid", mid).
 		Where("comment_pid", 0).
+		Where("comment_score", 0).
+		Where("comment_danmaku_episode", nil).
 		Where("comment_status", 1)
 	total, _ := model.Count()
 
 	offset := (page - 1) * limit
 	records, err := model.
 		Fields("comment_id", "comment_pid", "user_id", "comment_name",
-			"comment_content", "comment_time", "comment_up", "comment_down", "comment_reply", "comment_score").
+			"comment_content", "comment_time", "comment_up", "comment_down", "comment_reply", "comment_score",
+			"comment_danmaku_episode", "comment_danmaku_time", "comment_danmaku_mode", "comment_danmaku_color").
 		OrderDesc("comment_time").
 		Limit(limit).Offset(offset).
 		All()
@@ -1516,21 +1497,25 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 	if err == nil {
 		for _, record := range records {
 			list = append(list, g.Map{
-				"comment_id":      record["comment_id"],
-				"comment_mid":     mid,
-				"comment_rid":     vodID,
-				"comment_pid":     gconv.Int(record["comment_pid"]),
-				"user_id":         gconv.Int(record["user_id"]),
-				"comment_status":  1,
-				"comment_name":    record["comment_name"],
-				"comment_time":    gconv.Int64(record["comment_time"]),
-				"comment_content": record["comment_content"],
-				"comment_up":      gconv.Int(record["comment_up"]),
-				"comment_down":    gconv.Int(record["comment_down"]),
-				"comment_reply":   gconv.Int(record["comment_reply"]),
-				"comment_score":   gconv.Int(record["comment_score"]),
-				"user_portrait":   "",
-				"replies":         []interface{}{},
+				"comment_id":              record["comment_id"],
+				"comment_mid":             mid,
+				"comment_rid":             vodID,
+				"comment_pid":             gconv.Int(record["comment_pid"]),
+				"user_id":                 gconv.Int(record["user_id"]),
+				"comment_status":          1,
+				"comment_name":            record["comment_name"],
+				"comment_time":            gconv.Int64(record["comment_time"]),
+				"comment_content":         record["comment_content"],
+				"comment_up":              gconv.Int(record["comment_up"]),
+				"comment_down":            gconv.Int(record["comment_down"]),
+				"comment_reply":           gconv.Int(record["comment_reply"]),
+				"comment_score":           gconv.Int(record["comment_score"]),
+				"comment_danmaku_episode": record["comment_danmaku_episode"].Int(),
+				"comment_danmaku_time":    record["comment_danmaku_time"].Float64(),
+				"comment_danmaku_mode":    record["comment_danmaku_mode"].Int(),
+				"comment_danmaku_color":   record["comment_danmaku_color"].String(),
+				"user_portrait":           "",
+				"replies":                 []interface{}{},
 			})
 		}
 	}
@@ -1551,6 +1536,10 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 
 // AddComment POST /v1/comment/addComment
 func (c *AppApiController) AddComment(r *ghttp.Request) {
+	c.addAppComment(r, false)
+}
+
+func (c *AppApiController) addAppComment(r *ghttp.Request, danmaku bool) {
 	userID := appUserID(r)
 	if userID == 0 {
 		c.writeAppJSON(r, 1001, "未登录", nil)
@@ -1560,8 +1549,14 @@ func (c *AppApiController) AddComment(r *ghttp.Request) {
 	mid := appContentMid(r)
 	content := strings.TrimSpace(r.Get("content").String())
 	pid := r.Get("pid").Int()
+	if danmaku {
+		pid = 0
+		if content == "" {
+			content = strings.TrimSpace(r.Get("text").String())
+		}
+	}
 
-	if vodID <= 0 || content == "" {
+	if vodID <= 0 || content == "" || utf8.RuneCountInString(content) > 255 {
 		c.writeAppJSON(r, 1002, "参数错误", nil)
 		return
 	}
@@ -1572,6 +1567,15 @@ func (c *AppApiController) AddComment(r *ghttp.Request) {
 		return
 	}
 	cfg := config.GetInstance()
+	if !danmaku && pid != 0 {
+		parent, parentErr := db.Model(cfg.Database.Prefix+"comment").Where("comment_id", pid).
+			Where("comment_rid", vodID).Where("comment_mid", mid).
+			Where("comment_score", 0).Where("comment_danmaku_episode", nil).One()
+		if parentErr != nil || len(parent) == 0 {
+			c.writeAppJSON(r, 1002, "回复的评论不存在", nil)
+			return
+		}
+	}
 
 	userName := gconv.String(r.Session.MustGet("user_name"))
 	if userName == "" {
@@ -1596,15 +1600,54 @@ func (c *AppApiController) AddComment(r *ghttp.Request) {
 		"comment_down":    0,
 		"comment_reply":   0,
 		"comment_report":  0,
+		"comment_score":   0,
 	}
 
+	if danmaku {
+		mode := r.Get("mode").Int()
+		switch r.Get("position").String() {
+		case "top":
+			mode = 1
+		case "bottom":
+			mode = 2
+		}
+		if mode < 0 || mode > 2 {
+			mode = 0
+		}
+		color := strings.TrimSpace(r.Get("color").String())
+		if color != "" && !regexp.MustCompile(`^#[0-9a-fA-F]{6}$`).MatchString(color) {
+			c.writeAppJSON(r, 1002, "弹幕颜色无效", nil)
+			return
+		}
+		episode := r.Get("episode_index").Int()
+		if episode < 0 || episode > 65535 {
+			c.writeAppJSON(r, 1002, "集数参数错误", nil)
+			return
+		}
+		timeValue := r.Get("time").Float64()
+		if timeValue < 0 || math.IsNaN(timeValue) || math.IsInf(timeValue, 0) {
+			c.writeAppJSON(r, 1002, "弹幕时间无效", nil)
+			return
+		}
+		data["comment_danmaku_episode"] = episode
+		data["comment_danmaku_time"] = timeValue
+		data["comment_danmaku_mode"] = mode
+		data["comment_danmaku_color"] = color
+	} else {
+		data["comment_danmaku_episode"] = nil
+	}
 	result, err := db.Model(cfg.Database.Prefix + "comment").Data(data).Insert()
 	if err != nil {
 		c.writeAppJSON(r, 5002, "发表评论失败", nil)
 		return
 	}
 
-	c.writeAppJSON(r, 0, "success", g.Map{"comment_id": result})
+	commentID := gconv.Int(result)
+	code := 0
+	if danmaku {
+		code = 1
+	}
+	c.writeAppJSON(r, code, "success", g.Map{"comment_id": commentID})
 }
 
 // LikeComment POST /v1/comment/likeComment
@@ -1681,12 +1724,12 @@ func (c *AppApiController) DeleteComment(r *ghttp.Request) {
 	cfg := config.GetInstance()
 
 	tableName := cfg.Database.Prefix + "comment"
-	record, err := db.Model(tableName).Fields("user_id").Where("comment_id", commentID).One()
+	record, err := db.Model(tableName).Fields("user_id", "comment_score", "comment_danmaku_episode").Where("comment_id", commentID).One()
 	if err != nil || record == nil {
 		c.writeAppJSON(r, 1004, "评论不存在", nil)
 		return
 	}
-	if record["user_id"].Int() != userID {
+	if record["user_id"].Int() != userID || record["comment_score"].Int() > 0 || record["comment_danmaku_episode"].Int() > 0 {
 		c.writeAppJSON(r, 1004, "无权删除该评论", nil)
 		return
 	}
@@ -1801,7 +1844,8 @@ func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
 		Where("comment_mid", mid).
 		Where("comment_pid", 0).
 		Where("comment_status", 1).
-		Where("comment_score >", 0)
+		Where("comment_score >", 0).
+		Where("comment_danmaku_episode", nil)
 	total, _ := query.Count()
 	records, err := query.
 		Fields("comment_id", "user_id", "comment_name", "comment_score", "comment_content",
@@ -2460,14 +2504,10 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 		return
 	}
 
-	// Registration reward points follow the APP 积分配置 (user_reg_points),
-	// with the web user.reg_points setting as a fallback.
-	regPoints := gconv.Int(idsappConfigValue("user_reg_points"))
-	if regPoints <= 0 {
-		if webCfg := loadMaccmsConfig(); webCfg != nil {
-			if userCfg, ok := webCfg["user"].(map[string]interface{}); ok {
-				regPoints = gconv.Int(userCfg["reg_points"])
-			}
+	regPoints := 0
+	if webCfg := loadMaccmsConfig(); webCfg != nil {
+		if userCfg, ok := webCfg["user"].(map[string]interface{}); ok {
+			regPoints = gconv.Int(userCfg["reg_points"])
 		}
 	}
 	if regPoints < 0 {
@@ -2594,6 +2634,11 @@ func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "未登录", nil)
 		return
 	}
+	userConfig := appConfigMap(map[string]interface{}(loadMaccmsConfig()), "user")
+	if getStr(userConfig, "portrait_status") != "1" {
+		c.writeAppJSON(r, 0, "头像上传功能未开放", nil)
+		return
+	}
 
 	db, err := service.GetDB()
 	if err != nil || db == nil {
@@ -2679,16 +2724,12 @@ func (c *AppApiController) loadHistoryList(db gdb.DB, cfg *config.Config, userID
 			rid := gconv.Int(record["ulog_rid"])
 			info := meta[rid]
 			item := g.Map{
-				"ulog_id":       record["ulog_id"],
-				"vod_id":        rid,
-				"mid":           mid,
-				"episode_index": gconv.Int(record["ulog_nid"]),
-				"play_progress": gconv.Int(record["ulog_point"]),
-				"play_duration": gconv.Int(record["ulog_duration"]),
-				"play_url":      "",
-				"ulog_time":     gconv.Int64(record["ulog_time"]),
-				"create_time":   gconv.Int64(record["ulog_time"]),
-				"update_time":   gconv.Int64(record["ulog_time"]),
+				"ulog_id":     record["ulog_id"],
+				"vod_id":      rid,
+				"mid":         mid,
+				"ulog_time":   gconv.Int64(record["ulog_time"]),
+				"create_time": gconv.Int64(record["ulog_time"]),
+				"update_time": gconv.Int64(record["ulog_time"]),
 			}
 			for key, value := range info {
 				if key != "_play_from" {
@@ -2700,15 +2741,6 @@ func (c *AppApiController) loadHistoryList(db gdb.DB, cfg *config.Config, userID
 		}
 	}
 	return list, total
-}
-
-// syncAppHistoryMirror rebuilds the Redis mirror from MySQL after changes.
-func (c *AppApiController) syncAppHistoryMirror(db gdb.DB, cfg *config.Config, userID, mid int) {
-	if userID <= 0 || db == nil || cfg == nil {
-		return
-	}
-	list, total := c.loadHistoryList(db, cfg, userID, mid, 1, appUserMirrorLimit)
-	c.cacheAppList("history", userID, mid, 1, appUserMirrorLimit, list, total)
 }
 
 // GetHistory GET /v1/user/history
@@ -2726,13 +2758,7 @@ func (c *AppApiController) GetHistory(r *ghttp.Request) {
 	userID := appUserID(r)
 
 	if page == 1 && userID > 0 {
-		cacheKey := appListCacheKey("history", userID, mid, 1, limit)
-		var cached appCachedList
-		if err := service.GetHotData(cacheKey, &cached); err == nil {
-			c.writeAppList(r, cached.List, cached.Total, page, limit)
-			return
-		}
-		if list, total, ok := c.readAppListMirror("history", userID, mid, page, limit); ok {
+		if list, total, ok := c.readAppListMirror("history", userID, mid, page, limit); ok && len(list) > 0 {
 			c.writeAppList(r, list, total, page, limit)
 			return
 		}
@@ -2746,7 +2772,6 @@ func (c *AppApiController) GetHistory(r *ghttp.Request) {
 	cfg := config.GetInstance()
 
 	list, total := c.loadHistoryList(db, cfg, userID, mid, page, limit)
-	c.cacheAppList("history", userID, mid, page, limit, list, total)
 	c.writeAppList(r, list, total, page, limit)
 }
 
@@ -2806,7 +2831,11 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		Where("ulog_rid", vodID).
 		Where("ulog_sid", sid).
 		Where("ulog_nid", episode)
-	count, _ := query.Count()
+	count, err := query.Count()
+	if err != nil {
+		c.writeAppJSON(r, 0, "读取观看历史失败", nil)
+		return
+	}
 
 	data := g.Map{
 		"ulog_point":    progress,
@@ -2829,8 +2858,12 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		return
 	}
 
-	invalidateAppListCache("history", userID, mid)
-	_ = service.InvalidateAppUserList("history", userID, mid)
+	if count > 0 {
+		// MySQL may select a different surviving auto-increment ID after a save.
+		if row, findErr := query.Fields("ulog_id").One(); findErr == nil && row != nil {
+			data["ulog_id"] = row["ulog_id"]
+		}
+	}
 	c.syncAppHistoryMirror(db, cfg, userID, mid)
 	c.writeAppJSON(r, 1, "success", nil)
 }
@@ -2854,7 +2887,12 @@ func (c *AppApiController) DeleteHistoryItem(r *ghttp.Request) {
 		return
 	}
 	cfg := config.GetInstance()
-
+	var mid int
+	if history, findErr := db.Model(cfg.Database.Prefix+"ulog").
+		Fields("ulog_mid").Where("ulog_id", id).Where("user_id", userID).
+		Where("ulog_type", 4).One(); findErr == nil && len(history) > 0 {
+		mid = history["ulog_mid"].Int()
+	}
 	_, err = db.Model(cfg.Database.Prefix+"ulog").
 		Where("ulog_id", id).
 		Where("user_id", userID).
@@ -2864,8 +2902,11 @@ func (c *AppApiController) DeleteHistoryItem(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "删除失败", nil)
 		return
 	}
-	invalidateAppListCacheAll("history", userID)
-	c.syncAppHistoryMirrorAll(db, cfg, userID)
+	if mid > 0 {
+		c.syncAppHistoryMirror(db, cfg, userID, mid)
+	} else {
+		c.syncAppHistoryMirrorAll(db, cfg, userID)
+	}
 
 	c.writeAppJSON(r, 0, "success", nil)
 }
@@ -2884,11 +2925,11 @@ func (c *AppApiController) DeleteAllHistory(r *ghttp.Request) {
 	}
 	cfg := config.GetInstance()
 
+	mid := r.Get("mid").Int()
 	model := db.Model(cfg.Database.Prefix+"ulog").
 		Where("user_id", userID).
 		Where("ulog_type", 4)
-	// No mid parameter means "clear every content model" (legacy behaviour).
-	if mid := r.Get("mid").Int(); mid > 0 {
+	if mid > 0 {
 		model = model.Where("ulog_mid", mid)
 	}
 	_, err = model.Delete()
@@ -2896,21 +2937,27 @@ func (c *AppApiController) DeleteAllHistory(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "删除失败", nil)
 		return
 	}
-	invalidateAppListCacheAll("history", userID)
-	c.syncAppHistoryMirrorAll(db, cfg, userID)
+	if mid > 0 {
+		c.syncAppHistoryMirror(db, cfg, userID, mid)
+	} else {
+		c.syncAppHistoryMirrorAll(db, cfg, userID)
+	}
 
 	c.writeAppJSON(r, 0, "success", nil)
 }
 
 // loadFavoriteList reads favorites from MySQL and enriches them with content
 // metadata. It deliberately bypasses Redis so it can rebuild the mirror.
-func (c *AppApiController) loadFavoriteList(db gdb.DB, cfg *config.Config, userID, mid, page, limit int) ([]interface{}, int) {
+func (c *AppApiController) loadFavoriteList(db gdb.DB, cfg *config.Config, userID, mid, page, limit int) ([]interface{}, int, error) {
 	tableName := cfg.Database.Prefix + "ulog"
 	query := db.Model(tableName).
 		Where("user_id", userID).
 		Where("ulog_mid", mid).
 		Where("ulog_type", 2)
-	total, _ := query.Count()
+	total, err := query.Count()
+	if err != nil {
+		return nil, 0, err
+	}
 
 	offset := (page - 1) * limit
 	records, err := query.
@@ -2918,6 +2965,9 @@ func (c *AppApiController) loadFavoriteList(db gdb.DB, cfg *config.Config, userI
 		OrderDesc("ulog_time").
 		Limit(limit).Offset(offset).
 		All()
+	if err != nil {
+		return nil, 0, err
+	}
 
 	contentTable, idCol, nameCol, picCol, remarksCol, _ := appContentTable(cfg.Database.Prefix, mid)
 	meta := map[int]g.Map{}
@@ -2955,7 +3005,7 @@ func (c *AppApiController) loadFavoriteList(db gdb.DB, cfg *config.Config, userI
 			list = append(list, item)
 		}
 	}
-	return list, total
+	return list, total, nil
 }
 
 // syncAppFavoriteMirror rebuilds the Redis mirror from MySQL after changes.
@@ -2963,15 +3013,23 @@ func (c *AppApiController) syncAppFavoriteMirror(db gdb.DB, cfg *config.Config, 
 	if userID <= 0 || db == nil || cfg == nil {
 		return
 	}
-	list, total := c.loadFavoriteList(db, cfg, userID, mid, 1, appUserMirrorLimit)
-	c.cacheAppList("favorites", userID, mid, 1, appUserMirrorLimit, list, total)
+	if list, total, err := c.loadFavoriteList(db, cfg, userID, mid, 1, appUserMirrorLimit); err == nil {
+		c.cacheAppList("favorites", userID, mid, list, total)
+	}
+}
+
+func (c *AppApiController) syncAppHistoryMirror(db gdb.DB, cfg *config.Config, userID, mid int) {
+	if userID <= 0 || db == nil || cfg == nil {
+		return
+	}
+	list, total := c.loadHistoryList(db, cfg, userID, mid, 1, appUserMirrorLimit)
+	c.cacheAppList("history", userID, mid, list, total)
 }
 
 // syncAppHistoryMirrorAll refreshes every supported content-model mirror.
 // Delete endpoints do not reliably carry mid, so all mirrors are rebuilt.
 func (c *AppApiController) syncAppHistoryMirrorAll(db gdb.DB, cfg *config.Config, userID int) {
 	for _, mid := range []int{1, 2, 12, 13} {
-		_ = service.InvalidateAppUserList("history", userID, mid)
 		c.syncAppHistoryMirror(db, cfg, userID, mid)
 	}
 }
@@ -2979,7 +3037,6 @@ func (c *AppApiController) syncAppHistoryMirrorAll(db gdb.DB, cfg *config.Config
 // syncAppFavoriteMirrorAll refreshes every supported content-model mirror.
 func (c *AppApiController) syncAppFavoriteMirrorAll(db gdb.DB, cfg *config.Config, userID int) {
 	for _, mid := range []int{1, 2, 12, 13} {
-		_ = service.InvalidateAppUserList("favorites", userID, mid)
 		c.syncAppFavoriteMirror(db, cfg, userID, mid)
 	}
 }
@@ -2999,13 +3056,7 @@ func (c *AppApiController) GetFavorites(r *ghttp.Request) {
 	userID := appUserID(r)
 
 	if page == 1 && userID > 0 {
-		cacheKey := appListCacheKey("favorites", userID, mid, 1, limit)
-		var cached appCachedList
-		if err := service.GetHotData(cacheKey, &cached); err == nil {
-			c.writeAppList(r, cached.List, cached.Total, page, limit)
-			return
-		}
-		if list, total, ok := c.readAppListMirror("favorites", userID, mid, page, limit); ok {
+		if list, total, ok := c.readAppListMirror("favorites", userID, mid, page, limit); ok && len(list) > 0 {
 			c.writeAppList(r, list, total, page, limit)
 			return
 		}
@@ -3018,8 +3069,11 @@ func (c *AppApiController) GetFavorites(r *ghttp.Request) {
 	}
 	cfg := config.GetInstance()
 
-	list, total := c.loadFavoriteList(db, cfg, userID, mid, page, limit)
-	c.cacheAppList("favorites", userID, mid, page, limit, list, total)
+	list, total, err := c.loadFavoriteList(db, cfg, userID, mid, page, limit)
+	if err != nil {
+		c.writeAppJSON(r, 0, "读取收藏失败", nil)
+		return
+	}
 	c.writeAppList(r, list, total, page, limit)
 }
 
@@ -3050,13 +3104,12 @@ func (c *AppApiController) AddFavorite(r *ghttp.Request) {
 		Where("ulog_mid", mid).
 		Where("ulog_type", 2).
 		Where("ulog_rid", vodID)
-	count, _ := query.Count()
-	if count > 0 {
-		c.writeAppJSON(r, 0, "已收藏", nil)
+	if existing, findErr := query.Fields("ulog_id").One(); findErr == nil && len(existing) > 0 {
+		c.writeAppJSON(r, 1, "success", g.Map{"favorite_id": existing["ulog_id"], "mid": mid})
 		return
 	}
 
-	result, err := db.Model(tableName).Data(g.Map{
+	_, err = db.Model(tableName).Data(g.Map{
 		"user_id":   userID,
 		"ulog_mid":  mid,
 		"ulog_type": 2,
@@ -3068,10 +3121,16 @@ func (c *AppApiController) AddFavorite(r *ghttp.Request) {
 		return
 	}
 
-	invalidateAppListCache("favorites", userID, mid)
-	_ = service.InvalidateAppUserList("favorites", userID, mid)
 	c.syncAppFavoriteMirror(db, cfg, userID, mid)
-	c.writeAppJSON(r, 1, "success", g.Map{"favorite_id": result, "mid": mid})
+	existing, findErr := db.Model(tableName).Fields("ulog_id").
+		Where("user_id", userID).Where("ulog_mid", mid).
+		Where("ulog_type", 2).Where("ulog_rid", vodID).
+		OrderDesc("ulog_id").One()
+	if findErr != nil || len(existing) == 0 {
+		c.writeAppJSON(r, 1, "success", g.Map{"favorite_id": 0, "mid": mid})
+		return
+	}
+	c.writeAppJSON(r, 1, "success", g.Map{"favorite_id": existing["ulog_id"], "mid": mid})
 }
 
 // RemoveFavorite DELETE /v1/user/favorites/{id}
@@ -3089,7 +3148,12 @@ func (c *AppApiController) RemoveFavorite(r *ghttp.Request) {
 		return
 	}
 	cfg := config.GetInstance()
-
+	var mid int
+	if favorite, favoriteErr := db.Model(cfg.Database.Prefix+"ulog").
+		Fields("ulog_mid").Where("ulog_id", id).Where("user_id", userID).
+		Where("ulog_type", 2).One(); favoriteErr == nil && len(favorite) > 0 {
+		mid = favorite["ulog_mid"].Int()
+	}
 	_, err = db.Model(cfg.Database.Prefix+"ulog").
 		Where("ulog_id", id).
 		Where("user_id", userID).
@@ -3100,8 +3164,11 @@ func (c *AppApiController) RemoveFavorite(r *ghttp.Request) {
 		return
 	}
 
-	invalidateAppListCacheAll("favorites", userID)
-	c.syncAppFavoriteMirrorAll(db, cfg, userID)
+	if mid > 0 {
+		c.syncAppFavoriteMirror(db, cfg, userID, mid)
+	} else {
+		c.syncAppFavoriteMirrorAll(db, cfg, userID)
+	}
 	c.writeAppJSON(r, 1, "success", nil)
 }
 
@@ -3164,7 +3231,11 @@ func (c *AppApiController) LikeVideo(r *ghttp.Request) {
 		Where("ulog_mid", mid).
 		Where("ulog_type", 6).
 		Where("ulog_rid", vodID)
-	count, _ := query.Count()
+	count, err := query.Count()
+	if err != nil {
+		c.writeAppJSON(r, 0, "读取收藏失败", nil)
+		return
+	}
 
 	if like {
 		if count > 0 {
@@ -3232,7 +3303,7 @@ func (c *AppApiController) IsFavorite(r *ghttp.Request) {
 		return
 	}
 	if userID <= 0 {
-		c.writeAppJSON(r, 0, "未登录", g.Map{"favorites": false})
+		c.writeAppJSON(r, 1, "success", g.Map{"favorites": false, "favorite_id": 0})
 		return
 	}
 
@@ -3243,14 +3314,22 @@ func (c *AppApiController) IsFavorite(r *ghttp.Request) {
 	}
 	cfg := config.GetInstance()
 
-	count, _ := db.Model(cfg.Database.Prefix+"ulog").
+	records, err := db.Model(cfg.Database.Prefix+"ulog").
+		Fields("ulog_id").
 		Where("user_id", userID).
 		Where("ulog_mid", mid).
 		Where("ulog_type", 2).
 		Where("ulog_rid", vodID).
-		Count()
-
-	c.writeAppJSON(r, 1, "success", g.Map{"favorites": count > 0})
+		OrderDesc("ulog_id").Limit(1).All()
+	if err != nil {
+		c.writeAppJSON(r, 0, "读取收藏状态失败", nil)
+		return
+	}
+	favoriteID := 0
+	if len(records) > 0 {
+		favoriteID = records[0]["ulog_id"].Int()
+	}
+	c.writeAppJSON(r, 1, "success", g.Map{"favorites": favoriteID > 0, "favorite_id": favoriteID})
 }
 
 // GetWatchingCount POST /v1/user/watching
@@ -3261,8 +3340,18 @@ func (c *AppApiController) GetWatchingCount(r *ghttp.Request) {
 // GetSchedule GET /v1/schedule
 // 视频详情的“推荐”字段 vod_level：9 为顶部轮播，1-7 分别对应周一到周日。
 func (c *AppApiController) GetSchedule(r *ghttp.Request) {
-	schedule := make(map[string]interface{}, 9)
-	for level := 1; level <= 9; level++ {
+	weekOffset := r.Get("week_offset").Int()
+	if weekOffset < 0 {
+		weekOffset = 0
+	}
+	if weekOffset > 8 {
+		weekOffset = 8
+	}
+	schedule := make(map[string]interface{}, 7*(weekOffset+1)+1)
+	for level := 1; level <= 7*(weekOffset+1); level++ {
+		if level == 9 && weekOffset > 0 {
+			continue
+		}
 		schedule[gconv.String(level)] = make([]g.Map, 0)
 	}
 	banner := make([]g.Map, 0)
@@ -3281,7 +3370,7 @@ func (c *AppApiController) GetSchedule(r *ghttp.Request) {
 		if err == nil {
 			for _, record := range records {
 				level := gconv.Int(record["vod_level"])
-				if level < 1 || level > 9 {
+				if level < 1 || (level > 7 && level != 9) {
 					continue
 				}
 				item := g.Map{
@@ -3293,16 +3382,21 @@ func (c *AppApiController) GetSchedule(r *ghttp.Request) {
 					"rec":         level,
 					"vod_time":    record["vod_time"],
 				}
-				key := gconv.String(level)
-				list, _ := schedule[key].([]g.Map)
-				schedule[key] = append(list, item)
 				if level == 9 {
 					banner = append(banner, item)
+					continue
 				}
+				key := gconv.String(level + 7*weekOffset)
+				list, _ := schedule[key].([]g.Map)
+				schedule[key] = append(list, item)
 			}
 		}
 	}
 
+	// Legacy clients use key 9 for the banner on the current week only.
+	if weekOffset == 0 {
+		schedule["9"] = banner
+	}
 	c.writeAppJSON(r, 1, "success", g.Map{
 		"schedule": schedule,
 		"banner":   banner,
@@ -3437,44 +3531,48 @@ func (c *AppApiController) GetLiveDetail(r *ghttp.Request) {
 func (c *AppApiController) GetDanmaku(r *ghttp.Request) {
 	vodID := r.Get("vod_id").Int()
 	episodeIndex := r.Get("episode_index").Int()
+	list := make([]g.Map, 0)
 
 	db, err := service.GetDB()
-	if err != nil || db == nil {
-		c.writeAppJSON(r, 0, "success", g.Map{"list": []interface{}{}})
+	if err != nil {
+		c.writeAppJSON(r, 5002, "获取弹幕失败", nil)
 		return
 	}
-	cfg := config.GetInstance()
-
-	tableName := cfg.Database.Prefix + "danmaku"
-	records, err := db.Model(tableName).
-		Where("vod_id", vodID).
-		Where("vod_nid", episodeIndex).
-		Where("danmaku_status", 1).
-		OrderAsc("danmaku_time").
-		All()
-
-	var list []interface{}
-	if err == nil {
-		for _, record := range records {
-			position := "scroll"
-			switch record["danmaku_type"].Int() {
-			case 1:
-				position = "top"
-			case 2:
-				position = "bottom"
-			}
-			list = append(list, g.Map{
-				"id":        record["danmaku_id"],
-				"time":      gconv.Float64(record["danmaku_time"]),
-				"content":   record["danmaku_text"],
-				"color":     record["danmaku_color"],
-				"position":  position,
-				"font_size": 25,
-			})
-		}
+	if vodID <= 0 || episodeIndex < 0 {
+		c.writeAppJSON(r, 400, "参数错误", nil)
+		return
 	}
-	if list == nil {
-		list = []interface{}{}
+	records, err := db.Model(baseTableName("comment")).
+		Where("comment_rid", vodID).
+		Where("comment_mid", appContentMid(r)).
+		Where("comment_pid", 0).
+		Where("comment_status", 1).
+		Where("comment_score", 0).
+		Where("comment_danmaku_episode", episodeIndex).
+		OrderAsc("comment_danmaku_time").OrderAsc("comment_id").
+		All()
+	if err != nil {
+		c.writeAppJSON(r, 5002, "获取弹幕失败", nil)
+		return
+	}
+	for _, record := range records {
+		mode := record["comment_danmaku_mode"].Int()
+		position := "scroll"
+		switch mode {
+		case 1:
+			position = "top"
+		case 2:
+			position = "bottom"
+		}
+		color := record["comment_danmaku_color"].String()
+		if color == "" {
+			color = "#FFFFFF"
+		}
+		text := record["comment_content"].String()
+		list = append(list, g.Map{
+			"id": record["comment_id"].Int(), "time": record["comment_danmaku_time"].Float64(),
+			"content": text, "text": text, "color": color, "mode": mode, "position": position, "font_size": 25,
+		})
 	}
 
 	c.writeAppJSON(r, 0, "success", g.Map{"list": list})
@@ -3482,75 +3580,16 @@ func (c *AppApiController) GetDanmaku(r *ghttp.Request) {
 
 // SendDanmaku POST /v1/user/danmaku
 func (c *AppApiController) SendDanmaku(r *ghttp.Request) {
-	userID := appUserID(r)
-	if userID == 0 {
-		c.writeAppJSON(r, 0, "未登录", nil)
-		return
-	}
-	vodID := r.Get("vod_id").Int()
-	episodeIndex := r.Get("episode_index").Int()
-	timeVal := r.Get("time").Float64()
-	content := strings.TrimSpace(r.Get("content").String())
-	color := r.Get("color").String()
-	position := r.Get("position").String()
-
-	if vodID <= 0 || content == "" {
-		c.writeAppJSON(r, 0, "参数错误", nil)
-		return
-	}
-	if len(content) > 200 {
-		content = content[:200]
-	}
-	if color == "" {
-		color = "#FFFFFF"
-	}
-	danmakuType := 0
-	switch position {
-	case "top":
-		danmakuType = 1
-	case "bottom":
-		danmakuType = 2
-	}
-
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		c.writeAppJSON(r, 0, "数据库连接失败", nil)
-		return
-	}
-	cfg := config.GetInstance()
-
-	userName := gconv.String(r.Session.MustGet("user_name"))
-	if userName == "" {
-		userName = fmt.Sprintf("用户%d", userID)
-	}
-
-	tableName := cfg.Database.Prefix + "danmaku"
-	data := g.Map{
-		"vod_id":            vodID,
-		"vod_nid":           episodeIndex,
-		"user_id":           userID,
-		"user_name":         userName,
-		"danmaku_time":      timeVal,
-		"danmaku_type":      danmakuType,
-		"danmaku_color":     color,
-		"danmaku_text":      content,
-		"danmaku_ip":        ipToLong(r.GetClientIp()),
-		"danmaku_send_time": time.Now().Unix(),
-		"danmaku_status":    1,
-	}
-
-	if _, err = db.Model(tableName).Data(data).Insert(); err != nil {
-		c.writeAppJSON(r, 0, "发送失败", nil)
-		return
-	}
-
-	c.writeAppJSON(r, 1, "success", nil)
+	c.addAppComment(r, true)
 }
 
 // SendFeedback POST /v1/feedback
 func (c *AppApiController) SendFeedback(r *ghttp.Request) {
-	content := r.Get("content").String()
-	email := r.Get("email").String()
+	content := strings.TrimSpace(r.Get("content").String())
+	email := strings.TrimSpace(r.Get("email").String())
+	if email == "" {
+		email = strings.TrimSpace(r.Get("contact").String())
+	}
 
 	if content == "" {
 		c.writeAppJSON(r, 0, "反馈内容不能为空", nil)
@@ -3564,7 +3603,7 @@ func (c *AppApiController) SendFeedback(r *ghttp.Request) {
 	}
 
 	// 与后台「意见反馈」列表统一数据源，保证提交后后台可见、可回复。
-	tableName := "idsapp_user_suggest"
+	tableName := config.GetInstance().Database.Prefix + "idsapp_user_suggest"
 	now := time.Now().Unix()
 
 	data := g.Map{
@@ -3608,17 +3647,18 @@ func (c *AppApiController) RequestUpdate(r *ghttp.Request) {
 	}
 
 	// Check if user already requested for this vod
-	existing, _ := db.Model("idsapp_request_update").Where("vod_id", vodID).Where("user_id", userID).One()
+	requestTable := config.GetInstance().Database.Prefix + "idsapp_request_update"
+	existing, _ := db.Model(requestTable).Where("vod_id", vodID).Where("user_id", userID).One()
 	if existing != nil && existing["id"].Int() > 0 {
 		// Update existing request
-		_, err = db.Model("idsapp_request_update").Where("id", existing["id"].Int()).Data(g.Map{
+		_, err = db.Model(requestTable).Where("id", existing["id"].Int()).Data(g.Map{
 			"times":       existing["times"].Int() + 1,
 			"content":     content,
 			"update_time": time.Now().Unix(),
 		}).Update()
 	} else {
 		// Create new request
-		_, err = db.Model("idsapp_request_update").Data(g.Map{
+		_, err = db.Model(requestTable).Data(g.Map{
 			"vod_id":      vodID,
 			"user_id":     userID,
 			"content":     content,
@@ -3657,7 +3697,7 @@ func (c *AppApiController) SubmitUserFind(r *ghttp.Request) {
 		return
 	}
 
-	_, err = db.Model("idsapp_user_find").Data(g.Map{
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_user_find").Data(g.Map{
 		"user_id":     userID,
 		"name":        name,
 		"remark":      remark,
@@ -3737,7 +3777,7 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 		}
 	case "system":
 		// System notices: idsapp_user_notice for this user (reply to feedback/request) + task reward placeholder from idsapp_watch_reward_ad_logs? Keep simple: idsapp_user_notice
-		m := db.Model("idsapp_user_notice").Where("user_id", userID)
+		m := db.Model(config.GetInstance().Database.Prefix+"idsapp_user_notice").Where("user_id", userID)
 		total, _ = m.Count()
 		records, _ := m.OrderDesc("create_time").Limit(limit).Offset(offset).All()
 		for _, rec := range records {
@@ -3780,12 +3820,12 @@ func (c *AppApiController) GetUserFeedback(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败", "data": g.Map{"list": []interface{}{}, "total": 0}})
 		return
 	}
-	m := db.Model("idsapp_user_suggest").Where("user_id", userID)
+	m := db.Model(config.GetInstance().Database.Prefix+"idsapp_user_suggest").Where("user_id", userID)
 	total, _ := m.Count()
 	records, _ := m.OrderDesc("create_time").Limit(limit).Offset(offset).All()
 	list := make([]g.Map, 0, len(records))
 	for _, rec := range records {
-		notice, _ := db.Model("idsapp_user_notice").Where("from_id", rec["id"]).Where("from_type", 1).One()
+		notice, _ := db.Model(config.GetInstance().Database.Prefix+"idsapp_user_notice").Where("from_id", rec["id"]).Where("from_type", 1).One()
 		reply := ""
 		replyLink := ""
 		if notice != nil {
@@ -4023,27 +4063,6 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	})
 }
 
-// CheckUpdate GET /v1/check_update - 检查APP更新（数据来自 maccms10-go 的 GitHub Releases）
-func (c *AppApiController) CheckUpdate(r *ghttp.Request) {
-	platform := r.Get("platform").String()
-	version := r.Get("version").String()
-
-	info := service.CheckGitHubUpdate(version)
-
-	c.writeAppJSON(r, 1, "success", g.Map{
-		"has_update":     info.HasUpdate,
-		"force_update":   false,
-		"update_url":     info.DownloadURL,
-		"update_method":  "browser",
-		"version":        info.Latest,
-		"update_content": info.Body,
-		"platform":       platform,
-		"tag_name":       info.Tag,
-		"release_url":    info.ReleaseURL,
-		"checked_at":     info.CheckedAt,
-	})
-}
-
 // GetTop GET /v1/top - 获取排行榜数据
 func (c *AppApiController) GetTop(r *ghttp.Request) {
 	typeID := r.Get("type_id").Int()
@@ -4250,140 +4269,6 @@ func (c *AppApiController) ImageProxy(r *ghttp.Request) {
 	_, _ = r.Response.Writer.Write(body)
 }
 
-// ==================== JSON Parse (cycani / jciyuan 兼容) ====================
-
-// ApiModuleConfig returns module enable/disable status for the APP
-func (c *AppApiController) GetModuleConfig(r *ghttp.Request) {
-	cfg := idsappConfigMap()
-	modules := g.Map{
-		"vod":   cfg["system_vod_status"] == "1",
-		"drama": cfg["system_drama_status"] == "1",
-		"live":  cfg["system_live_status"] == "1",
-		"novel": cfg["system_novel_status"] == "1",
-		"manga": cfg["system_manga_status"] == "1",
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": modules})
-}
-
-// GetDisclaimer returns the disclaimer text configured in backend system config
-func (c *AppApiController) GetDisclaimer(r *ghttp.Request) {
-	cfg := idsappConfigMap()
-	disclaimer := cfg["system_disclaimer"]
-	if disclaimer == "" {
-		disclaimer = "暂无免责声明"
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{"disclaimer": disclaimer}})
-}
-
-// GetCustomMenus returns custom menu items configured in backend
-// GET /api/v1/custom_menus
-func (c *AppApiController) GetCustomMenus(r *ghttp.Request) {
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": []interface{}{}})
-		return
-	}
-
-	records, _ := db.Model("idsapp_custom_menu").Where("status", 1).OrderAsc("sort").OrderDesc("id").All()
-	var menus []interface{}
-	for _, record := range records {
-		menus = append(menus, g.Map{
-			"id":   record["id"].Int(),
-			"name": record["name"].String(),
-			"icon": record["icon"].String(),
-			"url":  record["url"].String(),
-		})
-	}
-	if menus == nil {
-		menus = []interface{}{}
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": menus})
-}
-
-// NoticeList GET /api/v1/notice/list
-// Returns enabled announcements from idsapp_notice (the table the admin
-// notice manager writes to), newest/pinned first.
-func (c *AppApiController) NoticeList(r *ghttp.Request) {
-	page, limit := appContentPageParams(r)
-	db, err := idsappDB()
-	if err != nil || db == nil {
-		c.writeAppList(r, []interface{}{}, 0, page, limit)
-		return
-	}
-	model := db.Model("idsapp_notice").Where("status", 1)
-	total, _ := model.Count()
-	records, err := model.
-		Fields("id", "title", "intro", "content", "create_time", "is_top", "sort", "is_force").
-		OrderDesc("is_top").OrderAsc("sort").OrderDesc("id").
-		Limit(limit).Offset((page - 1) * limit).All()
-	list := make([]g.Map, 0)
-	if err == nil {
-		for _, record := range records {
-			list = append(list, g.Map{
-				"id":          record["id"].Int(),
-				"title":       record["title"].String(),
-				"intro":       record["intro"].String(),
-				"content":     record["content"].String(),
-				"create_time": record["create_time"].Int64(),
-				"is_top":      record["is_top"].Int(),
-				"is_force":    record["is_force"].Int(),
-			})
-		}
-	}
-	c.writeAppList(r, list, total, page, limit)
-}
-
-// NoticeDetail GET /api/v1/notice/detail?id=X
-func (c *AppApiController) NoticeDetail(r *ghttp.Request) {
-	id := appContentID(r, "id", "notice_id")
-	if id <= 0 {
-		c.writeAppJSON(r, 0, "参数错误", nil)
-		return
-	}
-	db, err := idsappDB()
-	if err != nil || db == nil {
-		c.writeAppJSON(r, 0, "数据库连接失败", nil)
-		return
-	}
-	record, err := db.Model("idsapp_notice").Where("id", id).Where("status", 1).One()
-	if err != nil || record == nil {
-		c.writeAppJSON(r, 0, "公告不存在", nil)
-		return
-	}
-	c.writeAppJSON(r, 1, "success", gconv.Map(record))
-}
-
-// AdvertConfig GET /api/v1/advert/config
-// Returns the third-party ad slots configured in the admin
-// "第三方广告" form. sdk_id: 1=gromore 2=chuanshanjia 3=youlianghui 4=yufeng.
-// The APP only enables a slot when adOpen=1 and the matching id is non-empty.
-func (c *AppApiController) AdvertConfig(r *ghttp.Request) {
-	cfg := idsappConfigMap()
-	sdkIDs := []string{"1", "2", "3", "4"}
-	list := make([]g.Map, 0, len(sdkIDs))
-	for _, sid := range sdkIDs {
-		list = append(list, g.Map{
-			"sdk_id":           sid,
-			"enabled":          cfg["advert_third_adOpen"+sid] == "1",
-			"app_id":           cfg["advert_third_appId"+sid],
-			"app_key":          cfg["advert_third_appKey"+sid],
-			"detail_id":        cfg["advert_third_detailId"+sid],
-			"video_id":         cfg["advert_third_videoId"+sid],
-			"splash_id":        cfg["advert_third_splashId"+sid],
-			"banner_id":        cfg["advert_third_bannerId"+sid],
-			"native_id":        cfg["advert_third_nativeId"+sid],
-			"interstitial_id":  cfg["advert_third_interstitialId"+sid],
-			"interstitial_id2": cfg["advert_third_interstitialId2"+sid],
-			"reward_id":        cfg["advert_third_rewardId"+sid],
-			"draw_id":          cfg["advert_third_drawId"+sid],
-			"patch_id":         cfg["advert_third_patchId"+sid],
-			"ks_content_id":    cfg["advert_third_ksContentId"+sid],
-			"read_reward_id":   cfg["advert_third_readRewardId"+sid],
-		})
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "list": list})
-}
-
 // ParseURL decodes the `PLAYER-CODE-base64(url)` format used by both jciyuan
 // and cycani crawlers, and returns a macCMS-style JSON parse response.
 //
@@ -4423,6 +4308,7 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		writeResp(404, "请传入url参数", "")
 		return
 	}
+	playerCode := strings.TrimSpace(r.Get("from").String())
 
 	// Step 1: normalize escapes so cycani/jciyuan API URLs don't break later
 	urlStr := strings.ReplaceAll(raw, `\/`, `/`)
@@ -4430,8 +4316,15 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	urlStr = strings.TrimSpace(urlStr)
 
 	// Step 2: strip "PLAYER-CODE-" prefix (3-12 uppercase letters) + base64 decode
-	playerCode := ""
-	if idx := strings.Index(urlStr, "-"); idx > 0 && idx <= 12 {
+	if idx := strings.Index(urlStr, "-base64("); idx > 0 && strings.HasSuffix(urlStr, ")") {
+		if playerCode == "" {
+			playerCode = urlStr[:idx]
+		}
+		encodedPart := strings.TrimSuffix(urlStr[idx+len("-base64("):], ")")
+		if decoded, err := base64.StdEncoding.DecodeString(encodedPart); err == nil && len(decoded) > 0 {
+			urlStr = string(decoded)
+		}
+	} else if idx := strings.Index(urlStr, "-"); idx > 0 && idx <= 12 {
 		prefix := urlStr[:idx]
 		allUpper := true
 		for _, ch := range prefix {
@@ -4447,13 +4340,6 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 				urlStr = string(decoded)
 			}
 		}
-	}
-
-	// Step 3: Direct link short-circuit (.m3u8 / .mp4 / .flv / .m4v / .webm)
-	if looksLikeMediaURL(urlStr) {
-		_ = playerCode
-		writeResp(200, "直链透传", urlStr)
-		return
 	}
 
 	// Step 3b: cycani_section:<sectionId> or section:<sectionId> -> 调用次元城/v2/sections/{id}/play-url 拿直链	// caiji.php 入库时当 sections 接口没有 file_url 时，会保存 cycani_section:<sid> 或 section:<sid>
@@ -4474,10 +4360,23 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 	}
 
-	// Step 4: Proxy to external jiexi.php when configured (mwcy.net /
-	// jciyuan.com / cycani.org HTML play page or NBY/Ace/yydm encrypted tokens).
-	// The external jiexi URL is read from vodplayer[<code>].parse_external_jiexi
-	// or vodplayer["*"].parse_external_jiexi as a global fallback.
+	// Novel and comic sources can contain direct URLs alongside encoded or HTML
+	// URLs in the same chapter list. Preserve direct entries and parse the rest.
+	if looksLikeMediaURL(urlStr) {
+		writeResp(200, "直链透传", urlStr)
+		return
+	}
+	// Resolve using the parser configured for the selected novel/comic source.
+	if playerCode != "" && !strings.EqualFold(playerCode, "direct") {
+		if parseURL := resolveReaderParseURL(playerCode, gconv.Int(r.Get("mid").String())); parseURL != "" {
+			if resolved, err := proxyToJiexi(parseURL, urlStr); err == nil && resolved != "" {
+				writeResp(200, "解析成功", resolved)
+				return
+			}
+		}
+	}
+
+	// Proxy to external jiexi.php when configured for video players.
 	if external := resolveExternalJiexiURL(playerCode); external != "" {
 		if resolved, err := proxyToJiexi(external, urlStr); err == nil && resolved != "" {
 			writeResp(200, "解析成功", resolved)
@@ -4489,6 +4388,26 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	// would try to open HTML/JSON as media and report "Failed to recognize file
 	// format." Return an explicit failure so the APP can show a clear message.
 	writeResp(202, "未解析到可播放媒体地址", "")
+}
+
+func resolveReaderParseURL(sourceCode string, mid int) string {
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil {
+		return ""
+	}
+	group := "artsource"
+	if mid == 12 {
+		group = "mangasource"
+	}
+	sources, ok := cfgData[group].(map[string]interface{})
+	if !ok {
+		return ""
+	}
+	entry, ok := sources[sourceCode].(map[string]interface{})
+	if !ok || gconv.Int(entry["status"]) != 1 || gconv.Int(entry["ps"]) != 1 {
+		return ""
+	}
+	return strings.TrimSpace(gconv.String(entry["parse"]))
 }
 
 // looksLikeMediaURL returns true if s points to an obvious media file (m3u8/mp4/etc)
@@ -4522,32 +4441,37 @@ func resolveExternalJiexiURL(playerCode string) string {
 	if cfgData == nil {
 		return ""
 	}
-	players, ok := cfgData["vodplayer"].(map[string]interface{})
-	if !ok {
-		return ""
-	}
-	lookup := func(code string) string {
-		v, has := players[code]
-		if !has {
+	for _, group := range []string{"vodplayer"} {
+		players, ok := cfgData[group].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		lookup := func(code string) string {
+			v, has := players[code]
+			if !has {
+				return ""
+			}
+			m, ok2 := v.(map[string]interface{})
+			if !ok2 {
+				return ""
+			}
+			for _, k := range []string{"parse_external_jiexi", "jiexi", "external_parse", "jx"} {
+				if u := gconv.String(m[k]); u != "" {
+					return u
+				}
+			}
 			return ""
 		}
-		m, ok2 := v.(map[string]interface{})
-		if !ok2 {
-			return ""
-		}
-		for _, k := range []string{"parse_external_jiexi", "jiexi", "external_parse", "jx"} {
-			if u := gconv.String(m[k]); u != "" {
+		if playerCode != "" {
+			if u := lookup(playerCode); u != "" {
 				return u
 			}
 		}
-		return ""
-	}
-	if playerCode != "" {
-		if u := lookup(playerCode); u != "" {
+		if u := lookup("*"); u != "" {
 			return u
 		}
 	}
-	return lookup("*")
+	return ""
 }
 
 // proxyToJiexi forwards the URL to a jiexi.php endpoint (same wire format as

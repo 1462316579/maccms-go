@@ -25,7 +25,7 @@
         </div>
     </form>
     <div class="step-btns">
-        <a href="/install?step=2" class="layui-btn layui-btn-big layui-btn-normal">{{lang "install/user_agreement_agree"}}</a>
+        <a href="{{.admin_path}}?admin_path={{.admin_path_q}}&amp;step=2&amp;lang={{.lang}}" class="layui-btn layui-btn-big layui-btn-normal">{{lang "install/user_agreement_agree"}}</a>
     </div>
 </div>
 {{template "install/foot.html" .}}
@@ -35,7 +35,7 @@
         var $ = layui.jquery, layer = layui.layer, form = layui.form;
         form.on('select(lang)',function(data){
             if(data.value !='') {
-                location.href = "/install?lang=" + (data.value);
+                location.href = "{{.admin_path}}?admin_path={{.admin_path_q}}&lang=" + encodeURIComponent(data.value);
             }
         });
     });

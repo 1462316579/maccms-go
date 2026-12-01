@@ -21,6 +21,24 @@ func NewMakeController() *MakeController {
 	return &MakeController{}
 }
 
+func getSiteURL() string {
+	if site, ok := loadMaccmsConfig()["site"].(map[string]interface{}); ok {
+		if url, ok := site["site_url"].(string); ok && url != "" {
+			return strings.TrimRight(url, "/")
+		}
+	}
+	return ""
+}
+
+func getActiveTemplateDir() string {
+	if site, ok := loadMaccmsConfig()["site"].(map[string]interface{}); ok {
+		if dir, ok := site["template_dir"].(string); ok && dir != "" {
+			return dir
+		}
+	}
+	return "default"
+}
+
 // htmlOutDir 静态文件输出目录
 func htmlOutDir() string {
 	dir := "html"
@@ -62,16 +80,16 @@ func (c *MakeController) Opt(r *ghttp.Request) {
 	}
 
 	RenderAdminTpl(r, "admin/make/opt.html", g.Map{
-		"vod_type_list":       vodTypeList,
-		"art_type_list":       artTypeList,
-		"vod_type_ids":        strings.Join(vodTypeIds, ","),
-		"art_type_ids":        strings.Join(artTypeIds, ","),
-		"vod_type_ids_today":  strings.Join(vodTypeIds, ","),
-		"art_type_ids_today":  strings.Join(artTypeIds, ","),
-		"topic_list":          topicList,
-		"topic_ids":           strings.Join(topicIds, ","),
-		"label_list":          []interface{}{},
-		"title":               "生成选项",
+		"vod_type_list":      vodTypeList,
+		"art_type_list":      artTypeList,
+		"vod_type_ids":       strings.Join(vodTypeIds, ","),
+		"art_type_ids":       strings.Join(artTypeIds, ","),
+		"vod_type_ids_today": strings.Join(vodTypeIds, ","),
+		"art_type_ids_today": strings.Join(artTypeIds, ","),
+		"topic_list":         topicList,
+		"topic_ids":          strings.Join(topicIds, ","),
+		"label_list":         []interface{}{},
+		"title":              "生成选项",
 	})
 }
 
@@ -80,7 +98,7 @@ func (c *MakeController) Make(r *ghttp.Request) {
 	ac := r.Get("ac").String()
 	if ac == "" {
 		// 从 URL 路径推断（/make/index、/make/map 等）
-		ac = strings.TrimPrefix(r.URL.Path, "/admin/make/")
+		ac = strings.TrimPrefix(r.URL.Path, config.GetInstance().GetAdminPath()+"/make/")
 	}
 	switch ac {
 	case "index":

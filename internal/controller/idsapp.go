@@ -79,7 +79,7 @@ func idsappConfigMap() map[string]string {
 	if err != nil || db == nil {
 		return result
 	}
-	records, _ := db.Model("idsapp_config").All()
+	records, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_config").All()
 	for _, r := range records {
 		result[r["param_name"].String()] = r["value"].String()
 	}
@@ -92,7 +92,7 @@ func idsappConfigValue(name string) string {
 	if err != nil || db == nil {
 		return ""
 	}
-	record, _ := db.Model("idsapp_config").Where("param_name", name).One()
+	record, _ := db.Model(config.GetInstance().Database.Prefix+"idsapp_config").Where("param_name", name).One()
 	if record == nil {
 		return ""
 	}
@@ -106,14 +106,15 @@ func setappConfigValue(name, value string) {
 		return
 	}
 	// 先尝试更新
-	result, err := db.Model("idsapp_config").Where("param_name", name).Update(g.Map{"value": value})
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_config")
+	result, err := model.Where("param_name", name).Update(g.Map{"value": value})
 	if err == nil && result != nil {
 		if n, _ := result.RowsAffected(); n > 0 {
 			return // 更新成功
 		}
 	}
 	// 更新失败或记录不存在，尝试插入
-	db.Model("idsapp_config").Insert(g.Map{
+	db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Insert(g.Map{
 		"name":       name,
 		"desc":       "",
 		"param_name": name,
@@ -426,9 +427,23 @@ func (c *IdsappController) ViewSystemForm(r *ghttp.Request) {
 			cfg[k] = defaultVal
 		}
 	}
+	userConfig := loadMaccmsConfig()
+	userSection, _ := userConfig["user"].(map[string]interface{})
+	if userSection == nil {
+		userSection = map[string]interface{}{}
+	}
+	for _, key := range []string{"reg_phone_sms", "reg_email_sms"} {
+		cfg["user_"+key] = gconv.String(userSection[key])
+	}
+	for _, provider := range []string{"github", "gitee", "google"} {
+		if cfg["oauth_"+provider+"_register"] == "" {
+			cfg["oauth_"+provider+"_register"] = "0"
+		}
+	}
 	RenderAdminTpl(r, "admin/idsapp/system_form.html", g.Map{
-		"title":  "系统配置",
-		"config": cfg,
+		"title":           "系统配置",
+		"config":          cfg,
+		"oauth_providers": map[string]string{"github": "GitHub", "gitee": "Gitee", "google": "Google"},
 	})
 }
 
@@ -502,14 +517,14 @@ func (c *IdsappController) ViewNoticeForm(r *ghttp.Request) {
 
 // ViewPieceList 求片找片
 func (c *IdsappController) ViewPieceList(r *ghttp.Request) {
-	RenderAdminTpl(r, "admin/idsapp/piece_list.html", g.Map{
+	RenderAdminTpl(r, "admin/gbook/idsapp_piece_list.html", g.Map{
 		"title": "求片找片",
 	})
 }
 
 // ViewFeedbackList 意见反馈
 func (c *IdsappController) ViewFeedbackList(r *ghttp.Request) {
-	RenderAdminTpl(r, "admin/idsapp/feedback_list.html", g.Map{
+	RenderAdminTpl(r, "admin/gbook/idsapp_feedback_list.html", g.Map{
 		"title": "意见反馈",
 	})
 }
@@ -685,6 +700,180 @@ func (c *IdsappController) ViewFeedbackForm(r *ghttp.Request) {
 		"title": "意见反馈",
 		"info":  info,
 	})
+}
+
+// AppMailboxReply serves the single mailbox reply form for legacy APP records.
+func (c *IdsappController) AppMailboxReply(r *ghttp.Request) {
+	kind := r.Get("kind").String()
+	id := r.Get("id").Int()
+	if id <= 0 || (kind != "feedback" && kind != "request") {
+		r.Response.WriteStatusExit(400)
+		return
+	}
+	db, err := idsappDB()
+	if err != nil {
+		r.Response.WriteStatusExit(500)
+		return
+	}
+	table, fromType := "idsapp_user_suggest", 1
+	if kind == "request" {
+		table, fromType = "idsapp_user_find", 2
+	}
+	prefix := config.GetInstance().Database.Prefix
+	record, err := db.Model(prefix+table).Where("id", id).One()
+	if err != nil || len(record) == 0 {
+		r.Response.WriteStatusExit(404)
+		return
+	}
+	content, title := record["content"].String(), "反馈"
+	if kind == "request" {
+		content, title = record["name"].String()+" "+record["remark"].String(), "求片"
+	}
+	var notice gdb.Record
+	if serviceTableExists(r.Context(), db, prefix+"idsapp_user_notice") {
+		notice, _ = db.Model(prefix+"idsapp_user_notice").Where("from_id", id).Where("from_type", fromType).Where("user_id", record["user_id"]).OrderDesc("id").One()
+	}
+	reply, link := "", ""
+	if notice != nil {
+		reply, link = notice["reply_content"].String(), notice["reply_link"].String()
+	}
+	RenderAdminTpl(r, "admin/gbook/app_reply.html", g.Map{
+		"title": title, "kind": kind, "id": id, "content": content,
+		"reply_content": reply, "reply_link": link,
+	})
+}
+
+func (c *IdsappController) AppMailboxSaveReply(r *ghttp.Request) {
+	kind, id := r.Get("kind").String(), r.Get("id").Int()
+	if id == 0 {
+		parts := strings.Split(r.Get("gbook_id").String(), ":")
+		if len(parts) == 3 && parts[0] == "app" {
+			kind, id = parts[1], gconv.Int(parts[2])
+		}
+	}
+	replyContent, replyLink := strings.TrimSpace(r.Get("reply_content").String()), strings.TrimSpace(r.Get("reply_link").String())
+	if id <= 0 || replyContent == "" || (kind != "feedback" && kind != "request") {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+	prefix := config.GetInstance().Database.Prefix
+	table, fromType := "idsapp_user_suggest", 1
+	if kind == "request" {
+		table, fromType = "idsapp_user_find", 2
+	}
+	db, err := idsappDB()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+	if !serviceTableExists(r.Context(), db, prefix+"idsapp_user_notice") {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "APP 消息表不存在，无法发送回复"})
+		return
+	}
+	record, err := db.Model(prefix+table).Where("id", id).One()
+	if err != nil || len(record) == 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "记录不存在"})
+		return
+	}
+	data := g.Map{"reply_content": replyContent, "reply_link": replyLink, "is_read": 0, "create_time": time.Now().Unix()}
+	noticeModel := db.Model(prefix+"idsapp_user_notice").Where("from_id", id).Where("from_type", fromType).Where("user_id", record["user_id"])
+	notice, _ := noticeModel.OrderDesc("id").One()
+	if notice != nil {
+		_, err = db.Model(prefix+"idsapp_user_notice").Where("id", notice["id"]).Data(data).Update()
+	} else {
+		data["user_id"], data["from_id"], data["from_type"] = record["user_id"], id, fromType
+		_, err = db.Model(prefix + "idsapp_user_notice").Data(data).Insert()
+	}
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "回复保存失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "回复已保存"})
+}
+
+func (c *IdsappController) AppMailboxDelete(r *ghttp.Request) {
+	kind := r.Get("kind").String()
+	ids := strings.Trim(r.Get("ids").String(), ",")
+	id := r.Get("id").Int()
+	if ids != "" {
+		appIDs := make([]int, 0)
+		websiteIDs := make([]string, 0)
+		for _, rawID := range strings.Split(ids, ",") {
+			if strings.HasPrefix(rawID, "app:") {
+				parts := strings.Split(rawID, ":")
+				if len(parts) == 3 && (parts[1] == "feedback" || parts[1] == "request") {
+					if kind != "" && kind != parts[1] {
+						r.Response.WriteJson(g.Map{"code": 0, "msg": "请按类型分别删除"})
+						return
+					}
+					kind = parts[1]
+					appIDs = append(appIDs, gconv.Int(parts[2]))
+				}
+			} else {
+				websiteIDs = append(websiteIDs, rawID)
+			}
+		}
+		if len(appIDs) == 0 {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择 APP 反馈或求片记录"})
+			return
+		}
+		if len(appIDs) == 1 {
+			id = appIDs[0]
+		}
+		if len(appIDs) > 0 && kind == "" {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "反馈和求片不能混合批量删除"})
+			return
+		}
+		if len(websiteIDs) > 0 {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "请分开删除网站留言与 APP 记录"})
+			return
+		}
+		if len(appIDs) > 1 {
+			prefix := config.GetInstance().Database.Prefix
+			table, fromType := "idsapp_user_suggest", 1
+			if kind == "request" {
+				table, fromType = "idsapp_user_find", 2
+			}
+			db, err := idsappDB()
+			if err != nil {
+				r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+				return
+			}
+			_, err = db.Model(prefix+table).WhereIn("id", appIDs).Delete()
+			if err == nil && serviceTableExists(r.Context(), db, prefix+"idsapp_user_notice") {
+				_, err = db.Model(prefix+"idsapp_user_notice").WhereIn("from_id", appIDs).Where("from_type", fromType).Delete()
+			}
+			if err != nil {
+				r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败"})
+				return
+			}
+			r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
+			return
+		}
+	}
+	if id <= 0 || (kind != "feedback" && kind != "request") {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+	prefix := config.GetInstance().Database.Prefix
+	table, fromType := "idsapp_user_suggest", 1
+	if kind == "request" {
+		table, fromType = "idsapp_user_find", 2
+	}
+	db, err := idsappDB()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+	_, err = db.Model(prefix+table).Where("id", id).Delete()
+	if err == nil && serviceTableExists(r.Context(), db, prefix+"idsapp_user_notice") {
+		_, err = db.Model(prefix+"idsapp_user_notice").Where("from_id", id).Where("from_type", fromType).Delete()
+	}
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败"})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
 }
 
 // ViewPieceForm 求片找片表单
@@ -1008,7 +1197,8 @@ func (c *IdsappController) ViewPieceListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_user_find")
+	prefix := config.GetInstance().Database.Prefix
+	model := db.Model(prefix + "idsapp_user_find")
 	if name := r.Get("name").String(); name != "" {
 		model = model.WhereLike("name", "%"+name+"%")
 	}
@@ -1021,13 +1211,13 @@ func (c *IdsappController) ViewPieceListJson(r *ghttp.Request) {
 		userID := record["user_id"].Int()
 		userName := ""
 		if userID > 0 {
-			user, _ := db.Model("idsapp_user").Where("id", userID).One()
+			user, _ := db.Model(prefix+"idsapp_user").Where("id", userID).One()
 			if user != nil {
 				userName = user["user_name"].String()
 			}
 		}
 		replyContent := ""
-		notice, _ := db.Model("idsapp_user_notice").Where("from_id", record["id"].Int()).Where("from_type", 2).OrderDesc("id").One()
+		notice, _ := db.Model(prefix+"idsapp_user_notice").Where("from_id", record["id"].Int()).Where("from_type", 2).OrderDesc("id").One()
 		if notice != nil {
 			replyContent = notice["reply_content"].String()
 		}
@@ -1064,7 +1254,8 @@ func (c *IdsappController) ViewFeedbackListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_user_suggest")
+	prefix := config.GetInstance().Database.Prefix
+	model := db.Model(prefix + "idsapp_user_suggest")
 	if content := r.Get("content").String(); content != "" {
 		model = model.WhereLike("content", "%"+content+"%")
 	}
@@ -1077,13 +1268,13 @@ func (c *IdsappController) ViewFeedbackListJson(r *ghttp.Request) {
 		userID := record["user_id"].Int()
 		userName := ""
 		if userID > 0 {
-			user, _ := db.Model("idsapp_user").Where("id", userID).One()
+			user, _ := db.Model(prefix+"idsapp_user").Where("id", userID).One()
 			if user != nil {
 				userName = user["user_name"].String()
 			}
 		}
 		replyContent := ""
-		notice, _ := db.Model("idsapp_user_notice").Where("from_id", record["id"].Int()).Where("from_type", 1).OrderDesc("id").One()
+		notice, _ := db.Model(prefix+"idsapp_user_notice").Where("from_id", record["id"].Int()).Where("from_type", 1).OrderDesc("id").One()
 		if notice != nil {
 			replyContent = notice["reply_content"].String()
 		}
@@ -1241,11 +1432,29 @@ func (c *IdsappController) SaveSystemForm(r *ghttp.Request) {
 		return
 	}
 	params := r.GetMap()
+	configData := loadMaccmsConfig()
+	if configData == nil {
+		configData = g.Map{}
+	}
+	userSection, _ := configData["user"].(map[string]interface{})
+	if userSection == nil {
+		userSection = g.Map{}
+	}
 	for k, v := range params {
 		if k == "__token__" {
 			continue
 		}
-		setappConfigValue(k, gconv.String(v))
+		value := gconv.String(v)
+		if k == "user_reg_phone_sms" || k == "user_reg_email_sms" {
+			userSection[strings.TrimPrefix(k, "user_")] = value
+			continue
+		}
+		setappConfigValue(k, value)
+	}
+	configData["user"] = userSection
+	if err := saveMaccmsConfig(configData); err != nil {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败: " + err.Error()})
+		return
 	}
 	r.Response.WriteJson(g.Map{"code": 0, "msg": "保存成功"})
 }

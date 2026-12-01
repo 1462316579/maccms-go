@@ -3,10 +3,17 @@ package controller
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/md5"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -67,6 +74,7 @@ var paymentChannels = []struct {
 	PayType []string
 }{
 	{"alipay", "支付宝", []string{"appid", "account", "appkey"}, nil},
+	{"alipay_f2f", "支付宝当面付", []string{"appid", "app_private_key", "alipay_public_key"}, nil},
 	{"weixin", "微信支付", []string{"appid", "mchid", "appkey"}, nil},
 	{"epay", "易支付", []string{"api_url", "appid", "appkey"}, []string{"alipay", "wxpay", "qqpay"}},
 	{"codepay", "码支付", []string{"appid", "appkey"}, []string{"alipay", "wxpay", "qqpay"}},
@@ -78,6 +86,9 @@ var paymentChannels = []struct {
 func paymentChannelReady(channel string, m map[string]string) bool {
 	if channel == "card" {
 		return m["url"] != ""
+	}
+	if channel == "alipay_f2f" {
+		return m["appid"] != "" && m["app_private_key"] != "" && m["alipay_public_key"] != ""
 	}
 	for _, c := range paymentChannels {
 		if c.Type != channel {
@@ -173,6 +184,43 @@ func paymentSignEqual(expected, actual string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(strings.ToLower(expected)), []byte(strings.ToLower(actual))) == 1
+}
+
+func paymentVerifyAlipayF2F(params map[string]string, publicKeyText string) bool {
+	block, _ := pem.Decode([]byte(publicKeyText))
+	if block == nil {
+		block = &pem.Block{Type: "PUBLIC KEY", Bytes: []byte{}}
+		decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(publicKeyText))
+		if err != nil {
+			return false
+		}
+		block.Bytes = decoded
+	}
+	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return false
+	}
+	key, ok := parsed.(*rsa.PublicKey)
+	if !ok {
+		return false
+	}
+	signature, err := base64.StdEncoding.DecodeString(params["sign"])
+	if err != nil {
+		return false
+	}
+	keys := make([]string, 0, len(params))
+	for key, value := range params {
+		if key != "sign" && key != "sign_type" && value != "" {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	pairs := make([]string, 0, len(keys))
+	for _, key := range keys {
+		pairs = append(pairs, key+"="+params[key])
+	}
+	hash := sha256.Sum256([]byte(strings.Join(pairs, "&")))
+	return rsa.VerifyPKCS1v15(key, crypto.SHA256, hash[:], signature) == nil
 }
 
 func paymentBuildSignedURL(base string, params map[string]string, secret string, skipSignType bool) string {
@@ -528,6 +576,8 @@ func paymentGatewayParams(payType string, pay map[string]interface{}, r *ghttp.R
 			"total_fee":      strconv.FormatFloat(price, 'f', 2, 64),
 		}
 		return g.Map{"type": "url", "pay_url": paymentBuildSignedURL("https://mapi.alipay.com/gateway.do", data, channel["appkey"], false)}, nil
+	case "alipay_f2f":
+		return paymentAlipayF2F(channel, code, price, notifyURL, gconv.Int(order["user_id"]))
 	case "weixin":
 		return paymentWeixinNative(channel, code, price, notifyURL, clientIP, gconv.Int(order["user_id"]))
 	case "jeepay":
@@ -602,6 +652,63 @@ func paymentWeixinNative(channel map[string]string, code string, price float64, 
 		"code_url": parsed.CodeURL,
 		"pay_url":  parsed.CodeURL,
 	}, nil
+}
+
+func paymentAlipayF2F(channel map[string]string, code string, price float64, notifyURL string, userID int) (g.Map, error) {
+	block, _ := pem.Decode([]byte(channel["app_private_key"]))
+	if block == nil {
+		return nil, fmt.Errorf("支付宝应用私钥格式错误")
+	}
+	privateKey, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		privateKey, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("支付宝应用私钥格式错误: %w", err)
+	}
+	key, ok := privateKey.(*rsa.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("支付宝应用私钥必须为 RSA")
+	}
+	params := map[string]string{
+		"app_id": channel["appid"], "method": "alipay.trade.precreate", "format": "JSON",
+		"charset": "utf-8", "sign_type": "RSA2", "timestamp": time.Now().Format("2006-01-02 15:04:05"),
+		"version": "1.0", "notify_url": notifyURL,
+		"biz_content": fmt.Sprintf(`{"out_trade_no":"%s","total_amount":"%.2f","subject":"积分充值（UID：%d）"}`, code, price, userID),
+	}
+	keys := make([]string, 0, len(params))
+	for key := range params {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	pairs := make([]string, 0, len(keys))
+	for _, key := range keys {
+		pairs = append(pairs, key+"="+params[key])
+	}
+	hash := sha256.Sum256([]byte(strings.Join(pairs, "&")))
+	signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, hash[:])
+	if err != nil {
+		return nil, fmt.Errorf("支付宝请求签名失败: %w", err)
+	}
+	params["sign"] = base64.StdEncoding.EncodeToString(signature)
+	values := url.Values{}
+	for key, value := range params {
+		values.Set(key, value)
+	}
+	resp, err := http.PostForm("https://openapi.alipay.com/gateway.do", values)
+	if err != nil {
+		return nil, fmt.Errorf("支付宝下单请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+	var result map[string]map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("支付宝响应解析失败: %w", err)
+	}
+	qr := gconv.String(result["alipay_trade_precreate_response"]["qr_code"])
+	if qr == "" {
+		return nil, fmt.Errorf("支付宝未返回二维码")
+	}
+	return g.Map{"type": "qrcode", "code_url": qr, "pay_url": qr}, nil
 }
 
 func paymentJeepayUnified(channel map[string]string, code string, price float64, notifyURL, clientIP string, r *ghttp.Request) (g.Map, error) {
@@ -896,6 +1003,12 @@ func (c *PaymentController) Notify(r *ghttp.Request) {
 		ok = ok && (status == "TRADE_SUCCESS" || status == "TRADE_FINISHED" || status == "SUCCESS")
 		orderCode = params["out_trade_no"]
 		amount = gconv.Float64(params["total_fee"])
+	case "alipay_f2f":
+		amount = gconv.Float64(params["total_amount"])
+		orderCode = params["out_trade_no"]
+		ok = paymentVerifyAlipayF2F(params, channel["alipay_public_key"]) &&
+			(params["trade_status"] == "TRADE_SUCCESS" || params["trade_status"] == "TRADE_FINISHED")
+		params["sign"] = ""
 	case "weixin":
 		ok = paymentSignEqual(paymentWeixinSign(params, secret), params["sign"])
 		ok = ok && params["return_code"] == "SUCCESS" && params["result_code"] == "SUCCESS"

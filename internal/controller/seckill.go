@@ -61,15 +61,15 @@ func (c *SeckillController) Index(r *ghttp.Request) {
 				endStr = time.Unix(endTime, 0).Format("2006-01-02 15:04")
 			}
 			list = append(list, g.Map{
-				"seckill_id":           record["seckill_id"].String(),
-				"seckill_name":         record["seckill_name"].String(),
-				"seckill_target_type":  record["seckill_target_type"].String(),
+				"seckill_id":            record["seckill_id"].String(),
+				"seckill_name":          record["seckill_name"].String(),
+				"seckill_target_type":   record["seckill_target_type"].String(),
 				"seckill_origin_points": record["seckill_origin_points"].String(),
 				"seckill_price_points":  record["seckill_price_points"].String(),
-				"seckill_total":        record["seckill_total"].String(),
-				"seckill_sold":         record["seckill_sold"].String(),
-				"seckill_end_time":     endStr,
-				"seckill_status":       record["seckill_status"].String(),
+				"seckill_total":         record["seckill_total"].String(),
+				"seckill_sold":          record["seckill_sold"].String(),
+				"seckill_end_time":      endStr,
+				"seckill_status":        record["seckill_status"].String(),
 			})
 		}
 	}
@@ -87,7 +87,7 @@ func (c *SeckillController) Index(r *ghttp.Request) {
 	if wd != "" {
 		params.Set("wd", wd)
 	}
-	curURL := "/admin/seckill/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/seckill/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/seckill/index.html", g.Map{
 		"list":    list,
@@ -124,16 +124,16 @@ func (c *SeckillController) Info(r *ghttp.Request) {
 					endStr = time.Unix(endT, 0).Format("2006-01-02T15:04")
 				}
 				info = g.Map{
-					"seckill_id":            record["seckill_id"].String(),
-					"seckill_name":          record["seckill_name"].String(),
-					"seckill_target_type":   record["seckill_target_type"].String(),
-					"seckill_target_id":     record["seckill_target_id"].String(),
-					"seckill_target_long":   record["seckill_target_long"].String(),
-					"seckill_origin_points": record["seckill_origin_points"].String(),
-					"seckill_price_points":  record["seckill_price_points"].String(),
-					"seckill_total":         record["seckill_total"].String(),
-					"seckill_per_user":      record["seckill_per_user"].String(),
-					"seckill_status":        record["seckill_status"].String(),
+					"seckill_id":               record["seckill_id"].String(),
+					"seckill_name":             record["seckill_name"].String(),
+					"seckill_target_type":      record["seckill_target_type"].String(),
+					"seckill_target_id":        record["seckill_target_id"].String(),
+					"seckill_target_long":      record["seckill_target_long"].String(),
+					"seckill_origin_points":    record["seckill_origin_points"].String(),
+					"seckill_price_points":     record["seckill_price_points"].String(),
+					"seckill_total":            record["seckill_total"].String(),
+					"seckill_per_user":         record["seckill_per_user"].String(),
+					"seckill_status":           record["seckill_status"].String(),
 					"seckill_start_time_input": startStr,
 					"seckill_end_time_input":   endStr,
 				}
@@ -186,7 +186,7 @@ func (c *SeckillController) save(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err2.Error()})
 		return
 	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功", "url": "/admin/seckill/index"})
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功", "url": config.GetInstance().GetAdminPath() + "/seckill/index"})
 }
 
 func (c *SeckillController) Del(r *ghttp.Request) {

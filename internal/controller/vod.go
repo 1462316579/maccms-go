@@ -812,6 +812,7 @@ func getTypeTree() []g.Map {
 }
 
 func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, typeID int, wd string) string {
+	adminPath := config.GetInstance().GetAdminPath()
 	var typeOptions string
 	typeOptions += `<option value="">全部分类</option>`
 	for _, t := range typeTree {
@@ -844,8 +845,6 @@ func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, ty
 		pic := item["vod_pic"]
 		hits := item["vod_hits"]
 		score := item["vod_score"]
-		remarks := item["vod_remarks"]
-		time := html.EscapeString(fmt.Sprintf("%v", item["vod_time"]))
 
 		picHTML := ""
 		if pic != nil && fmt.Sprintf("%v", pic) != "" {
@@ -860,18 +859,17 @@ func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, ty
 		rowsHTML += fmt.Sprintf(`<tr>
             <td><input type="checkbox" class="row-checkbox" value="%v"></td>
             <td>%v</td>
-            <td><a href="/admin/vod/info?id=%v" style="color:#ffb800;">%v</a> %v</td>
+            <td><a href="%s/vod/info?id=%v" style="color:#ffb800;">%v</a> %v</td>
             <td>%v</td>
             <td>%s</td>
             <td>%v</td>
             <td>%v</td>
             <td>%v</td>
-            <td>%v</td>
             <td>
-                <a href="/admin/vod/info?id=%v" class="btn btn-default btn-sm">编辑</a>
+                <a href="%s/vod/info?id=%v" class="btn btn-default btn-sm">编辑</a>
                 <button class="btn btn-danger btn-sm" onclick="deleteVod(%v)">删除</button>
             </td>
-        </tr>`, id, id, id, name, subHTML, typeId, picHTML, hits, score, remarks, time, id, id)
+        </tr>`, id, id, html.EscapeString(adminPath), id, name, subHTML, typeId, picHTML, hits, score, html.EscapeString(adminPath), id, id, id)
 	}
 
 	if rowsHTML == "" {
@@ -904,7 +902,7 @@ func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, ty
         <button class="btn btn-default" onclick="resetSearch()">重置</button>
     </div>
     <div class="table-toolbar">
-        <a href="/admin/vod/info" class="btn btn-primary"><i class="layui-icon layui-icon-add-1"></i> 新增视频</a>
+        <a href="%s/vod/info" class="btn btn-primary"><i class="layui-icon layui-icon-add-1"></i> 新增视频</a>
         <button class="btn btn-danger" onclick="batchDelete()"><i class="layui-icon layui-icon-delete"></i> 批量删除</button>
     </div>
     <table class="data-table">
@@ -930,15 +928,15 @@ func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, ty
     function searchVod() {
         var wd = document.getElementById('search-wd').value;
         var typeId = document.getElementById('search-type').value;
-        var url = '/admin/vod/data?page=1';
+        var url = '%s/vod/data?page=1';
         if (wd) url += '&wd=' + encodeURIComponent(wd);
         if (typeId) url += '&type_id=' + typeId;
         window.location.href = url;
     }
-    function resetSearch() { window.location.href = '/admin/vod/data'; }
+    function resetSearch() { window.location.href = '%s/vod/data'; }
     function deleteVod(id) {
         if (confirm('确定删除此视频吗？')) {
-            fetch('/admin/vod/del', {
+            fetch('%s/vod/del', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded'},
                 body: 'ids=' + id
@@ -953,7 +951,7 @@ func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, ty
         document.querySelectorAll('.row-checkbox:checked').forEach(cb => ids.push(cb.value));
         if (ids.length === 0) { alert('请先选择要删除的记录'); return; }
         if (confirm('确定删除选中的 ' + ids.length + ' 条记录吗？')) {
-            fetch('/admin/vod/del', {
+            fetch('%s/vod/del', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded'},
                 body: 'ids=' + ids.join(',')
@@ -966,10 +964,11 @@ func buildVodListPage(list []g.Map, total, page, limit int, typeTree []g.Map, ty
     document.getElementById('select-all').addEventListener('change', function(){
         document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = this.checked);
     });
-</script>`, html.EscapeString(wd), typeOptions, rowsHTML, paginationHTML)
+</script>`, html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(wd), typeOptions, rowsHTML, paginationHTML)
 }
 
 func buildVodFormPage(info g.Map, typeTree []g.Map) string {
+	adminPath := config.GetInstance().GetAdminPath()
 	var typeOptions string
 	for _, t := range typeTree {
 		tid := t["type_id"]
@@ -1084,7 +1083,7 @@ func buildVodFormPage(info g.Map, typeTree []g.Map) string {
         <div class="form-group"><label>视频介绍</label><textarea name="vod_content">%s</textarea></div>
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">保存</button>
-            <a href="/admin/vod/data" class="btn btn-default">取消</a>
+            <a href="%s/vod/data" class="btn btn-default">取消</a>
         </div>
     </form>
 </div>
@@ -1093,20 +1092,20 @@ func buildVodFormPage(info g.Map, typeTree []g.Map) string {
         e.preventDefault();
         var form = document.getElementById('vod-form');
         var formData = new FormData(form);
-        fetch('/admin/vod/save', {
+        fetch('%s/vod/save', {
             method: 'POST',
             body: formData
         }).then(r => r.json()).then(data => {
             if (data.code === 1) {
                 alert('保存成功');
-                window.location.href = '/admin/vod/data';
+                window.location.href = '%s/vod/data';
             } else {
                 alert(data.msg);
             }
         });
         return false;
     }
-</script>`, title, id, name, sub, en, typeOptions, pic, picThumb, director, actor, area, lang, year, score, hits, statusOptions, lockOptions, isendOptions, remarks, content)
+</script>`, title, id, name, sub, en, typeOptions, pic, picThumb, director, actor, area, lang, year, score, hits, statusOptions, lockOptions, isendOptions, remarks, content, html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(adminPath))
 }
 
 func toInt(v interface{}) int {

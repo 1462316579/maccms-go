@@ -22,15 +22,37 @@
 
     <form class="layui-form" method="post" action="{{url "broadcast"}}">
         <input type="hidden" name="notify_id" value="{{.info.notify_id}}">
+        <input type="hidden" name="notify_time" value="{{.info.notify_time_unix}}">
 
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "notify/type"}}</label>
             <div class="layui-input-block">
                 <select name="notify_type">
-                    <option value="announce" {{if ne not (index .info "notify_type") or (index .info "notify_type") "activity"}}selected {{end}}>{{lang "notify/type_announce"}}</option>
-                    <option value="activity" {{if eq (index .info "notify_type") and (index .info "notify_type") "activity"}}selected {{end}}>{{lang "notify/type_activity"}}</option>
+                    <option value="announce" {{if or (eq (index .info "notify_type") "") (ne (index .info "notify_type") "activity")}}selected {{end}}>{{lang "notify/type_announce"}}</option>
                 </select>
-                <div class="layui-word-aux">{{lang "admin/notify/type_manual_tip"}}</div>
+                <div class="layui-word-aux">APP 公告会从此处发布的公告中读取。</div>
+            </div>
+        </div>
+
+        <div class="layui-form-item">
+            <label class="layui-form-label">展示样式</label>
+            <div class="layui-input-block">
+                <select name="notify_display" lay-filter="noticeDisplay">
+                    <option value="center" {{if eq (index .info "notify_display") "center"}}selected{{end}}>消息中心公告</option>
+                    <option value="banner" {{if eq (index .info "notify_display") "banner"}}selected{{end}}>横幅 / 通知条</option>
+                    <option value="marquee" {{if eq (index .info "notify_display") "marquee"}}selected{{end}}>跑马灯 / 滚动公告</option>
+                </select>
+                <div class="layui-word-aux">所有类型都显示在应用消息中心的平台公告；横幅和滚动公告额外带有展示样式及位置供客户端使用。</div>
+            </div>
+        </div>
+
+        <div class="layui-form-item" id="noticePositionRow">
+            <label class="layui-form-label">显示位置</label>
+            <div class="layui-input-block">
+                <select name="notify_position">
+                    <option value="top" {{if eq (index .info "notify_position") "top"}}selected{{end}}>页面顶部</option>
+                    <option value="bottom" {{if eq (index .info "notify_position") "bottom"}}selected{{end}}>页面底部</option>
+                </select>
             </div>
         </div>
 
@@ -82,6 +104,12 @@
         var form = layui.form;
         var layer = layui.layer;
         var confirmed = false;
+        var updatePositionVisibility = function(){
+            var display = document.getElementsByName('notify_display')[0].value;
+            document.getElementById('noticePositionRow').style.display = display === 'center' ? 'none' : '';
+        };
+        updatePositionVisibility();
+        form.on('select(noticeDisplay)', updatePositionVisibility);
 
         // 发送前预览：弹出确认框展示标题/内容/链接，确认后才真正提交
         document.getElementById('btnPreview').addEventListener('click', function(){

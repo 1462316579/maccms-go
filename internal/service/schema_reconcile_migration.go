@@ -104,11 +104,6 @@ func migrateReconcileSchemaFromInstallSQL(ctx context.Context, db gdb.DB, prefix
 		}
 
 		if insertIntoRe.MatchString(stmt) {
-			// 监控规则由 migrateMonitorTables 负责播种；该表没有名称唯一键，
-			// 再跑 install.sql 的 INSERT 会产生重复规则。
-			if strings.Contains(strings.ToLower(stmt), "`monitor_alert_rule`") {
-				continue
-			}
 			ignoreStmt := insertIntoRe.ReplaceAllString(stmt, "INSERT IGNORE INTO ")
 			if _, err := db.Exec(ctx, ignoreStmt); err != nil {
 				if !isSchemaAlreadyExistsError(err) {

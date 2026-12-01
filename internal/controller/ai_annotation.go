@@ -80,7 +80,7 @@ func (c *AiAnnotationController) Index(r *ghttp.Request) {
 	params := url.Values{}
 	params.Set("mid", toStr(mid))
 	params.Set("status", toStr(status))
-	curURL := "/admin/ai_annotation/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/ai_annotation/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/ai_annotation/index.html", g.Map{
 		"list":    list,

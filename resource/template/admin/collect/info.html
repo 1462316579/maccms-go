@@ -33,11 +33,10 @@
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "admin/collect/data_type"}}：</label>
             <div class="layui-input-block">
-                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="1" title="{{lang "vod"}}" {{if eq (toint (index .info "collect_mid")) 1}}checked {{end}}>
+                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="1" title="{{lang "vod"}}" {{if or (eq (toint (index .info "collect_mid")) 1) (eq (toint (index .info "collect_mid")) 11)}}checked {{end}}>
                 <input name="collect_mid" lay-filter="collect_mid" type="radio" value="2" title="{{lang "art"}}" {{if eq (toint (index .info "collect_mid")) 2}}checked {{end}}>
                 <input name="collect_mid" lay-filter="collect_mid" type="radio" value="8" title="{{lang "actor"}}" {{if eq (toint (index .info "collect_mid")) 8}}checked {{end}}>
                 <input name="collect_mid" lay-filter="collect_mid" type="radio" value="9" title="{{lang "role"}}" {{if eq (toint (index .info "collect_mid")) 9}}checked {{end}}>
-                <input name="collect_mid" lay-filter="collect_mid" type="radio" value="11" title="{{lang "website"}}" {{if eq (toint (index .info "collect_mid")) 11}}checked {{end}}>
                 <input name="collect_mid" lay-filter="collect_mid" type="radio" value="12" title="{{lang "manga"}}" {{if eq (toint (index .info "collect_mid")) 12}}checked {{end}}>
                 <input name="collect_mid" lay-filter="collect_mid" type="radio" value="13" title="{{lang "drama_module"}}" {{if eq (toint (index .info "collect_mid")) 13}}checked {{end}}>
             </div>
@@ -53,7 +52,7 @@
             <div class="layui-form-mid layui-word-aux" style="">{{lang "admin/collect/data_opt_tip"}}</div>
         </div>
 
-        <div class="layui-form-item row_filer" {{if ne (toint (index .info "collect_mid")) 1}} style="display:none;" {{end}}>
+        <div class="layui-form-item row_filer">
             <label class="layui-form-label">{{lang "admin/collect/url_filter"}}：</label>
             <div class="layui-input-block">
                 <input name="collect_filter" type="radio" value="0" title="{{lang "admin/collect/no_filter"}}" {{if eq (toint (index .info "collect_filter")) 0}}checked {{end}}>
@@ -62,13 +61,13 @@
                 <input name="collect_filter" type="radio" value="3" title="{{lang "admin/collect/update"}}" {{if eq (toint (index .info "collect_filter")) 3}}checked {{end}}>
             </div>
         </div>
-        <div class="layui-form-item row_filer" {{if ne (toint (index .info "collect_mid")) 1}} style="display:none;" {{end}}>
+        <div class="layui-form-item row_filer">
             <label class="layui-form-label">{{lang "admin/collect/filter_code"}}：</label>
             <div class="layui-input-block">
                 <input type="text" class="layui-input" value="{{.info.collect_filter_from}}" placeholder="{{lang "admin/collect/filter_code_tip"}}" id="collect_filter_from" name="collect_filter_from">
             </div>
         </div>
-        <div class="layui-form-item row_filer" {{if ne (toint (index .info "collect_mid")) 1}} style="display:none;" {{end}}>
+        <div class="layui-form-item row_filer">
             <label class="layui-form-label">{{lang "admin/collect/filter_year"}}：</label>
             <div class="layui-input-block">
                 <input type="text" class="layui-input" value="{{.info.collect_filter_year}}" placeholder="{{lang "admin/collect/filter_year_tip"}}" id="collect_filter_year" name="collect_filter_year">
@@ -142,10 +141,7 @@
         });
 
         form.on('radio(collect_mid)',function(data){
-            $('.row_filer').hide();
-            if(data.value=='1'){
-                $('.row_filer').show();
-            }
+            $('.row_filer').show();
         });
 
     });

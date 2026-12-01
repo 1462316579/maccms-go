@@ -13,7 +13,7 @@
             <a href="/" class="admin-mobile-action" target="_blank" title="{{lang "menu/index"}}">
                 <i class="layui-icon layui-icon-home"></i>
             </a>
-            <a href="/admin/index/logout" class="admin-mobile-action" title="{{lang "admin/index/index/menu_logout"}}">
+            <a href="{{url "index/logout"}}" class="admin-mobile-action" title="{{lang "admin/index/index/menu_logout"}}">
                 <i class="layui-icon layui-icon-logout"></i>
             </a>
         </div>
@@ -44,8 +44,8 @@
                     <svg class="admin-tool-icon" width="20" height="20" viewBox="0 0 20 20"><g fill="currentColor"><rect x="2" y="9" width="3" height="3" rx="1.5"/><rect x="8" y="9" width="3" height="3" rx="1.5"/><rect x="14" y="9" width="3" height="3" rx="1.5"/></g></svg>
                 </button>
                 <div class="admin-dropdown__menu">
-                    <a href="/admin/index/clear" class="j-ajax">{{lang "admin/index/index/menu_cache_clear"}}</a>
-                    <a href="/admin/index/logout">{{lang "admin/index/index/menu_logout"}}</a>
+                    <a href="{{url "index/clear"}}" class="j-ajax">{{lang "admin/index/index/menu_cache_clear"}}</a>
+                    <a href="{{url "index/logout"}}">{{lang "admin/index/index/menu_logout"}}</a>
                 </div>
             </div>
             <a href="/" class="admin-tool-btn" target="_blank" title="{{lang "menu/index"}}">
@@ -76,7 +76,7 @@
                 {{range $subKey, $sub := $menu.sub}}
                 {{if ne $sub.controller "###"}}
                 <li class="side-panel__item">
-                    <a class="admin-nav-item" data-id="{{$key}}{{$subKey}}" href="/admin/{{$sub.controller}}/{{$sub.action}}" title="{{$sub.name}}">
+                    <a class="admin-nav-item" data-id="{{$key}}{{$subKey}}" href="{{url (printf "%s/%s" $sub.controller $sub.action)}}" title="{{$sub.name}}">
                         <span class="admin-nav-item__glyph"></span>
                         <i class=""></i>
                         <span class="admin-nav-item__label">{{$sub.name}}</span>
@@ -117,7 +117,7 @@
             </div>
             <div class="admin-workspace__body admin-tabs__content">
                 <div class="admin-tabs__pane is-active" data-tab-id="111">
-                    <iframe lay-id="111" src="/admin/index/welcome" class="hs-iframe" scrolling="yes"></iframe>
+                    <iframe lay-id="111" src="{{url "index/welcome"}}" class="hs-iframe" scrolling="yes"></iframe>
                 </div>
             </div>
         </div>
@@ -181,7 +181,6 @@
             if ($('iframe[lay-id="' + id + '"]')[0]) {
                 $('#B_history li[lay-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
                 $('.admin-tabs__pane[data-tab-id="' + id + '"]').addClass('is-active').siblings().removeClass('is-active');
-                $('iframe[lay-id="' + id + '"]')[0].contentWindow.location.reload(true);
                 return false;
             }
             if ($('#B_history li').length >= 10) {
@@ -240,7 +239,7 @@
         });
 
         $('#languageSelect').on('change', function () {
-            $.post('/admin/system/configlang', { lang: $(this).val() }, function (r) {
+            $.post('{{url "system/configlang"}}', { lang: $(this).val() }, function (r) {
                 if (r.code == 1) {
                     location.reload();
                 }

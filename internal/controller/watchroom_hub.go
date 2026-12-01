@@ -15,6 +15,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"maccms-go/internal/config"
+	"maccms-go/internal/service"
 )
 
 // ── WebSocket Hub for "一起看" rooms ──────────────────────────
@@ -352,7 +353,7 @@ func HandleWatchRoomWS(r *ghttp.Request) {
 	}
 
 	// Reject connections to rooms that no longer exist or were closed.
-	db, err := idsappDB()
+	db, err := service.GetDB()
 	if err != nil || db == nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
 		return
@@ -418,7 +419,7 @@ func HandleWatchRoomWS(r *ghttp.Request) {
 // updateRoomOnlineCount updates the current_users field in the database.
 // 最后一个连接断开时自动解散房间，避免空房间一直留在列表里。
 func updateRoomOnlineCount(roomID int, count int) {
-	db, err := idsappDB()
+	db, err := service.GetDB()
 	if err != nil || db == nil {
 		return
 	}

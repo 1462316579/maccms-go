@@ -1,7 +1,10 @@
 package controller
 
 import (
+	"context"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
+	"maccms-go/internal/utils"
 )
 
 // ===================== 公共辅助 =====================
@@ -258,7 +262,7 @@ func NewGbookController() *GbookController { return &GbookController{} }
 func (c *GbookController) Data(r *ghttp.Request) {
 	where := g.Map{}
 	if status := r.Get("status").String(); status != "" {
-		where["status"] = status
+		where["gbook_status"] = status
 	}
 	if typ := r.Get("type").String(); typ != "" {
 		if typ == "1" {
@@ -268,28 +272,184 @@ func (c *GbookController) Data(r *ghttp.Request) {
 		}
 	}
 	if reply := r.Get("reply").String(); reply != "" {
-		where["reply"] = reply
+		if reply == "1" {
+			where["gbook_reply"] = ""
+		} else if reply == "2" {
+			where["gbook_reply !="] = ""
+		}
 	}
 	if uid := r.Get("uid").String(); uid != "" {
-		where["uid"] = uid
+		where["user_id"] = uid
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		RenderAdminTpl(r, "admin/gbook/index.html", g.Map{"list": []g.Map{}, "total": 0, "page": 1, "limit": 20, "param": baseParamMap(r, "status", "type", "reply", "uid", "wd")})
+		return
+	}
+	model := db.Model(baseTableName("gbook"))
+	for key, value := range where {
+		model = model.Where(key, value)
 	}
 	if wd := r.Get("wd").String(); wd != "" {
-		where["name like ?"] = "%" + wd + "%"
-		where["content like ?"] = "%" + wd + "%"
+		model = model.Where("(gbook_name like ? OR gbook_content like ?)", "%"+wd+"%", "%"+wd+"%")
 	}
-	baseRenderList(r, "admin/gbook/index.html", "gbook", where, "gbook_id desc", []string{"status", "type", "reply", "uid", "wd"}, nil)
+	page := r.Get("page").Int()
+	if page < 1 {
+		page = 1
+	}
+	limit := 20
+	offset := (page - 1) * limit
+	gbookTotal, _ := model.Count()
+	gbookRows, _ := model.OrderDesc("gbook_id").All()
+	list := make([]g.Map, 0, len(gbookRows))
+	for _, record := range gbookRows {
+		list = append(list, baseRecordToMap(record))
+	}
+	// APP feedback and movie requests are legacy records in separate tables;
+	// include them in the same mailbox without changing their reply/message links.
+	appList, appTotal := idsappMailboxRecords(db, r, limit, offset)
+	list = append(list, appList...)
+	filtered := list[:0]
+	for _, row := range list {
+		kind, isApp := row["app_kind"].(string)
+		typ := r.Get("type").String()
+		if isApp && (typ == "2" || typ == "1" && kind != "feedback") {
+			continue
+		}
+		filtered = append(filtered, row)
+	}
+	list = filtered
+	total := int(gbookTotal) + appTotal
+	sort.SliceStable(list, func(i, j int) bool {
+		return gconv.Int64(list[i]["gbook_time"]) > gconv.Int64(list[j]["gbook_time"])
+	})
+	if offset >= len(list) {
+		list = []g.Map{}
+	} else {
+		end := offset + limit
+		if end > len(list) {
+			end = len(list)
+		}
+		list = list[offset:end]
+	}
+	for _, row := range list {
+		row["gbook_time"] = utils.FormatTime(gconv.Int64(row["gbook_time"]))
+		row["gbook_reply_time"] = utils.FormatTime(gconv.Int64(row["gbook_reply_time"]))
+	}
+	RenderAdminTpl(r, "admin/gbook/index.html", g.Map{"list": list, "total": total, "page": page, "limit": limit, "param": baseParamMap(r, "status", "type", "reply", "uid", "wd")})
+}
+
+func idsappMailboxRecords(db gdb.DB, r *ghttp.Request, limit, offset int) ([]g.Map, int) {
+	result := make([]g.Map, 0)
+	total := 0
+	prefix := config.GetInstance().Database.Prefix
+	tables := []struct {
+		table string
+		kind  string
+	}{
+		{prefix + "idsapp_user_suggest", "feedback"},
+		{prefix + "idsapp_user_find", "request"},
+	}
+	for _, item := range tables {
+		if !serviceTableExists(r.Context(), db, item.table) {
+			continue
+		}
+		model := db.Model(item.table)
+		if uid := r.Get("uid").String(); uid != "" {
+			model = model.Where("user_id", uid)
+		}
+		if wd := r.Get("wd").String(); wd != "" {
+			if item.kind == "request" {
+				model = model.Where("(name like ? OR remark like ?)", "%"+wd+"%", "%"+wd+"%")
+			} else {
+				model = model.Where("content like ?", "%"+wd+"%")
+			}
+		}
+		fromType := map[string]int{"feedback": 1, "request": 2}[item.kind]
+		if (r.Get("type").String() == "1" && item.kind != "feedback") || (r.Get("type").String() == "2" && item.kind != "request") {
+			continue
+		}
+		hasReply := serviceTableExists(r.Context(), db, prefix+"idsapp_user_notice")
+		if hasReply {
+			if reply := r.Get("reply").String(); reply == "2" {
+				model = model.Where("EXISTS (SELECT 1 FROM `" + prefix + "idsapp_user_notice` n WHERE n.from_id=`" + item.table + "`.id AND n.from_type=" + strconv.Itoa(fromType) + " AND n.user_id=`" + item.table + "`.user_id)")
+			} else if reply == "1" {
+				model = model.Where("NOT EXISTS (SELECT 1 FROM `" + prefix + "idsapp_user_notice` n WHERE n.from_id=`" + item.table + "`.id AND n.from_type=" + strconv.Itoa(fromType) + " AND n.user_id=`" + item.table + "`.user_id)")
+			}
+		} else if r.Get("reply").String() != "" {
+			continue
+		}
+		count, _ := model.Count()
+		total += int(count)
+		// Merge all matching APP records before applying common pagination.
+		rows, _ := model.OrderDesc("id").All()
+		for _, record := range rows {
+			userID := record["user_id"].Int()
+			name, content, email := "", record["content"].String(), record["email"].String()
+			if item.kind == "request" {
+				name = record["name"].String()
+				content = strings.TrimSpace(name + " " + record["remark"].String())
+			}
+			userTable := prefix + "idsapp_user"
+			if serviceTableExists(r.Context(), db, userTable) {
+				user, _ := db.Model(userTable).Fields("user_name").Where("id", userID).One()
+				if user != nil {
+					name = user["user_name"].String()
+				}
+			}
+			kindID := 1
+			if item.kind == "request" {
+				kindID = 2
+			}
+			var reply gdb.Record
+			if hasReply {
+				reply, _ = db.Model(prefix+"idsapp_user_notice").Where("from_id", record["id"]).Where("from_type", kindID).Where("user_id", userID).OrderDesc("id").One()
+			}
+			replyContent := ""
+			if reply != nil {
+				replyContent = reply["reply_content"].String()
+			}
+			created := record["create_time"].Int64()
+			result = append(result, g.Map{
+				"gbook_id":     fmt.Sprintf("app:%s:%d", item.kind, record["id"].Int()),
+				"gbook_status": 1, "gbook_rid": 0, "gbook_name": name, "gbook_content": content,
+				"gbook_time": utils.FormatTime(created), "gbook_ip": "APP",
+				"gbook_reply": replyContent, "gbook_reply_time": "", "app_kind": item.kind,
+				"app_id": record["id"].Int(), "app_user_id": userID, "app_email": email,
+				"app_create_time": created,
+			})
+		}
+	}
+	sort.SliceStable(result, func(i, j int) bool {
+		return gconv.Int64(result[i]["app_create_time"]) > gconv.Int64(result[j]["app_create_time"])
+	})
+	return result, total
+}
+
+func serviceTableExists(ctx context.Context, db gdb.DB, table string) bool {
+	rows, err := db.Query(ctx, "SELECT COUNT(*) AS cnt FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", table)
+	return err == nil && len(rows) > 0 && rows[0]["cnt"].Int() > 0
 }
 
 // Info 留言编辑/回复页
 func (c *GbookController) Info(r *ghttp.Request) {
 	id := r.Get("gbook_id").String()
+	if strings.HasPrefix(id, "app:") {
+		parts := strings.Split(id, ":")
+		if len(parts) == 3 {
+			r.SetParam("kind", parts[1])
+			r.SetParam("id", parts[2])
+			NewIdsappController().AppMailboxReply(r)
+			return
+		}
+	}
 	data := g.Map{"gbook_id": id}
 	if id != "" {
 		if v := baseFindOne("gbook", "gbook_id", id); v != nil {
 			data = v
 		}
 	}
-	RenderAdminTpl(r, "admin/gbook/info.html", data)
+	RenderAdminTpl(r, "admin/gbook/info.html", g.Map{"info": data})
 }
 
 // Save 保存留言/回复
@@ -301,23 +461,54 @@ func (c *GbookController) Save(r *ghttp.Request) {
 	}
 	id := r.Get("gbook_id").String()
 	fields := g.Map{
-		"content": r.Get("content").String(),
-		"reply":   r.Get("reply").String(),
-		"status":  r.Get("status").String(),
+		"gbook_reply":      r.Get("gbook_reply").String(),
+		"gbook_reply_time": time.Now().Unix(),
 	}
 	if id == "" {
-		_, _ = db.Model(baseTableName("gbook")).Data(fields).Insert()
-	} else {
-		_, _ = db.Model(baseTableName("gbook")).Where("gbook_id", id).Data(fields).Update()
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少留言ID"})
+		return
+	}
+	if strings.HasPrefix(id, "app:") {
+		parts := strings.Split(id, ":")
+		if len(parts) == 3 {
+			r.SetParam("kind", parts[1])
+			r.SetParam("id", parts[2])
+			r.SetParam("reply_content", fields["gbook_reply"])
+			NewIdsappController().AppMailboxSaveReply(r)
+			return
+		}
+	}
+	_, err = db.Model(baseTableName("gbook")).Where("gbook_id", id).Data(fields).Update()
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败"})
+		return
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 }
 
 // Del 删除留言
-func (c *GbookController) Del(r *ghttp.Request) { baseHandleDel(r, "gbook", "gbook_id") }
+func (c *GbookController) Del(r *ghttp.Request) {
+	ids := r.Get("ids").Strings()
+	if len(ids) > 0 {
+		if strings.HasPrefix(ids[0], "app:") {
+			r.SetParam("ids", strings.Join(ids, ","))
+			NewIdsappController().AppMailboxDelete(r)
+			return
+		}
+		for _, id := range ids {
+			if strings.HasPrefix(id, "app:") {
+				r.Response.WriteJson(g.Map{"code": 0, "msg": "请分开删除网站留言与 APP 记录"})
+				return
+			}
+		}
+	}
+	baseHandleDel(r, "gbook", "gbook_id")
+}
 
 // Field 批量状态
-func (c *GbookController) Field(r *ghttp.Request) { baseHandleField(r, "gbook", "gbook_id", "status") }
+func (c *GbookController) Field(r *ghttp.Request) {
+	baseHandleField(r, "gbook", "gbook_id", "gbook_status")
+}
 
 // ===================== 评论管理 (Comment) =====================
 
@@ -327,23 +518,27 @@ func NewCommentController() *CommentController { return &CommentController{} }
 
 // Data 评论列表（对齐 PHP Comment::data）
 func (c *CommentController) Data(r *ghttp.Request) {
-	where := g.Map{}
+	where := g.Map{"comment_score": 0, "comment_danmaku_episode": nil}
 	if status := r.Get("status").String(); status != "" {
-		where["status"] = status
+		where["comment_status"] = status
 	}
 	if mid := r.Get("mid").String(); mid != "" {
-		where["mid"] = mid
+		where["comment_mid"] = mid
 	}
 	if uid := r.Get("uid").String(); uid != "" {
-		where["uid"] = uid
+		where["user_id"] = uid
 	}
 	if report := r.Get("report").String(); report != "" {
-		where["report"] = report
+		where["comment_report"] = report
 	}
 	if wd := r.Get("wd").String(); wd != "" {
-		where["content like ?"] = "%" + wd + "%"
+		where["comment_content like ?"] = "%" + wd + "%"
 	}
-	baseRenderList(r, "admin/comment/index.html", "comment", where, "comment_id desc", []string{"status", "mid", "uid", "report", "wd"}, nil)
+	list, total, page := basePaginate(r, "comment", where, "comment_id desc", 20)
+	RenderAdminTpl(r, "admin/comment/index.html", g.Map{
+		"list": list, "total": total, "page": page, "limit": 20,
+		"param": baseParamMap(r, "status", "mid", "uid", "report", "wd"),
+	})
 }
 
 // ReviewData 影评列表。影评与普通评论共用 mac_comment，comment_score > 0 即影评。
@@ -360,7 +555,7 @@ func (c *CommentController) ReviewData(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model(baseTableName("comment")).Where("comment_score >", 0)
+	model := db.Model(baseTableName("comment")).Where("comment_score >", 0).Where("comment_danmaku_episode", nil)
 	if status := r.Get("status").String(); status != "" {
 		model = model.Where("comment_status", status)
 	}
@@ -397,7 +592,7 @@ func (c *CommentController) Info(r *ghttp.Request) {
 			data = v
 		}
 	}
-	RenderAdminTpl(r, "admin/comment/info.html", data)
+	RenderAdminTpl(r, "admin/comment/info.html", g.Map{"info": data})
 }
 
 // Save 保存评论
@@ -409,13 +604,18 @@ func (c *CommentController) Save(r *ghttp.Request) {
 	}
 	id := r.Get("comment_id").String()
 	fields := g.Map{
-		"content": r.Get("content").String(),
-		"status":  r.Get("status").String(),
+		"comment_content": r.Get("comment_content").String(),
+		"comment_status":  r.Get("comment_status").String(),
+		"comment_up":      r.Get("comment_up").Int(),
+		"comment_down":    r.Get("comment_down").Int(),
 	}
 	if id == "" {
-		_, _ = db.Model(baseTableName("comment")).Data(fields).Insert()
-	} else {
-		_, _ = db.Model(baseTableName("comment")).Where("comment_id", id).Data(fields).Update()
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少评论ID"})
+		return
+	}
+	if _, err = db.Model(baseTableName("comment")).Where("comment_id", id).Data(fields).Update(); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败"})
+		return
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 }
@@ -425,7 +625,7 @@ func (c *CommentController) Del(r *ghttp.Request) { baseHandleDel(r, "comment", 
 
 // Field 批量状态
 func (c *CommentController) Field(r *ghttp.Request) {
-	baseHandleField(r, "comment", "comment_id", "status")
+	baseHandleField(r, "comment", "comment_id", "comment_status")
 }
 
 // Blacklist 黑名单关键字（extra/blacks.php 的 black_keyword_list）

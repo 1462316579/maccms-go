@@ -60,17 +60,17 @@ func (c *CashController) Index(r *ghttp.Request) {
 		userTable := cfg.Database.Prefix + "user"
 		for _, record := range records {
 			item := g.Map{
-				"cash_id":          record["cash_id"].String(),
-				"cash_points":      record["cash_points"].String(),
-				"cash_money":       record["cash_money"].String(),
-				"cash_bank_name":   record["cash_bank_name"].String(),
-				"cash_bank_no":     record["cash_bank_no"].String(),
-				"cash_payee_name":  record["cash_payee_name"].String(),
-				"cash_remarks":     record["cash_remarks"].String(),
-				"cash_time":        record["cash_time"].String(),
-				"cash_time_audit":  record["cash_time_audit"].String(),
-				"cash_status":      record["cash_status"].String(),
-				"user_id":          record["user_id"].String(),
+				"cash_id":         record["cash_id"].String(),
+				"cash_points":     record["cash_points"].String(),
+				"cash_money":      record["cash_money"].String(),
+				"cash_bank_name":  record["cash_bank_name"].String(),
+				"cash_bank_no":    record["cash_bank_no"].String(),
+				"cash_payee_name": record["cash_payee_name"].String(),
+				"cash_remarks":    record["cash_remarks"].String(),
+				"cash_time":       record["cash_time"].String(),
+				"cash_time_audit": record["cash_time_audit"].String(),
+				"cash_status":     record["cash_status"].String(),
+				"user_id":         record["user_id"].String(),
 			}
 			uidVal := record["user_id"].Int()
 			if uidVal > 0 {
@@ -99,7 +99,7 @@ func (c *CashController) Index(r *ghttp.Request) {
 	if wd != "" {
 		params.Set("wd", wd)
 	}
-	curURL := "/admin/cash/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/cash/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/cash/index.html", g.Map{
 		"list":    list,

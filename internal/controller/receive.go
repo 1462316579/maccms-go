@@ -479,10 +479,18 @@ func filterCollectPlayData(
 	playFrom, playURL, playServer, playNote string,
 	downFrom, downURL, downServer, downNote string,
 ) collectPlayerFilterResult {
+	return filterCollectPlayDataWithConfig(playFrom, playURL, playServer, playNote, downFrom, downURL, downServer, downNote, loadPlayerConfigMap())
+}
+
+func filterCollectPlayDataWithConfig(
+	playFrom, playURL, playServer, playNote string,
+	downFrom, downURL, downServer, downNote string,
+	players map[string]map[string]interface{},
+) collectPlayerFilterResult {
 	playFrom = applyCollectPlayerSynonyms(playFrom)
 
 	filteredPlayFrom, filteredPlayURL, filteredPlayServer, filteredPlayNote, skipped := filterCollectGroupSet(
-		playFrom, playURL, playServer, playNote, loadPlayerConfigMap(),
+		playFrom, playURL, playServer, playNote, players,
 	)
 	filteredDownFrom, filteredDownURL, filteredDownServer, filteredDownNote, _ := filterCollectGroupSet(
 		downFrom, downURL, downServer, downNote, loadDownerConfigMap(),
@@ -890,6 +898,10 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 		"art_chapter_from": chapterFrom,
 		"art_chapter_url":  chapterUrl,
 		"art_chapter_note": chapterNote,
+		"art_play_from":    chapterFrom,
+		"art_play_url":     chapterUrl,
+		"art_play_server":  "",
+		"art_play_note":    chapterNote,
 		"art_status":       1,
 		"art_level":        gconv.Int(item["vod_level"]),
 		"art_points":       gconv.Int(item["vod_points"]),
@@ -945,6 +957,7 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 		"manga_chapter_from": gconv.String(item["vod_play_from"]),
 		"manga_chapter_url":  gconv.String(item["vod_play_url"]),
 		"manga_chapter_note": gconv.String(item["vod_play_note"]),
+		"manga_total":        gconv.Int(item["vod_total"]),
 		"manga_status":       1,
 		"manga_level":        gconv.Int(item["vod_level"]),
 		"manga_points":       gconv.Int(item["vod_points"]),

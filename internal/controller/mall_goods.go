@@ -90,7 +90,7 @@ func (c *MallGoodsController) Index(r *ghttp.Request) {
 			params.Set(k, v)
 		}
 	}
-	curURL := "/admin/mall_goods/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/mall_goods/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/mall_goods/index.html", g.Map{
 		"list":    list,
@@ -122,21 +122,21 @@ func (c *MallGoodsController) Info(r *ghttp.Request) {
 					json.Unmarshal([]byte(ext), &extArr)
 				}
 				info = g.Map{
-					"mall_goods_id":       record["mall_goods_id"].String(),
-					"mall_goods_name":     record["mall_goods_name"].String(),
-					"mall_goods_type":     record["mall_goods_type"].String(),
-					"mall_goods_points":   record["mall_goods_points"].String(),
-					"mall_goods_stock":    record["mall_goods_stock"].String(),
-					"mall_goods_sort":     record["mall_goods_sort"].String(),
-					"mall_goods_status":   record["mall_goods_status"].String(),
-					"mall_goods_ext_arr":  extArr,
+					"mall_goods_id":      record["mall_goods_id"].String(),
+					"mall_goods_name":    record["mall_goods_name"].String(),
+					"mall_goods_type":    record["mall_goods_type"].String(),
+					"mall_goods_points":  record["mall_goods_points"].String(),
+					"mall_goods_stock":   record["mall_goods_stock"].String(),
+					"mall_goods_sort":    record["mall_goods_sort"].String(),
+					"mall_goods_status":  record["mall_goods_status"].String(),
+					"mall_goods_ext_arr": extArr,
 				}
 			}
 		}
 	} else {
 		info = g.Map{
-			"mall_goods_type":   "vip",
-			"mall_goods_status": "1",
+			"mall_goods_type":    "vip",
+			"mall_goods_status":  "1",
 			"mall_goods_ext_arr": g.Map{},
 		}
 	}
@@ -144,7 +144,7 @@ func (c *MallGoodsController) Info(r *ghttp.Request) {
 	groupList := []interface{}{}
 	if db, err := service.GetDB(); err == nil && db != nil {
 		cfg := config.GetInstance()
-		records, _ := db.Model(cfg.Database.Prefix+"group").OrderAsc("group_id").All()
+		records, _ := db.Model(cfg.Database.Prefix + "group").OrderAsc("group_id").All()
 		for _, v := range records {
 			groupList = append(groupList, g.Map{
 				"group_id":   v["group_id"].String(),
@@ -212,7 +212,7 @@ func (c *MallGoodsController) save(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err2.Error()})
 		return
 	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功", "url": "/admin/mall_goods/index"})
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功", "url": config.GetInstance().GetAdminPath() + "/mall_goods/index"})
 }
 
 func (c *MallGoodsController) Del(r *ghttp.Request) {

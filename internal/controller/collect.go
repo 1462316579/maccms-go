@@ -19,7 +19,6 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
-	"maccms-go/internal/consts"
 	"maccms-go/internal/service"
 )
 
@@ -145,6 +144,9 @@ func (c *CollectController) Index(r *ghttp.Request) {
 			// quotes numeric literals as strings, so values must also be strings)
 			item["collect_type"] = record["collect_type"].String()
 			item["collect_mid"] = record["collect_mid"].String()
+			if item["collect_mid"] == "11" {
+				item["collect_mid"] = "1"
+			}
 			item["collect_opt"] = record["collect_opt"].String()
 			item["collect_filter"] = record["collect_filter"].String()
 			item["collect_sync_pic_opt"] = record["collect_sync_pic_opt"].String()
@@ -223,6 +225,9 @@ func (c *CollectController) Info(r *ghttp.Request) {
 			}
 		}
 	}
+	if gconv.Int(infoData["collect_mid"]) == 11 {
+		infoData["collect_mid"] = 1
+	}
 
 	RenderAdminTpl(r, "admin/collect/info.html", g.Map{
 		"info": infoData,
@@ -240,12 +245,17 @@ func (c *CollectController) Save(r *ghttp.Request) {
 	tableName := cfg.Database.Prefix + "collect"
 
 	id := r.Get("collect_id").Int()
+	collectMid := r.Get("collect_mid").Int()
+	if collectMid == 11 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "网站资源请使用网站采集功能"})
+		return
+	}
 	data := g.Map{
 		"collect_name":         r.Get("collect_name").String(),
 		"collect_url":          r.Get("collect_url").String(),
 		"collect_param":        r.Get("collect_param").String(),
 		"collect_type":         r.Get("collect_type").Int(),
-		"collect_mid":          r.Get("collect_mid").Int(),
+		"collect_mid":          collectMid,
 		"collect_opt":          r.Get("collect_opt").Int(),
 		"collect_filter":       r.Get("collect_filter").Int(),
 		"collect_filter_from":  r.Get("collect_filter_from").String(),
@@ -406,7 +416,7 @@ func (c *CollectController) Bind(r *ghttp.Request) {
 
 // Load redirects to the break-point collection URL. Mirrors Collect::load().
 func (c *CollectController) Load(r *ghttp.Request) {
-	r.Response.RedirectTo(consts.AdminPath + "/collect/index")
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/collect/index")
 }
 
 // Api shows the collection interface: fetches data from the CJ URL and
@@ -472,6 +482,10 @@ func (c *CollectController) Api(r *ghttp.Request) {
 	if mid == "" || mid == "0" {
 		mid = "1"
 	}
+	if mid == "11" || mid == "website" {
+		r.Response.Write("网站资源请使用网站采集功能")
+		return
+	}
 
 	// Dispatch by mid to type-specific handler
 	switch mid {
@@ -483,8 +497,6 @@ func (c *CollectController) Api(r *ghttp.Request) {
 		c.apiActor(r, cjurl)
 	case "9", "role":
 		c.apiRole(r, cjurl)
-	case "11", "website":
-		c.apiWebsite(r, cjurl)
 	case "12", "manga":
 		c.apiManga(r, cjurl)
 	case "13", "drama":
@@ -1027,9 +1039,14 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 			// matching player, skip the whole record instead of inserting an
 			// empty/no-line video.
 			originalPlayFrom := vodPlayFrom
-			filtered := filterCollectPlayData(
+			playerConfig := loadPlayerConfigMap()
+			if mid == "13" {
+				playerConfig = loadConfigMapByKey("dramaplayer")
+			}
+			filtered := filterCollectPlayDataWithConfig(
 				vodPlayFrom, vodPlayURL, vodPlayServer, vodPlayNote,
 				vodDownFrom, vodDownURL, vodDownServer, vodDownNote,
+				playerConfig,
 			)
 			vodPlayFrom = filtered.PlayFrom
 			vodPlayURL = filtered.PlayURL
@@ -1326,6 +1343,9 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 			chapterFrom := gconv.String(v["vod_play_from"])
 			chapterURL := gconv.String(v["vod_play_url"])
 			chapterNote := gconv.String(v["vod_play_note"])
+			chapterFrom, chapterURL, _, chapterNote = SerializeSourceFields(
+				strings.Split(chapterFrom, "$$$"), strings.Split(chapterURL, "$$$"), nil, strings.Split(chapterNote, "$$$"),
+			)
 
 			now := time.Now().Unix()
 			record, _ := db.Model(artTable).Where("art_name", artTitle).One()
@@ -1348,6 +1368,10 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 					"art_chapter_from": chapterFrom,
 					"art_chapter_url":  chapterURL,
 					"art_chapter_note": chapterNote,
+					"art_play_from":    chapterFrom,
+					"art_play_url":     chapterURL,
+					"art_play_server":  "",
+					"art_play_note":    chapterNote,
 					"art_status":       1,
 					"art_hits":         0,
 					"art_level":        0,
@@ -1378,6 +1402,10 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 					"art_chapter_from": chapterFrom,
 					"art_chapter_url":  chapterURL,
 					"art_chapter_note": chapterNote,
+					"art_play_from":    chapterFrom,
+					"art_play_url":     chapterURL,
+					"art_play_server":  "",
+					"art_play_note":    chapterNote,
 					"art_time_update":  now,
 				}
 				_, err := db.Model(artTable).Where("art_id", record["art_id"]).Data(updateData).Update()
@@ -1517,6 +1545,9 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 			chapterFrom := gconv.String(v["vod_play_from"])
 			chapterURL := gconv.String(v["vod_play_url"])
 			chapterNote := gconv.String(v["vod_play_note"])
+			chapterFrom, chapterURL, _, chapterNote = SerializeSourceFields(
+				strings.Split(chapterFrom, "$$$"), strings.Split(chapterURL, "$$$"), nil, strings.Split(chapterNote, "$$$"),
+			)
 
 			now := time.Now().Unix()
 			record, _ := db.Model(mangaTable).Where("manga_name", mangaName).One()
@@ -1571,6 +1602,7 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 					"manga_chapter_from": chapterFrom,
 					"manga_chapter_url":  chapterURL,
 					"manga_chapter_note": chapterNote,
+					"manga_total":        mangaTotal,
 					"manga_time_update":  now,
 				}
 				_, err := db.Model(mangaTable).Where("manga_id", record["manga_id"]).Data(updateData).Update()
@@ -1772,7 +1804,7 @@ func buildCollectRedirectURL(collectID string, param g.Map, ac string) string {
 			q.Set(k, v)
 		}
 	}
-	return "/admin/collect/api?" + q.Encode()
+	return config.GetInstance().GetAdminPath() + "/collect/api?" + q.Encode()
 }
 
 // setQueryParam adds or replaces a query parameter in a URL string

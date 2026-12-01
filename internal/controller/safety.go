@@ -47,7 +47,7 @@ func (c *SafetyController) Checkup(r *ghttp.Request) {
 	if cfg.Database.Database != "" {
 		addItem("数据库连接", "green", "数据库已配置: "+cfg.Database.Database, "", "", "")
 	} else {
-		addItem("数据库连接", "red", "数据库未配置", "请完成安装并配置数据库", "", "/admin/install")
+		addItem("数据库连接", "red", "数据库未配置", "请完成安装并配置数据库", "", cfg.GetAdminPath()+"?step=0")
 	}
 	// site_url
 	site := map[string]interface{}{}
@@ -59,7 +59,7 @@ func (c *SafetyController) Checkup(r *ghttp.Request) {
 	if fmt.Sprintf("%v", site["site_url"]) != "" && fmt.Sprintf("%v", site["site_url"]) != "<nil>" {
 		addItem("站点URL", "green", "已配置 site_url", "", "", "")
 	} else {
-		addItem("站点URL", "red", "未配置 site_url", "建议在网站参数中配置站点URL", "", "/admin/system/config")
+		addItem("站点URL", "red", "未配置 site_url", "建议在网站参数中配置站点URL", "", cfg.GetAdminPath()+"/system/config")
 	}
 	// 后台入口
 	addItem("后台入口路径", "green", "后台路径可自定义，建议使用非默认路径", "", "", "")

@@ -183,9 +183,9 @@ func (c *ThemeDesignController) Rollback(r *ghttp.Request) {
 func (c *ThemeDesignController) Preview(r *ghttp.Request) {
 	theme := tdTheme(r)
 	r.Response.WriteJson(g.Map{
-		"code": 1,
+		"code":        1,
 		"preview_url": fmt.Sprintf("/preview/theme/%s/?t=%d", theme, time.Now().Unix()),
-		"theme": theme,
+		"theme":       theme,
 	})
 }
 

@@ -110,21 +110,6 @@ var migrations = []Migration{
 		Up:   migrateDramaCategoriesV2,
 	},
 	{
-		ID:   "20261130_000011",
-		Name: "ensure_monitor_tables",
-		Up:   migrateMonitorTables,
-	},
-	{
-		ID:   "20261201_000012",
-		Name: "reconcile_schema_from_install_sql",
-		Up:   migrateReconcileSchemaFromInstallSQL,
-	},
-	{
-		ID:   "20261201_000013",
-		Name: "reconcile_collection_schema_from_install_sql",
-		Up:   migrateReconcileSchemaFromInstallSQL,
-	},
-	{
 		ID:   "20261201_000014",
 		Name: "create_tv_login_ticket_table",
 		Up:   migrateTvLoginTicketTable,
@@ -134,6 +119,102 @@ var migrations = []Migration{
 		Name: "clear_seeded_task_center_defaults",
 		Up:   migrateClearSeededTaskDefaults,
 	},
+	{
+		ID:   "20261201_000016",
+		Name: "merge_legacy_danmaku_into_comments",
+		Up:   migrateAppCommunity,
+	},
+	{
+		ID:   "20261201_000017",
+		Name: "add_announcement_display_fields",
+		Up:   migrateAnnouncementDisplayFields,
+	},
+	{
+		ID:   "20261201_000018",
+		Name: "ensure_independent_drama_table",
+		Up:   migrateIndependentDramaTable,
+	},
+}
+
+func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string) error {
+	if err := migrateReconcileSchemaFromInstallSQL(ctx, db, prefix); err != nil {
+		return err
+	}
+	dramaTable := prefix + "drama"
+	if !tableExists(ctx, db, dramaTable) || !tableExists(ctx, db, prefix+"vod") {
+		return nil
+	}
+	// Older deployments stored short dramas in vod. Copy only records assigned
+	// to short-drama categories; leave video rows untouched. A NOT EXISTS guard
+	// makes restarts and retries safe.
+	dramaColumns := []string{
+		"type_id", "type_id_1", "drama_name", "drama_sub", "drama_en", "drama_status", "drama_audit_remark", "drama_letter", "drama_color", "drama_tag", "drama_class", "drama_pic", "drama_pic_thumb", "drama_pic_slide", "drama_pic_original", "drama_pic_screenshot", "drama_actor", "drama_director", "drama_writer", "drama_behind", "drama_blurb", "drama_remarks", "drama_pubdate", "drama_publish_time", "drama_total", "drama_serial", "drama_tv", "drama_weekday", "drama_area", "drama_lang", "drama_year", "drama_version", "drama_state", "drama_author", "drama_jumpurl", "drama_tpl", "drama_tpl_play", "drama_tpl_down", "drama_isend", "drama_lock", "drama_level", "drama_copyright", "drama_points", "drama_points_play", "drama_points_down", "drama_hits", "drama_hits_day", "drama_hits_week", "drama_hits_month", "drama_duration", "drama_up", "drama_down", "drama_score", "drama_score_all", "drama_score_num", "drama_trysee", "drama_douban_id", "drama_douban_score", "drama_reurl", "drama_rel_vod", "drama_rel_art", "drama_pwd", "drama_pwd_url", "drama_pwd_play", "drama_pwd_play_url", "drama_pwd_down", "drama_pwd_down_url", "drama_content", "drama_play_from", "drama_play_server", "drama_play_note", "drama_play_url", "drama_down_from", "drama_down_server", "drama_down_note", "drama_down_url", "drama_plot", "drama_plot_name", "drama_plot_detail", "drama_share_count",
+		"vod_id", "vod_name", "vod_sub", "vod_en", "vod_status", "vod_audit_remark", "vod_letter", "vod_color", "vod_tag", "vod_class", "vod_pic", "vod_pic_thumb", "vod_pic_slide", "vod_pic_original", "vod_pic_screenshot", "vod_actor", "vod_director", "vod_writer", "vod_behind", "vod_blurb", "vod_remarks", "vod_pubdate", "vod_publish_time", "vod_total", "vod_serial", "vod_tv", "vod_weekday", "vod_area", "vod_lang", "vod_year", "vod_version", "vod_state", "vod_author", "vod_jumpurl", "vod_tpl", "vod_tpl_play", "vod_tpl_down", "vod_isend", "vod_lock", "vod_level", "vod_copyright", "vod_points", "vod_points_play", "vod_points_down", "vod_hits", "vod_hits_day", "vod_hits_week", "vod_hits_month", "vod_duration", "vod_up", "vod_down", "vod_score", "vod_score_all", "vod_score_num", "vod_trysee", "vod_douban_id", "vod_douban_score", "vod_reurl", "vod_rel_vod", "vod_rel_art", "vod_pwd", "vod_pwd_url", "vod_pwd_play", "vod_pwd_play_url", "vod_pwd_down", "vod_pwd_down_url", "vod_content", "vod_play_from", "vod_play_server", "vod_play_note", "vod_play_url", "vod_down_from", "vod_down_server", "vod_down_note", "vod_down_url", "vod_plot", "vod_plot_name", "vod_plot_detail", "vod_share_count",
+	}
+	if !tableHasColumn(ctx, db, dramaTable, "drama_publish_time") {
+		return fmt.Errorf("独立短剧表 %s 缺少预期的 drama_* 字段", dramaTable)
+	}
+	columns := strings.Join(dramaColumns, ", ")
+	selects := make([]string, len(dramaColumns))
+	for i, column := range dramaColumns {
+		if column == "type_id" || column == "type_id_1" || column == "vod_id" || column == "vod_share_count" {
+			selects[i] = "v." + column
+			continue
+		}
+		if strings.HasPrefix(column, "drama_") {
+			selects[i] = "v.vod_" + strings.TrimPrefix(column, "drama_")
+			continue
+		}
+		selects[i] = "v." + column
+	}
+	_, err := db.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (%s)
+		SELECT %s
+		FROM %s v INNER JOIN %s t ON t.type_id = v.type_id AND t.type_mid = 13
+		WHERE NOT EXISTS (SELECT 1 FROM %s d WHERE d.vod_id = v.vod_id)`,
+		quoteIdentifier(dramaTable), columns, strings.Join(selects, ", "),
+		quoteIdentifier(prefix+"vod"), quoteIdentifier(prefix+"type"), quoteIdentifier(dramaTable)))
+	return err
+}
+
+func migrateAnnouncementDisplayFields(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "notify"
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+	if err := addColumnIfMissing(ctx, db, table, "notify_display", "varchar(20) NOT NULL DEFAULT 'center'"); err != nil {
+		return err
+	}
+	return addColumnIfMissing(ctx, db, table, "notify_position", "varchar(10) NOT NULL DEFAULT 'top'")
+}
+
+func migrateAppCommunity(ctx context.Context, db gdb.DB, prefix string) error {
+	comment := prefix + "comment"
+	if tableExists(ctx, db, comment) {
+		for _, column := range [][2]string{
+			{"comment_danmaku_episode", "smallint unsigned DEFAULT NULL"},
+			{"comment_danmaku_time", "double unsigned NOT NULL DEFAULT 0"},
+			{"comment_danmaku_mode", "tinyint unsigned NOT NULL DEFAULT 0"},
+			{"comment_danmaku_color", "varchar(10) NOT NULL DEFAULT ''"},
+		} {
+			if err := addColumnIfMissing(ctx, db, comment, column[0], column[1]); err != nil {
+				return err
+			}
+		}
+		if legacy := prefix + "danmaku"; tableExists(ctx, db, legacy) {
+			_, err := db.Exec(ctx, fmt.Sprintf(`INSERT INTO %[1]s
+				(comment_mid, comment_rid, user_id, comment_status, comment_name, comment_ip, comment_time, comment_content,
+				 comment_danmaku_episode, comment_danmaku_time, comment_danmaku_mode, comment_danmaku_color)
+				SELECT DISTINCT 1, d.vod_id, d.user_id, d.danmaku_status, d.user_name, d.danmaku_ip, d.danmaku_send_time,
+				 d.danmaku_text, d.vod_nid, d.danmaku_time, d.danmaku_type, d.danmaku_color
+				FROM %[2]s d WHERE NOT EXISTS (SELECT 1 FROM %[1]s c WHERE c.comment_mid=1 AND c.comment_rid=d.vod_id
+				 AND c.user_id=d.user_id AND c.comment_time=d.danmaku_send_time AND c.comment_content=d.danmaku_text
+				 AND c.comment_danmaku_episode=d.vod_nid AND c.comment_danmaku_time=d.danmaku_time)`, quoteIdentifier(comment), quoteIdentifier(legacy)))
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // MigrationStatus 记录最近一次迁移结果，便于部署后确认数据库是否真的更新。

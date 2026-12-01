@@ -14,9 +14,14 @@ import (
 // APP content APIs for novel (art), comic (manga) and drama.
 // Novel and drama honour the idsapp module switches; manga is always enabled.
 
-// appModuleEnabled reports whether an idsapp module switch is turned on.
+// appModuleEnabled reports whether the corresponding app module is enabled.
 func appModuleEnabled(name string) bool {
-	return idsappConfigValue(name) == "1"
+	cfg := loadMaccmsConfig()
+	if cfg == nil {
+		return false
+	}
+	modules, ok := cfg["app_modules"].(map[string]interface{})
+	return ok && gconv.String(modules[name]) == "1"
 }
 
 // appContentPageParams reads and normalises page/limit query parameters.

@@ -133,42 +133,8 @@ func FileExists(path string) bool {
 	return !info.IsDir()
 }
 
-// existingFilePath 在可执行文件目录、当前目录及其上级目录中查找已存在的文件。
-func existingFilePath(name string) string {
-	var candidates []string
-	seen := map[string]bool{}
-	add := func(dir string) {
-		if dir == "" {
-			return
-		}
-		p := filepath.Join(dir, name)
-		if !seen[p] {
-			seen[p] = true
-			candidates = append(candidates, p)
-		}
-	}
-	exeDir := GetExecDir()
-	add(exeDir)
-	if exeDir != "" {
-		add(filepath.Dir(exeDir))
-	}
-	if wd, err := os.Getwd(); err == nil {
-		add(wd)
-		add(filepath.Dir(wd))
-	}
-	for _, p := range candidates {
-		if FileExists(p) {
-			return p
-		}
-	}
-	return ""
-}
-
 func InstallLockPath() string {
-	if p := existingFilePath(consts.InstallLockFile); p != "" {
-		return p
-	}
-	return filepath.Join(GetExecDir(), consts.InstallLockFile)
+	return filepath.Join(filepath.Dir(config.ResolveConfigPath()), consts.InstallLockFile)
 }
 
 func IsInstalled() bool {
@@ -181,7 +147,7 @@ func ConfigPath() string {
 }
 
 // IsConfigured 判断是否存在数据库配置。升级时 install.lock 可能丢失，
-// 或新二进制被放到另一个目录，但 config.json 仍在；此时也必须执行数据库迁移。
+// 或新二进制被放到另一个目录，但 config.yaml 仍在；此时也必须执行数据库迁移。
 func IsConfigured() bool {
 	return config.ConfigExists()
 }

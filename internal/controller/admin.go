@@ -11,12 +11,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"html/template"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -111,7 +111,7 @@ func verifyLocalAdmin(username, password string) (*localAdminAccount, error) {
 		return nil, fmt.Errorf("数据库连接失败")
 	}
 	cfg := config.GetInstance()
-	row, err := db.Model(cfg.Database.Prefix + "admin").
+	row, err := db.Model(cfg.Database.Prefix+"admin").
 		Where("admin_name", username).
 		Where("admin_status", 1).
 		One()
@@ -140,25 +140,39 @@ func verifyLocalAdmin(username, password string) (*localAdminAccount, error) {
 }
 
 func (c *AdminController) Login(r *ghttp.Request) {
+	adminLoginVerify := config.GetInstance().App.AdminLoginVerify
+	if adminLoginVerify == "" {
+		adminLoginVerify = "1"
+	}
+	verifyCaptcha := adminLoginVerify != "0"
+	loginCfg := loadMaccmsConfig()
+	if loginCfg == nil {
+		loginCfg = g.Map{}
+	}
+	appCfg, _ := loginCfg["app"].(map[string]interface{})
+	if appCfg == nil {
+		appCfg = map[string]interface{}{}
+	}
+	appCfg["admin_login_verify"] = adminLoginVerify
+	loginCfg["app"] = appCfg
 	if r.Method == "POST" {
 		username := r.Get("admin_name").String()
 		password := r.Get("admin_pwd").String()
 
 		if username == "" || password == "" {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "用户名或密码不能为空"})
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "用户名或密码不能为空", "refresh_captcha": verifyCaptcha})
 			return
 		}
 
 		// Captcha verification
-		verifyCode := r.Get("verify").String()
-		if !VerifyCaptcha(r, verifyCode) {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "验证码错误"})
+		if verifyCaptcha && !VerifyCaptcha(r, r.Get("verify").String()) {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "验证码错误", "refresh_captcha": true})
 			return
 		}
 
 		admin, err := verifyLocalAdmin(username, password)
 		if err != nil {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+			r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error(), "refresh_captcha": verifyCaptcha})
 			return
 		}
 
@@ -166,12 +180,12 @@ func (c *AdminController) Login(r *ghttp.Request) {
 		now := time.Now().Unix()
 		randomStr := utils.GenRandomString(32)
 		update := g.Map{
-			"admin_random":         randomStr,
-			"admin_login_time":     now,
-			"admin_login_ip":       adminIPToLong(clientIP),
-			"admin_login_num":      admin.LoginNum + 1,
+			"admin_random":          randomStr,
+			"admin_login_time":      now,
+			"admin_login_ip":        adminIPToLong(clientIP),
+			"admin_login_num":       admin.LoginNum + 1,
 			"admin_last_login_time": admin.LoginTime,
-			"admin_last_login_ip":  admin.LastLoginIP,
+			"admin_last_login_ip":   admin.LoginIP,
 		}
 		// PHP upgrades md5/plain passwords to bcrypt on successful login.
 		if !strings.HasPrefix(strings.TrimSpace(admin.Password), "$2") {
@@ -192,37 +206,27 @@ func (c *AdminController) Login(r *ghttp.Request) {
 		session.Set("admin_login_time", now)
 		session.Set("admin_login_ip", clientIP)
 		session.Set("admin_last_login_time", admin.LoginTime)
-		session.Set("admin_last_login_ip", adminLongToIP(admin.LastLoginIP))
+		session.Set("admin_last_login_ip", adminLongToIP(admin.LoginIP))
 
 		r.Response.WriteJson(g.Map{
 			"code": 1,
 			"msg":  "登录成功",
-			"url":  consts.AdminPath + "/index/index",
+			"url":  config.GetInstance().GetAdminPath() + "/index/index",
 		})
 		return
 	}
 
-	// Load config to pass to template
-	loginCfg := loadMaccmsConfig()
-	if loginCfg == nil {
-		loginCfg = g.Map{}
-	}
-	appCfg, _ := loginCfg["app"].(map[string]interface{})
-	if appCfg == nil {
-		appCfg = map[string]interface{}{}
-	}
-	appCfg["admin_login_verify"] = "1"
-	loginCfg["app"] = appCfg
-
 	RenderAdminTpl(r, "admin/index/login.html", g.Map{
-		"title":  "管理后台登录",
-		"config": loginCfg,
+		"title":         "管理后台登录",
+		"verifyCaptcha": verifyCaptcha,
+		"config":        loginCfg,
+		"adminPath":     config.GetInstance().GetAdminPath(),
 	})
 }
 
 func (c *AdminController) Logout(r *ghttp.Request) {
 	r.Session.RemoveAll()
-	r.Response.RedirectTo(consts.AdminPath + "/index/login")
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/index/login")
 }
 
 func (c *AdminController) Index(r *ghttp.Request) {
@@ -244,118 +248,65 @@ func (c *AdminController) Iframe(r *ghttp.Request) {
 }
 
 func (c *AdminController) Welcome(r *ghttp.Request) {
-	dashboard := getAdminDashboardData()
-	osData := getSystemStatus()
-	botData := botlist()
-
-	adminInfo := g.Map{
-		"last_login_time": r.Session.MustGet("admin_last_login_time").String(),
-		"last_login_ip":   r.Session.MustGet("admin_last_login_ip").String(),
-	}
-
-	showOSGuide := false
-	if osData != nil {
-		if v, ok := osData["error"]; ok && v != nil {
-			showOSGuide = true
-		}
-	}
-
-	updateSQL := ""
-	for _, f := range []string{"install.sql", "update.sql"} {
-		if gfile.Exists(f) {
-			updateSQL = f
-			break
-		}
-	}
-
-	data := g.Map{
-		"dashboard_data": dashboard,
-		"os_data":        osData,
-		"show_os_guide":  showOSGuide,
-		"spider_data":    botData,
-		"admin":          adminInfo,
-		"update_sql":     updateSQL,
-		"version":        g.Map{"code": consts.AppVersion},
-		"title":          "欢迎页面",
-	}
+	data := buildWelcomeData(r)
+	data["adminPath"] = config.GetInstance().GetAdminPath()
+	data["show_os_guide"] = false
+	data["update_sql"] = ""
+	data["version"] = g.Map{"code": consts.AppVersion}
+	data["go_version"] = runtime.Version()
+	data["server_time"] = time.Now().Format("2006-01-02 15:04:05")
+	data["db_status"] = "已连接"
+	data["title"] = "欢迎页面"
+	data["dashboard_data"] = getAdminDashboardData()
 	RenderAdminTpl(r, "admin/index/welcome.html", data)
+}
+
+func formatAdminLoginTime(value interface{}) string {
+	seconds := gconv.Int64(value)
+	if seconds <= 0 {
+		return ""
+	}
+	return time.Unix(seconds, 0).Format("2006-01-02 15:04:05")
 }
 
 // buildWelcomeData collects dashboard stats, admin info and system (os) data
 // expected by the original MacCMS v10 welcome template.
 func buildWelcomeData(r *ghttp.Request) g.Map {
 	cfg := config.GetInstance()
-
-	// ---- dashboard_data (from database when available) ----
-	dashboard := g.Map{
-		"today_visit_count":           0,
-		"today_money_get":             "0.00",
-		"seven_day_reg_total_count":   0,
-		"raise_reg_user_today":        0,
-		"user_count":                  0,
-		"user_active_count":           0,
-		"seven_day_visit_total_count": 0,
-		"raise_visit_user_today":      0,
+	adminID := r.Session.MustGet("admin_id").Int64()
+	adminInfo := g.Map{
+		"admin_id":              adminID,
+		"admin_name":            r.Session.MustGet("admin_name").String(),
+		"admin_login_num":       0,
+		"admin_last_login_time": formatAdminLoginTime(r.Session.MustGet("admin_last_login_time").Val()),
+		"admin_last_login_ip":   r.Session.MustGet("admin_last_login_ip").String(),
 	}
-
-	if utils.IsInstalled() {
-		if db, err := service.GetDB(); err == nil && db != nil {
-			if n, err := db.Model(cfg.Database.Prefix + "user").Count(); err == nil {
-				dashboard["user_count"] = n
-			}
-			if n, err := db.Model(cfg.Database.Prefix + "vod").Count(); err == nil {
-				dashboard["vod_count"] = n
-			}
-			if n, err := db.Model(cfg.Database.Prefix + "art").Count(); err == nil {
-				dashboard["art_count"] = n
-			}
+	if db, err := service.GetDB(); err == nil && db != nil && adminID > 0 {
+		if row, err := db.Model(cfg.Database.Prefix+"admin").Where("admin_id", adminID).One(); err == nil && row != nil {
+			adminInfo["admin_login_num"] = gconv.Int64(row["admin_login_num"])
+			adminInfo["admin_last_login_time"] = formatAdminLoginTime(row["admin_last_login_time"])
+			adminInfo["admin_last_login_ip"] = adminLongToIP(row["admin_last_login_ip"])
 		}
 	}
 
-	// ---- admin info (from session) ----
-	adminInfo := g.Map{
-		"admin_id":              r.Session.MustGet("admin_id").Val(),
-		"admin_name":            r.Session.MustGet("admin_name").String(),
-		"admin_login_num":       1,
-		"admin_last_login_time": time.Now().Format("2006-01-02 15:04:05"),
-		"admin_last_login_ip":   "127.0.0.1",
-	}
-
-	// ---- os_data (system statistics) ----
-	osData := buildOSData()
-
 	return g.Map{
-		"dashboard_data": dashboard,
-		"admin":          adminInfo,
-		"os_data":        osData,
+		"admin":   adminInfo,
+		"os_data": buildWelcomeSystemStatus(),
 	}
 }
 
-// buildOSData collects basic system statistics for the welcome page.
-func buildOSData() g.Map {
-	var memStats runtime.MemStats
-	runtime.ReadMemStats(&memStats)
-	memUsedMB := int(memStats.Sys) / 1024 / 1024
-
-	osName := runtime.GOOS
-	hostName, _ := os.Hostname()
-
-	// disk_datas: slice of [free_GB, total_GB, usage_percent]
-	// matching original MacCMS v10 structure used by templates
-	diskDataList := [][]float64{}
-
-	return g.Map{
-		"cpu_usage":  "0",
-		"mem_usage":  "0",
-		"mem_used":   memUsedMB,
-		"mem_total":  memUsedMB,
-		"disk_datas": diskDataList,
-		"os_name":    strings.ToUpper(osName),
-		"host_name":  hostName,
-		"go_version": runtime.Version(),
-		"server":     "GoFrame HTTP Server",
-		"max_upload": "128M",
-		"date":       time.Now().Format("2006-01-02 15:04:05"),
+func hostOSName() string {
+	switch runtime.GOOS {
+	case "linux":
+		return "Linux"
+	case "windows":
+		return "Windows"
+	case "darwin":
+		return "macOS"
+	case "freebsd":
+		return "FreeBSD"
+	default:
+		return runtime.GOOS
 	}
 }
 
@@ -403,7 +354,7 @@ func (c *AdminController) Select(r *ghttp.Request) {
 
 	tplData := g.Map{
 		"refresh": refresh,
-		"url":     consts.AdminPath + "/" + urlParam,
+		"url":     config.GetInstance().GetAdminPath() + "/" + urlParam,
 		"tab":     tab,
 		"col":     col,
 		"ids":     ids,
@@ -464,7 +415,11 @@ func applyAppCacheDefaults(result map[string]interface{}) {
 // so both spellings must be checked explicitly.
 func systemConfigFormValue(r *ghttp.Request, section, key string) string {
 	for _, name := range []string{key, section + "[" + key + "]", section + "." + key} {
-		if v := strings.TrimSpace(r.Get(name).String()); v != "" {
+		if value := r.Get(name); value != nil {
+			v := strings.TrimSpace(value.String())
+			if v == "" {
+				continue
+			}
 			return v
 		}
 	}
@@ -480,6 +435,26 @@ func systemConfigFormValue(r *ghttp.Request, section, key string) string {
 
 func (c *AdminController) SystemConfig(r *ghttp.Request) {
 	if r.Method == "POST" {
+		currentAdminPath := strings.TrimPrefix(config.GetInstance().GetAdminPath(), "/")
+		newAdminPath := systemConfigFormValue(r, "site", "admin_path")
+		if newAdminPath == "" {
+			newAdminPath = r.Get("admin_path").String()
+		}
+		oldAdminPath := config.GetInstance().GetAdminPath()
+		adminPathChanged := strings.TrimSpace(newAdminPath) != "" && strings.TrimSpace(newAdminPath) != currentAdminPath
+		if !adminPathChanged {
+			newAdminPath = currentAdminPath
+		}
+		if adminPathChanged {
+			if _, err := config.ValidateAdminPath(newAdminPath); err != nil {
+				r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
+				return
+			}
+		}
+		validatedAdminPath := strings.TrimPrefix(oldAdminPath, "/")
+		if adminPathChanged {
+			validatedAdminPath = strings.TrimSpace(newAdminPath)
+		}
 		// Save config from form POST
 		cfgData := loadMaccmsConfig()
 		if cfgData == nil {
@@ -491,12 +466,13 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			"site_icp", "site_qq", "site_email", "install_dir", "site_logo", "site_waplogo",
 			"template_dir", "mob_template_dir", "html_dir", "mob_html_dir", "site_tj",
 			"site_status", "site_close_tip", "ads_dir", "mob_ads_dir"}
+		siteKeys = append(siteKeys, "admin_path")
 		siteMap, _ := cfgData["site"].(map[string]interface{})
 		if siteMap == nil {
 			siteMap = map[string]interface{}{}
 		}
 		for _, k := range siteKeys {
-			if v := systemConfigFormValue(r, "site", k); v != "" {
+			if v := systemConfigFormValue(r, "site", k); v != "" && k != "admin_path" {
 				siteMap[k] = v
 			}
 		}
@@ -504,6 +480,7 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			siteMap["site_url"] = v
 		}
 		cfgData["site"] = siteMap
+		siteMap["admin_path"] = validatedAdminPath
 
 		// Update app config from form
 		appKeys := []string{"pathinfo_depr", "suffix", "cache_type", "cache_time", "cache_flag",
@@ -537,12 +514,9 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		appMap["cache_time"] = fmt.Sprintf("%d", cacheTime)
 		appMap["cache_flag"] = cacheFlag
 		appMap["cache_time_page"] = fmt.Sprintf("%d", cacheTimePage)
-		if lang := systemConfigFormValue(r, "app", "lang"); lang != "" {
-			appMap["lang"] = lang
-			i18n.GetInstance().SetLang(lang)
-			cfg := config.GetInstance()
-			cfg.SetLang(lang)
-			_ = cfg.Save()
+		newLang := systemConfigFormValue(r, "app", "lang")
+		if newLang != "" {
+			appMap["lang"] = newLang
 		}
 		debugValue := systemConfigFormValue(r, "app", "debug")
 		if debugValue != "" {
@@ -550,8 +524,9 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		}
 		cfgData["app"] = appMap
 
-		// Security settings live in config.json, not in maccms_config.json.
-		if r.Get("security_submit").String() == "1" {
+		// Security settings live in config.yaml, not in maccms_config.json.
+		securitySubmit := r.Get("security_submit").String() == "1"
+		if securitySubmit {
 			cfg := config.GetInstance()
 			debugEnabled := debugValue == "1" || strings.EqualFold(debugValue, "on") || strings.EqualFold(debugValue, "true")
 			if err := cfg.UpdateSecuritySettings(
@@ -570,7 +545,11 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 			return
 		}
-		// Mirror the Redis cache settings into config.json so the running
+		if newLang != "" {
+			i18n.GetInstance().SetLang(newLang)
+			config.GetInstance().SetLang(newLang)
+		}
+		// Mirror the Redis cache settings into config.yaml so the running
 		// process uses the new prefix/TTL immediately.
 		_ = config.GetInstance().UpdateCacheSettings(
 			"redis", cacheTime, cacheFlag,
@@ -578,7 +557,11 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			systemConfigFormValue(r, "app", "cache_page"),
 			cacheTimePage,
 		)
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+		msg := "保存成功"
+		if adminPathChanged && oldAdminPath != config.GetInstance().GetAdminPath() {
+			msg += "；后台访问前缀已更改，请从新地址重新登录"
+		}
+		r.Response.WriteJson(g.Map{"code": 1, "msg": msg})
 		return
 	}
 
@@ -626,12 +609,15 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 	}
 
 	RenderAdminTpl(r, "admin/system/config.html", g.Map{
-		"title":     "网站参数",
-		"config":    cfgData,
-		"security":  config.GetInstance().SecuritySettings(),
-		"templates": templates,
-		"langs":     langs,
-		"editors":   editors,
+		"title":        "网站参数",
+		"config":       cfgData,
+		"security":     config.GetInstance().SecuritySettings(),
+		"admin_path":   strings.TrimPrefix(config.GetInstance().GetAdminPath(), "/"),
+		"adminPath":    config.GetInstance().GetAdminPath(),
+		"admin_path_q": url.QueryEscape(config.GetInstance().GetAdminPath()),
+		"templates":    templates,
+		"langs":        langs,
+		"editors":      editors,
 	})
 }
 
@@ -739,7 +725,7 @@ func loadMaccmsConfig() g.Map {
 		return defaultMaccmsConfig()
 	}
 	// Ensure required top-level keys exist as maps
-	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "urlsend", "analytics", "monitor", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "meilisearch", "push", "trusted_proxies"}
+	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "analytics", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "meilisearch", "push", "trusted_proxies"}
 	for _, k := range requiredKeys {
 		if result[k] == nil {
 			result[k] = map[string]interface{}{}
@@ -765,7 +751,7 @@ func loadMaccmsConfig() g.Map {
 // 用于配置文件缺失或解析失败时，保证模板链式 index 不会遇到 untyped nil。
 func defaultMaccmsConfig() g.Map {
 	result := g.Map{}
-	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "urlsend", "analytics", "monitor", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "meilisearch", "push", "trusted_proxies"}
+	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "analytics", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "meilisearch", "push", "trusted_proxies"}
 	for _, k := range requiredKeys {
 		if result[k] == nil {
 			result[k] = map[string]interface{}{}
@@ -1231,6 +1217,7 @@ func buildLoginPage() string {
 
 func buildDashboardPage() string {
 	cfg := config.GetInstance()
+	adminPath := cfg.GetAdminPath()
 	statsContent := ""
 
 	if utils.IsInstalled() {
@@ -1287,11 +1274,11 @@ func buildDashboardPage() string {
         <h3>快捷操作</h3>
     </div>
     <div style="display:flex;gap:15px;flex-wrap:wrap;">
-        <a href="/admin/vod/info" class="btn btn-primary"><i class="layui-icon layui-icon-add-1"></i> 添加视频</a>
-        <a href="/admin/art/info" class="btn btn-primary"><i class="layui-icon layui-icon-add-1"></i> 添加小说</a>
-        <a href="/admin/type/index" class="btn btn-default"><i class="layui-icon layui-icon-list"></i> 分类管理</a>
-        <a href="/admin/user/data" class="btn btn-default"><i class="layui-icon layui-icon-group"></i> 用户管理</a>
-        <a href="/admin/system/config" class="btn btn-default"><i class="layui-icon layui-icon-set"></i> 系统设置</a>
+        <a href="%s/vod/info" class="btn btn-primary"><i class="layui-icon layui-icon-add-1"></i> 添加视频</a>
+        <a href="%s/art/info" class="btn btn-primary"><i class="layui-icon layui-icon-add-1"></i> 添加小说</a>
+        <a href="%s/type/index" class="btn btn-default"><i class="layui-icon layui-icon-list"></i> 分类管理</a>
+        <a href="%s/user/data" class="btn btn-default"><i class="layui-icon layui-icon-group"></i> 用户管理</a>
+        <a href="%s/system/config" class="btn btn-default"><i class="layui-icon layui-icon-set"></i> 系统设置</a>
     </div>
 </div>
 <div class="content-card">
@@ -1305,9 +1292,10 @@ func buildDashboardPage() string {
         <p><strong>服务器软件：</strong>GoFrame HTTP Server</p>
     </div>
 </div>`,
+		html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(adminPath), html.EscapeString(adminPath),
 		statsContent,
 		html.EscapeString(consts.AppVersion),
-		html.EscapeString(consts.AppVersion),
+		html.EscapeString(runtime.Version()),
 		time.Now().Format("2006-01-02 15:04:05"),
 	)
 }
@@ -1595,6 +1583,7 @@ func (c *AdminController) ConfigCollect(r *ghttp.Request) {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 			return
 		}
+		ResetMaccmsConfigCache()
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 		return
 	}
@@ -1618,8 +1607,8 @@ func (c *AdminController) ConfigCollect(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/system/configcollect.html", g.Map{
 		"title":                       "采集参数配置",
 		"config":                      cfgData,
-		"form_action_configapi":       "/admin/system/configapi",
-		"form_action_configinterface": "/admin/system/configinterface",
+		"form_action_configapi":       config.GetInstance().GetAdminPath() + "/system/configapi",
+		"form_action_configinterface": config.GetInstance().GetAdminPath() + "/system/configinterface",
 	})
 }
 
@@ -1676,6 +1665,67 @@ func (c *AdminController) ConfigApi(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/system/configapi.html", g.Map{
 		"title":  "开放API接口",
 		"config": cfgData,
+	})
+}
+
+// AppSystemForm renders and saves the APP module switches and disclaimer in
+// maccms_config.json, preserving unrelated APP configuration keys.
+func (c *AdminController) AppSystemForm(r *ghttp.Request) {
+	settings := g.Map{}
+	if r.Method == http.MethodPost {
+		cfgData := loadMaccmsConfig()
+		if cfgData == nil {
+			cfgData = g.Map{}
+		}
+		for key, value := range r.GetMap() {
+			name := gconv.String(key)
+			if strings.HasPrefix(name, "system_") && (strings.HasSuffix(name, "_status") || name == "system_disclaimer") {
+				settings[name] = gconv.String(value)
+			}
+		}
+		for _, key := range []string{"system_vod_status", "system_drama_status", "system_live_status", "system_novel_status", "system_manga_status", "system_disclaimer"} {
+			if _, exists := settings[key]; !exists {
+				if key == "system_disclaimer" {
+					settings[key] = ""
+				} else {
+					settings[key] = "0"
+				}
+			}
+		}
+		for key, value := range settings {
+			cfgData[key] = value
+		}
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
+		ResetMaccmsConfigCache()
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+		return
+	}
+
+	if cfgData := loadMaccmsConfig(); cfgData != nil {
+		for _, key := range []string{"system_vod_status", "system_drama_status", "system_live_status", "system_novel_status", "system_manga_status", "system_disclaimer"} {
+			settings[key] = gconv.String(cfgData[key])
+		}
+	}
+	for _, key := range []string{"system_vod_status", "system_drama_status", "system_live_status", "system_novel_status", "system_manga_status"} {
+		if settings[key] == "" {
+			settings[key] = "1"
+		}
+	}
+	modules := []g.Map{
+		{"key": "vod", "label": "视频模块"},
+		{"key": "drama", "label": "短剧模块"},
+		{"key": "live", "label": "直播模块"},
+		{"key": "novel", "label": "小说模块"},
+		{"key": "manga", "label": "漫画模块"},
+	}
+	RenderAdminTpl(r, "admin/idsapp/system_form.html", g.Map{
+		"title":    "APP 系统配置",
+		"settings": settings,
+		"modules":  modules,
+		"save_url": config.GetInstance().GetAdminPath() + "/idsapp/save_system_form",
 	})
 }
 
@@ -2194,213 +2244,27 @@ func dailyRegistrations(db gdb.DB, ctx context.Context, n int) ([]string, []int,
 	return dates, counts, change
 }
 
-// getSystemStatus 采集系统信息（CPU/内存/磁盘/系统），跨平台降级
-func getSystemStatus() g.Map {
-	data := g.Map{
-		"os_name":             "",
-		"hostname":            "",
+// buildWelcomeSystemStatus collects the operating system and Go runtime data for the welcome page.
+func buildWelcomeSystemStatus() g.Map {
+	hostname, _ := os.Hostname()
+	disks := []g.Map{}
+	for _, mount := range []string{"/", "/home"} {
+		pct := diskUsedPct(mount)
+		if pct > 0 {
+			disks = append(disks, g.Map{"name": mount, "total": "", "free": "", "used": int(pct), "color": "#1E9FFF"})
+		}
+	}
+	return g.Map{
+		"os_name":             hostOSName() + " (" + runtime.GOARCH + ")",
+		"hostname":            hostname,
 		"os_date":             time.Now().Format("2006-01-02 15:04:05"),
 		"upload_max_filesize": "不限",
 		"cpu":                 0,
 		"memory":              0,
-		"disk":                []g.Map{},
+		"disk":                disks,
+		"go_version":          runtime.Version(),
+		"server":              "Go " + runtime.Version(),
 	}
-	if hn, err := os.Hostname(); err == nil {
-		data["hostname"] = hn
-	}
-	data["os_name"] = runtime.GOOS + " " + runtime.GOARCH
-
-	// CPU 使用率（Linux 读 /proc/stat）
-	if b, err := os.ReadFile("/proc/stat"); err == nil {
-		data["cpu"] = parseCPUStat(string(b))
-	}
-	// 内存使用率（Linux 读 /proc/meminfo）
-	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
-		if pct, ok := parseMemInfo(string(b)); ok {
-			data["memory"] = pct
-		}
-	}
-	// 磁盘（跨平台）
-	data["disk"] = collectDisks()
-	return data
-}
-
-func parseCPUStat(s string) int {
-	lines := strings.Split(s, "\n")
-	for _, line := range lines {
-		if strings.HasPrefix(line, "cpu ") {
-			fields := strings.Fields(line)[1:]
-			if len(fields) < 4 {
-				return 0
-			}
-			var idle, total uint64
-			for i, f := range fields {
-				var v uint64
-				fmt.Sscanf(f, "%d", &v)
-				total += v
-				if i == 3 || i == 4 {
-					idle += v
-				}
-			}
-			if total == 0 {
-				return 0
-			}
-			return int((total - idle) * 100 / total)
-		}
-	}
-	return 0
-}
-
-func parseMemInfo(s string) (int, bool) {
-	var total, avail uint64
-	for _, line := range strings.Split(s, "\n") {
-		if strings.HasPrefix(line, "MemTotal:") {
-			fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(line, "MemTotal:")), "%d", &total)
-		}
-		if strings.HasPrefix(line, "MemAvailable:") {
-			fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(line, "MemAvailable:")), "%d", &avail)
-		}
-	}
-	if total == 0 {
-		return 0, false
-	}
-	return int((total - avail) * 100 / total), true
-}
-
-func collectDisks() []g.Map {
-	disks := []g.Map{}
-	// Linux 用 df
-	if out, err := execCommand("df", "-B1", "--output=target,size,avail,pcent"); err == nil {
-		lines := strings.Split(string(out), "\n")
-		for i, line := range lines {
-			if i == 0 || strings.TrimSpace(line) == "" {
-				continue
-			}
-			fields := strings.Fields(line)
-			if len(fields) < 4 {
-				continue
-			}
-			target := fields[0]
-			var total, avail uint64
-			fmt.Sscanf(fields[1], "%d", &total)
-			fmt.Sscanf(fields[2], "%d", &avail)
-			pct := 0
-			if total > 0 {
-				pct = int((total - avail) * 100 / total)
-			}
-			color := "#1E9FFF"
-			if pct > 90 {
-				color = "#FF5722"
-			}
-			disks = append(disks, g.Map{
-				"name":  target,
-				"total": formatBytes(total),
-				"free":  formatBytes(avail),
-				"used":  pct,
-				"color": color,
-			})
-		}
-	}
-	return disks
-}
-
-func formatBytes(b uint64) string {
-	const unit = 1024
-	if b < unit {
-		return fmt.Sprintf("%d B", b)
-	}
-	div, exp := uint64(unit), 0
-	for n := b / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
-}
-
-// botlist 读取爬虫日志，统计近 7 天各搜索引擎访问趋势
-func botlist() []g.Map {
-	bots := []g.Map{
-		{"name": "Google", "key": "google", "data": []g.Map{}},
-		{"name": "Baidu", "key": "baidu", "data": []g.Map{}},
-		{"name": "Sogou", "key": "sogou", "data": []g.Map{}},
-		{"name": "MSN", "key": "msn", "data": []g.Map{}},
-		{"name": "Bing", "key": "bing", "data": []g.Map{}},
-		{"name": "Yahoo", "key": "yahoo", "data": []g.Map{}},
-		{"name": "Yandex", "key": "yandex", "data": []g.Map{}},
-		{"name": "360", "key": "360", "data": []g.Map{}},
-		{"name": "Soso", "key": "soso", "data": []g.Map{}},
-		{"name": "Bytespider", "key": "bytespider", "data": []g.Map{}},
-		{"name": "其他", "key": "other", "data": []g.Map{}},
-	}
-	now := time.Now()
-	for i := 6; i >= 0; i-- {
-		d := now.AddDate(0, 0, -i).Format("2006-01-02")
-		logPath := "runtime/log/bot/" + d + ".txt"
-		content := gfile.GetContents(logPath)
-		counts := map[string]int{}
-		for _, line := range strings.Split(content, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-			lower := strings.ToLower(line)
-			matched := false
-			for bi := range bots {
-				key := bots[bi]["key"].(string)
-				if key != "other" && strings.Contains(lower, key) {
-					counts[key]++
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				counts["other"]++
-			}
-		}
-		for bi := range bots {
-			key := bots[bi]["key"].(string)
-			bots[bi]["data"] = append(bots[bi]["data"].([]g.Map), g.Map{"date": d, "num": counts[key]})
-		}
-	}
-	return bots
-}
-
-// BotLog 返回指定日期的爬虫日志明细（AJAX）
-func (c *AdminController) BotLog(r *ghttp.Request) {
-	date := r.Get("date").String()
-	if date == "" {
-		date = time.Now().Format("2006-01-02")
-	}
-	content := gfile.GetContents("runtime/log/bot/" + date + ".txt")
-	lines := []string{}
-	for _, line := range strings.Split(content, "\n") {
-		if strings.TrimSpace(line) != "" {
-			lines = append(lines, line)
-		}
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "date": date, "lines": lines})
-}
-
-// RangeDateDailyVisit 返回日期范围内的每日访问量（AJAX）
-func (c *AdminController) RangeDateDailyVisit(r *ghttp.Request) {
-	start := r.Get("start").String()
-	end := r.Get("end").String()
-	if start == "" || end == "" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少日期参数"})
-		return
-	}
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库未就绪"})
-		return
-	}
-	dates, counts := cachedDailyUv(db, context.Background(), 7)
-	r.Response.WriteJson(g.Map{"code": 1, "start": start, "end": end, "dates": dates, "counts": counts})
-}
-
-// SystemStatus 返回实时系统信息（AJAX）
-func (c *AdminController) SystemStatus(r *ghttp.Request) {
-	r.Response.WriteJson(g.Map{"code": 1, "data": getSystemStatus()})
 }
 
 // CheckCache 检查是否存在配置缓存（AJAX）
@@ -2427,60 +2291,6 @@ func (c *AdminController) ClearCache(r *ghttp.Request) {
 
 // ===================== 自定义菜单配置 (对齐 PHP admin/Index/quickmenu) =====================
 
-// Quickmenu 自定义快捷菜单配置（GET 读取 / POST 保存）
-func (c *AdminController) Quickmenu(r *ghttp.Request) {
-	if r.Method == "POST" {
-		quickmenu := r.Get("quickmenu").String()
-		// 去掉 \n，按 \r 分行
-		quickmenu = strings.ReplaceAll(quickmenu, "\n", "")
-		lines := strings.Split(quickmenu, "\r")
-		// 生成 quickmenu.php
-		var sb strings.Builder
-		sb.WriteString("<?php\r\n// 自定义快捷菜单配置\r\nreturn array(\r\n")
-		for _, line := range lines {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-			// 格式: 名称,URL
-			parts := strings.SplitN(line, ",", 2)
-			if len(parts) < 2 {
-				continue
-			}
-			name := strings.TrimSpace(parts[0])
-			url := strings.TrimSpace(parts[1])
-			sb.WriteString(fmt.Sprintf("\t'%s' => '%s',\r\n", name, url))
-		}
-		sb.WriteString(");\r\n")
-		// 写入 application/extra/quickmenu.php
-		savePath := "application/extra/quickmenu.php"
-		_ = gfile.PutContents(savePath, sb.String())
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
-		return
-	}
-
-	// GET: 读取配置
-	content := gfile.GetContents("application/extra/quickmenu.php")
-	quickmenuText := ""
-	if content != "" {
-		// 简单解析 php 数组为文本
-		for _, line := range strings.Split(content, "\n") {
-			line = strings.TrimSpace(line)
-			if strings.HasPrefix(line, "'") && strings.Contains(line, "=>") {
-				kv := strings.SplitN(line, "=>", 2)
-				if len(kv) == 2 {
-					name := strings.Trim(strings.TrimSpace(kv[0]), "'")
-					url := strings.Trim(strings.TrimSpace(kv[1]), "',")
-					quickmenuText += name + "," + url + "\r"
-				}
-			}
-		}
-	}
-	RenderAdminTpl(r, "admin/index/quickmenu.html", g.Map{
-		"quickmenu": quickmenuText,
-	})
-}
-
 // toFloat 将任意值转为 float64
 func toFloat(v interface{}) float64 {
 	switch val := v.(type) {
@@ -2501,13 +2311,45 @@ func toFloat(v interface{}) float64 {
 }
 
 // ConfigPay 支付参数配置（GET 读取 / POST 保存 pay 段）。
+func preservePaymentSecrets(oldPay, newPay map[string]interface{}) {
+	for _, provider := range []string{"alipay", "alipay_f2f", "weixin", "epay"} {
+		oldChannel, _ := oldPay[provider].(map[string]interface{})
+		newChannel, _ := newPay[provider].(map[string]interface{})
+		if oldChannel == nil || newChannel == nil {
+			continue
+		}
+		for _, secret := range []string{"appkey", "app_private_key", "alipay_public_key"} {
+			if newChannel[secret] == "" {
+				newChannel[secret] = oldChannel[secret]
+			}
+		}
+	}
+}
+
 func (c *AdminController) ConfigPay(r *ghttp.Request) {
+	extList := g.Map{"alipay": "支付宝", "alipay_f2f": "支付宝当面付", "weixin": "微信支付", "epay": "易支付"}
 	if r.Method == "POST" {
 		cfgData := loadMaccmsConfig()
 		if cfgData == nil {
 			cfgData = g.Map{}
 		}
-		cfgData["pay"] = parseFormSection(r, "pay")
+		newPay := parseFormSection(r, "pay")
+		if len(newPay) == 0 {
+			newPay["open"] = "0"
+		}
+		oldPay, _ := cfgData["pay"].(map[string]interface{})
+		if oldPay != nil {
+			preservePaymentSecrets(oldPay, newPay)
+			for _, channel := range []string{"alipay", "alipay_f2f", "weixin", "epay"} {
+				if _, exists := newPay[channel]; !exists {
+					newPay[channel] = oldPay[channel]
+				}
+			}
+			if _, exists := newPay["card"]; !exists {
+				newPay["card"] = oldPay["card"]
+			}
+		}
+		cfgData["pay"] = newPay
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 			return
@@ -2519,15 +2361,19 @@ func (c *AdminController) ConfigPay(r *ghttp.Request) {
 	if cfgData == nil {
 		cfgData = g.Map{}
 	}
+	payCfg := ensureConfigSections(cfgData, "pay")
+	extHTML := ""
+	for _, name := range []string{"alipay", "alipay_f2f", "weixin", "epay"} {
+		content, err := g.View().Parse(r.Context(), "admin/extend/pay/"+name+".html", g.Map{"config": payCfg})
+		if err == nil {
+			extHTML += content
+		}
+	}
 	RenderAdminTpl(r, "admin/system/configpay.html", g.Map{
-		"config": cfgData,
-		"title":  "支付参数配置",
+		"config":  payCfg,
+		"extends": g.Map{"ext_list": extList, "ext_html": template.HTML(extHTML)},
+		"title":   "支付配置",
 	})
-}
-
-// execCommand 执行外部命令并返回输出
-func execCommand(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).Output()
 }
 
 // ===================== 会员参数配置 (对齐 PHP System/configuser) =====================
@@ -2540,6 +2386,14 @@ func (c *AdminController) ConfigUser(r *ghttp.Request) {
 			cfgData = g.Map{}
 		}
 		userCfg := parseFormSection(r, "user")
+		oldUserCfg, _ := cfgData["user"].(map[string]interface{})
+		if oldUserCfg != nil {
+			for _, key := range []string{"status", "reg_open", "reg_status", "reg_verify", "login_verify", "reg_num", "trysee", "vod_points_type", "art_points_type", "manga_points_type", "portrait_status", "portrait_size", "filter_words"} {
+				if _, exists := userCfg[key]; !exists {
+					userCfg[key] = oldUserCfg[key]
+				}
+			}
+		}
 		cfgData["user"] = userCfg
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
@@ -2555,110 +2409,6 @@ func (c *AdminController) ConfigUser(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/system/configuser.html", g.Map{
 		"config": cfgData,
 		"title":  "会员参数配置",
-	})
-}
-
-// ===================== 访问风控日志 (对齐 PHP System/configuseraccess + Visit/index) =====================
-
-// ConfigUserAccess 访问风控配置（GET / POST monitor 段）
-func (c *AdminController) ConfigUserAccess(r *ghttp.Request) {
-	if r.Method == "POST" {
-		cfgData := loadMaccmsConfig()
-		if cfgData == nil {
-			cfgData = g.Map{}
-		}
-		// 访问风控页只提交 monitor[anonymize_days] / monitor[retain_days]，
-		// 直接整体替换会清掉监控告警的其它配置，这里改为合并。
-		monitorCfg := g.Map{}
-		if existing, ok := cfgData["monitor"].(map[string]interface{}); ok {
-			for k, v := range existing {
-				monitorCfg[k] = v
-			}
-		}
-		for k, v := range parseFormSection(r, "monitor") {
-			monitorCfg[k] = v
-		}
-		// 强制不变量 anonymize < retain
-		anon := toint(fmt.Sprintf("%v", monitorCfg["anonymize_days"]))
-		ret := toint(fmt.Sprintf("%v", monitorCfg["retain_days"]))
-		if anon >= ret {
-			monitorCfg["anonymize_days"] = fmt.Sprintf("%d", ret-1)
-		}
-		cfgData["monitor"] = monitorCfg
-		if err := saveMaccmsConfig(cfgData); err != nil {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
-			return
-		}
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
-		return
-	}
-	cfgData := loadMaccmsConfig()
-	if cfgData == nil {
-		cfgData = g.Map{}
-	}
-	RenderAdminTpl(r, "admin/system/configuseraccess.html", g.Map{
-		"config": cfgData,
-		"title":  "访问风控配置",
-	})
-}
-
-// Visit 访问风控日志列表（分页查询 mac_visit 表）
-func (c *AdminController) Visit(r *ghttp.Request) {
-	// 删除操作
-	if r.Get("del").String() != "" {
-		ids := r.Get("del").String()
-		db, err := service.GetDB()
-		if err == nil && db != nil {
-			prefix := config.GetInstance().Database.Prefix
-			_, _ = db.Model(prefix+"visit").Where("visit_id in (?)", ids).Delete()
-		}
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
-		return
-	}
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		RenderAdminTpl(r, "admin/visit/index.html", g.Map{"list": []interface{}{}, "total": 0, "title": "访问风控日志"})
-		return
-	}
-	page := toint(r.Get("page").String())
-	if page < 1 {
-		page = 1
-	}
-	pageSize := 20
-	offset := (page - 1) * pageSize
-	// 构建查询
-	where := g.Map{}
-	prefix := config.GetInstance().Database.Prefix
-	if uid := r.Get("uid").String(); uid != "" {
-		where["user_id"] = uid
-	}
-	if start := r.Get("start").String(); start != "" {
-		if ts, e := time.ParseInLocation("2006-01-02", start, time.Local); e == nil {
-			where["visit_time >="] = ts.Unix()
-		} else {
-			where["visit_time >="] = start
-		}
-	}
-	if end := r.Get("end").String(); end != "" {
-		if ts, e := time.ParseInLocation("2006-01-02", end, time.Local); e == nil {
-			where["visit_time <="] = ts.Add(24 * time.Hour).Unix()
-		} else {
-			where["visit_time <="] = end
-		}
-	}
-	domain := r.Get("domain").String()
-	model := db.Model(prefix+"visit").Where(where).
-		Fields("visit_id as id", "user_id as uid", "visit_ip as ip", "visit_ly as domain", "visit_time as view_time")
-	if domain != "" {
-		model = model.Where("visit_ly like ?", "%"+domain+"%")
-	}
-	total, _ := model.Count()
-	list, _ := model.Order("visit_id desc").Limit(offset, pageSize).All()
-	RenderAdminTpl(r, "admin/visit/index.html", g.Map{
-		"list":  list,
-		"total": total,
-		"page":  page,
-		"title": "访问风控日志",
 	})
 }
 
@@ -2691,9 +2441,9 @@ func (c *AdminController) ConfigUpload(r *ghttp.Request) {
 		"extends": g.Map{
 			"ext_html": "",
 		},
-		"form_action_configupload": "/admin/system/configupload",
-		"form_action_configurl":    "/admin/system/configurl",
-		"form_action_configplay":   "/admin/system/configplay",
+		"form_action_configupload": config.GetInstance().GetAdminPath() + "/system/configupload",
+		"form_action_configurl":    config.GetInstance().GetAdminPath() + "/system/configurl",
+		"form_action_configplay":   config.GetInstance().GetAdminPath() + "/system/configplay",
 		"temp_write_ok":            tempOK,
 		"title":                    "资源、链接与播放",
 	})
@@ -2990,7 +2740,19 @@ func (c *AdminController) ConfigConnect(r *ghttp.Request) {
 		if cfgData == nil {
 			cfgData = g.Map{}
 		}
-		cfgData["connect"] = parseFormSection(r, "connect")
+		connectCfg := parseFormSection(r, "connect")
+		if oldConnect, ok := cfgData["connect"].(map[string]interface{}); ok {
+			for provider, oldValue := range oldConnect {
+				if newValue, exists := connectCfg[provider]; exists {
+					oldProvider, _ := oldValue.(map[string]interface{})
+					newProvider, _ := newValue.(map[string]interface{})
+					if oldProvider != nil && newProvider != nil && newProvider["secret"] == "" {
+						newProvider["secret"] = oldProvider["secret"]
+					}
+				}
+			}
+		}
+		cfgData["connect"] = connectCfg
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败"})
 			return
@@ -3004,7 +2766,12 @@ func (c *AdminController) ConfigConnect(r *ghttp.Request) {
 	}
 	RenderAdminTpl(r, "admin/system/configconnect.html", g.Map{
 		"config": ensureConfigSections(cfgData, "connect"),
-		"title":  "对接与账号",
+		"oauth_providers": []g.Map{
+			{"key": "github", "title": "GitHub 登录"},
+			{"key": "gitee", "title": "Gitee 登录"},
+			{"key": "google", "title": "Google 登录"},
+		},
+		"title": "对接与账号",
 	})
 }
 

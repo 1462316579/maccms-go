@@ -13,7 +13,6 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
-	"maccms-go/internal/consts"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
 )
@@ -125,12 +124,8 @@ func (c *MangaController) Index(r *ghttp.Request) {
 		for _, record := range records {
 			tid := record["type_id"].String()
 			ismake := "1"
-			if v, ok := record["manga_time_make"]; ok {
-				makeTime := gconv.Int64(v)
-				mangaTime := gconv.Int64(record["manga_time"])
-				if makeTime < mangaTime {
-					ismake = "0"
-				}
+			if makeTime := gconv.Int64(record["manga_time_make"]); makeTime < gconv.Int64(record["manga_time"]) {
+				ismake = "0"
 			}
 			item := g.Map{
 				"manga_id":      record["manga_id"].String(),
@@ -172,7 +167,7 @@ func (c *MangaController) Index(r *ghttp.Request) {
 // mangaParamMap 保留筛选参数供模板回显。
 func mangaParamMap(r *ghttp.Request) g.Map {
 	param := g.Map{}
-	for _, k := range []string{"type", "level", "status", "lock", "pic", "wd", "recycle", "url", "points", "repeat"} {
+	for _, k := range []string{"type", "level", "status", "lock", "pic", "wd", "recycle", "url", "points", "repeat", "order", "select", "input"} {
 		v := r.Get(k).String()
 		if v != "" {
 			param[k] = v
@@ -224,19 +219,25 @@ func (c *MangaController) Info(r *ghttp.Request) {
 				info["manga_level"] = record["manga_level"].Int()
 				info["manga_lock"] = record["manga_lock"].Int()
 				info["manga_status"] = record["manga_status"].Int()
+				info["manga_time"] = record["manga_time"].Int64()
+				info["manga_time_add"] = record["manga_time_add"].Int64()
+				info["manga_time_make"] = record["manga_time_make"].Int64()
 			}
 		}
 	}
 
-	// 解析章节来源（JSON 存于 manga_chapter_from）
-	mangaChapterList := ParseSourceList(gconv.String(info["manga_chapter_from"]))
+	mangaChapterList := parseReaderSources(gconv.String(info["manga_chapter_from"]),
+		gconv.String(info["manga_chapter_url"]), "", gconv.String(info["manga_chapter_note"]))
 	mangaSourceConfigList := LoadConfigList("mangasource")
 
 	RenderAdminTpl(r, "admin/manga/info.html", g.Map{
 		"info":               info,
 		"type_tree":          getTypeTree(),
+		"param":              mangaParamMap(r),
 		"manga_chapter_list": mangaChapterList,
 		"mangasource_list":   mangaSourceConfigList,
+		"editor":             "ueditor",
+		"cl":                 "manga",
 	})
 }
 
@@ -263,6 +264,8 @@ func (c *MangaController) Save(r *ghttp.Request) {
 	for i, from := range chapterFroms {
 		chapterFroms[i] = normalizeSourceFrom(from)
 	}
+	chapterFrom, chapterURL, _, chapterNote := SerializeSourceFields(chapterFroms,
+		r.Get("manga_chapter_url").Strings(), nil, r.Get("manga_chapter_note").Strings())
 
 	data := g.Map{
 		"manga_name":           mangaName,
@@ -294,11 +297,12 @@ func (c *MangaController) Save(r *ghttp.Request) {
 		"manga_lock":           r.Get("manga_lock").Int(),
 		"manga_status":         r.Get("manga_status").Int(),
 		"type_id":              r.Get("type_id").Int(),
-		"manga_chapter_from": SerializeSourceListSimple(
-			chapterFroms,
-			r.Get("manga_chapter_url").Strings(),
-			r.Get("manga_chapter_note").Strings(),
-		),
+		"manga_chapter_from":   chapterFrom,
+		"manga_chapter_url":    chapterURL,
+		"manga_chapter_note":   chapterNote,
+	}
+	if r.Get("manga_blurb") != nil {
+		data["manga_blurb"] = r.Get("manga_blurb").String()
 	}
 
 	// 同步 type_id_1（父分类）
@@ -346,6 +350,15 @@ func (c *MangaController) Del(r *ghttp.Request) {
 	tableName := cfg.Database.Prefix + "manga"
 
 	ids := r.Get("ids").String()
+	if r.Get("restore").Int() == 1 && ids != "" {
+		_, err := db.Model(tableName).WhereIn("manga_id", strings.Split(ids, ",")).Data(g.Map{"manga_recycle_time": 0}).Update()
+		if err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "恢复失败: " + err.Error()})
+			return
+		}
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "恢复成功"})
+		return
+	}
 	if ids == "" {
 		ids = r.Get("id").String()
 	}
@@ -586,7 +599,7 @@ func (c *MangaController) Batch(r *ghttp.Request) {
 
 // batchRedirect 输出提示并跳转回批量页。
 func (c *MangaController) batchRedirect(r *ghttp.Request, msg string) {
-	r.Response.Write(fmt.Sprintf(`<p>%s</p><script>setTimeout(function(){location.href='%s/manga/batch'},1500);</script>`, msg, consts.AdminPath))
+	r.Response.Write(fmt.Sprintf(`<p>%s</p><script>setTimeout(function(){location.href='%s/manga/batch'},1500);</script>`, msg, config.GetInstance().GetAdminPath()))
 }
 
 // buildMangaBatchNextQuery 构造下一页 URL 查询串（保留筛选与操作参数）。

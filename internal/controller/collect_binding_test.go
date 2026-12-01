@@ -42,6 +42,19 @@ func TestWithDramaFields(t *testing.T) {
 	}
 }
 
+func TestCollectDramaUsesDramaPlayerConfig(t *testing.T) {
+	players := map[string]map[string]interface{}{
+		"dramaplayer-code": {"status": 1},
+	}
+	result := filterCollectPlayDataWithConfig(
+		"dramaplayer-code", "第01集$https://example.com/1.m3u8", "", "",
+		"", "", "", "", players,
+	)
+	if result.PlayFrom != "dramaplayer-code" || result.PlayURL == "" {
+		t.Fatalf("drama player group was not kept: %#v", result)
+	}
+}
+
 func TestFilterTypeListByMid(t *testing.T) {
 	list := map[string]map[string]interface{}{
 		"1": {"type_mid": "1"},

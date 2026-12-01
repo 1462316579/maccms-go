@@ -89,7 +89,7 @@ func (c *AdminauditController) Index(r *ghttp.Request) {
 	if wd != "" {
 		params.Set("wd", wd)
 	}
-	curURL := "/admin/adminaudit/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/adminaudit/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/adminaudit/index.html", g.Map{
 		"list":    list,

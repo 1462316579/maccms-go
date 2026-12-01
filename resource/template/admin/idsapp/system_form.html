@@ -50,6 +50,32 @@
         </div>
         <div class="layui-form-mid layui-word-aux">前端APP「我的」-「免责声明」中展示的内容</div>
     </div>
+    <hr style="margin:20px 0;border-color:#eee;">
+    <h3>注册验证与第三方注册</h3>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">手机注册验证</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="user_reg_phone_sms" type="radio" value="0" title="关闭" {{if ne .config.user_reg_phone_sms "1"}}checked{{end}}>
+            <input name="user_reg_phone_sms" type="radio" value="1" title="开启" {{if eq .config.user_reg_phone_sms "1"}}checked{{end}}>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">邮箱注册验证</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="user_reg_email_sms" type="radio" value="0" title="关闭" {{if ne .config.user_reg_email_sms "1"}}checked{{end}}>
+            <input name="user_reg_email_sms" type="radio" value="1" title="开启" {{if eq .config.user_reg_email_sms "1"}}checked{{end}}>
+        </div>
+    </div>
+    {{range $provider, $title := .oauth_providers}}
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">{{$title}}注册</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="oauth_{{$provider}}_register" type="radio" value="0" title="关闭" {{if ne (index $.config (printf "oauth_%s_register" $provider)) "1"}}checked{{end}}>
+            <input name="oauth_{{$provider}}_register" type="radio" value="1" title="开启" {{if eq (index $.config (printf "oauth_%s_register" $provider)) "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">仍需在「对接与账号」中启用并配置该登录方式</div>
+    </div>
+    {{end}}
     <div class="layui-form-item center">
         <div class="layui-input-block" style="margin-left:0;text-align:center;margin-top:50px">
             <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>

@@ -101,7 +101,7 @@ func (c *UserAccessLogController) Index(r *ghttp.Request) {
 			params.Set(k, v)
 		}
 	}
-	curURL := "/admin/user_access_log/index?" + params.Encode()
+	curURL := config.GetInstance().GetAdminPath() + "/user_access_log/index?" + params.Encode()
 
 	RenderAdminTpl(r, "admin/user_access_log/index.html", g.Map{
 		"list":    list,

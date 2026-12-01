@@ -13,7 +13,6 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
-	"maccms-go/internal/consts"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
 )
@@ -228,33 +227,18 @@ func (c *ArtController) Info(r *ghttp.Request) {
 		}
 	}
 
-	// 小说播放源：优先读取 art_play_from，兼容旧 art_chapter_* 数据
-	artPlayFrom := gconv.String(info["art_play_from"])
-	var artPlayList []map[string]string
-	if strings.HasPrefix(strings.TrimSpace(artPlayFrom), "[") {
-		artPlayList = ParseSourceList(artPlayFrom)
-	} else if strings.TrimSpace(artPlayFrom) != "" {
-		artPlayList = ParseSourceListLegacy(artPlayFrom,
+	chapters := parseReaderSources(gconv.String(info["art_chapter_from"]),
+		gconv.String(info["art_chapter_url"]), "", gconv.String(info["art_chapter_note"]))
+	if len(chapters) == 0 {
+		chapters = parseReaderSources(gconv.String(info["art_play_from"]),
 			gconv.String(info["art_play_url"]), gconv.String(info["art_play_server"]), gconv.String(info["art_play_note"]))
 	}
-	if len(artPlayList) == 0 {
-		chapterFrom := gconv.String(info["art_chapter_from"])
-		if strings.HasPrefix(strings.TrimSpace(chapterFrom), "[") {
-			artPlayList = ParseSourceList(chapterFrom)
-		} else {
-			artPlayList = ParseSourceListLegacy(chapterFrom,
-				gconv.String(info["art_chapter_url"]), "", gconv.String(info["art_chapter_note"]))
-		}
-	}
-	playerList := LoadConfigList("artsource")
 
 	RenderAdminTpl(r, "admin/art/info.html", g.Map{
 		"info":             info,
 		"type_tree":        getTypeTree(),
-		"art_play_list":    artPlayList,
-		"art_chapter_list": artPlayList,
-		"player_list":      playerList,
-		"artsource_list":   playerList,
+		"art_chapter_list": chapters,
+		"artsource_list":   LoadConfigList("artsource"),
 	})
 }
 
@@ -280,48 +264,37 @@ func (c *ArtController) Save(r *ghttp.Request) {
 		return
 	}
 
-	// 播放源表单字段：优先 art_play_*，兼容仍提交 art_chapter_* 的旧表单
-	playFroms := r.Get("art_play_from").Strings()
-	playURLs := r.Get("art_play_url").Strings()
-	playServers := r.Get("art_play_server").Strings()
-	playNotes := r.Get("art_play_note").Strings()
-	if len(playFroms) == 0 {
-		playFroms = r.Get("art_chapter_from").Strings()
-	}
-	if len(playURLs) == 0 {
-		playURLs = r.Get("art_chapter_url").Strings()
-	}
-	if len(playNotes) == 0 {
-		playNotes = r.Get("art_chapter_note").Strings()
-	}
+	playFroms := r.Get("art_chapter_from").Strings()
+	playURLs := r.Get("art_chapter_url").Strings()
+	playServers := r.Get("art_chapter_server").Strings()
+	playNotes := r.Get("art_chapter_note").Strings()
 	for i, from := range playFroms {
 		playFroms[i] = normalizeSourceFrom(from)
 	}
 	playListJSON := SerializeSourceList(playFroms, playURLs, playServers, playNotes)
+	_, playURL, playServer, playNote := SerializeSourceFields(playFroms, playURLs, playServers, playNotes)
 
 	data := g.Map{
-		"art_name":        artName,
-		"art_sub":         r.Get("art_sub").String(),
-		"art_en":          r.Get("art_en").String(),
-		"art_tag":         r.Get("art_tag").String(),
-		"art_remarks":     r.Get("art_remarks").String(),
-		"art_pic":         r.Get("art_pic").String(),
-		"art_content":     r.Get("art_content").String(),
-		"art_title":       r.Get("art_title").String(),
-		"art_hits":        r.Get("art_hits").Int(),
-		"type_id":         r.Get("type_id").Int(),
-		"art_level":       r.Get("art_level").Int(),
-		"art_status":      r.Get("art_status").Int(),
-		"art_lock":        r.Get("art_lock").Int(),
-		"art_author":      r.Get("art_author").String(),
-		"art_play_from":   playListJSON,
-		"art_play_url":    strings.Join(playURLs, "$$$"),
-		"art_play_server": strings.Join(playServers, "$$$"),
-		"art_play_note":   strings.Join(playNotes, "$$$"),
-		// 旧章节字段保持镜像，兼容原有采集/模板数据
+		"art_name":         artName,
+		"art_sub":          r.Get("art_sub").String(),
+		"art_en":           r.Get("art_en").String(),
+		"art_tag":          r.Get("art_tag").String(),
+		"art_remarks":      r.Get("art_remarks").String(),
+		"art_pic":          r.Get("art_pic").String(),
+		"art_hits":         r.Get("art_hits").Int(),
+		"type_id":          r.Get("type_id").Int(),
+		"art_level":        r.Get("art_level").Int(),
+		"art_status":       r.Get("art_status").Int(),
+		"art_lock":         r.Get("art_lock").Int(),
+		"art_author":       r.Get("art_author").String(),
 		"art_chapter_from": playListJSON,
-		"art_chapter_url":  strings.Join(playURLs, "$$$"),
-		"art_chapter_note": strings.Join(playNotes, "$$$"),
+		"art_chapter_url":  playURL,
+		"art_chapter_note": playNote,
+		"art_play_from":    playListJSON,
+		"art_play_url":     playURL,
+		"art_play_server":  playServer,
+		"art_play_note":    playNote,
+		"art_blurb":        r.Get("art_blurb").String(),
 	}
 
 	// 同步 type_id_1（父分类）
@@ -610,7 +583,7 @@ func (c *ArtController) Batch(r *ghttp.Request) {
 
 // batchRedirect 输出提示并跳转回批量页。
 func (c *ArtController) batchRedirect(r *ghttp.Request, msg string) {
-	r.Response.Write(fmt.Sprintf(`<p>%s</p><script>setTimeout(function(){location.href='%s/art/batch'},1500);</script>`, msg, consts.AdminPath))
+	r.Response.Write(fmt.Sprintf(`<p>%s</p><script>setTimeout(function(){location.href='%s/art/batch'},1500);</script>`, msg, config.GetInstance().GetAdminPath()))
 }
 
 // buildBatchNextQuery 构造下一页 URL 查询串（保留筛选与操作参数）。

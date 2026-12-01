@@ -15,7 +15,7 @@
             </ul>
             <div class="layui-tab-content">
 
-                <div class="layui-tab-item layui-show">
+                <div class="layui-tab-item layui-show" id="movementTable">
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "param"}}：</label>
@@ -24,9 +24,11 @@
                                 <option value="">{{lang "select_type"}}</option>
                                 {{range $vo := .type_tree}}
                                 {{if eq (toint $vo.type_mid) 12}}
-                                <option value="{{index $vo "type_id"}}" {{if eq .info.type_id $vo.type_id}}selected{{end}}>{{index $vo "type_name"}}</option>
+                                <option value="{{$vo.type_id}}" {{if eq $.info.type_id $vo.type_id}}selected{{end}}>{{$vo.type_name}}</option>
                                 {{range $ch := $vo.child}}
-                                <option value="{{index $ch "type_id"}}" {{if eq .info.type_id $ch.type_id}}selected{{end}}>&nbsp;|&nbsp;&nbsp;&nbsp;|—{{index $ch "type_name"}}</option>
+                                {{if eq (toint $ch.type_mid) 12}}
+                                <option value="{{$ch.type_id}}" {{if eq $.info.type_id $ch.type_id}}selected{{end}}>&nbsp;|&nbsp;&nbsp;&nbsp;|—{{$ch.type_name}}</option>
+                                {{end}}
                                 {{end}}
                                 {{end}}
                                 {{end}}
@@ -168,38 +170,60 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
-                        <label class="layui-form-label">漫画简介：</label>
-                        <div class="layui-input-block">
-                            <textarea class="layui-textarea" id="manga_content" name="manga_content" type="text/plain" style="width:100%;height:250px">{{.info.manga_content}}</textarea>
-                        </div>
+                        <button class="layui-btn radius j-mangasource-add" type="button">添加一组漫画</button>
                     </div>
 
-                    <script>
-                        var mangasources_arr_len = {{len .manga_chapter_list}};
-                    </script>
-
-                    <div id="mangasource_list" class="contents">
-                        {{range $key, $vo := .manga_chapter_list}}
-                        <div class="layui-form-item" data-i="{{index $vo "sid"}}">
-                            <label class="layui-form-label">漫画源{{index $vo "sid"}}：</label>
-                            <div class="layui-input-inline w150"><select name="manga_chapter_from[]"><option value="no">选择漫画源.</option><option value="direct" {{if eq (index $vo "from") "direct"}} selected {{end}}>直连(direct)</option>{{range $vo1 := $.mangasource_list}}{{if eq (index $vo1 "status") "1"}}<option value="{{index $vo1 "from"}}" {{if eq (index $vo1 "from") (index $vo "from")}} selected {{end}}>{{index $vo1 "show"}}</option>{{end}}{{end}}</select></div>
-                            <div class="layui-input-inline w150"><input type="text" name="manga_chapter_note[]" class="layui-input" value="{{index $vo "note"}}" placeholder="备注"></div>
-                            <div class="layui-input-inline w400 p10"><a href="javascript:void(0)" class="j-editor-clear">清空</a>&nbsp;<a href="javascript:void(0)" class="j-editor-remove">删除</a>&nbsp;<a href="javascript:void(0)" class="j-editor-up">上移</a>&nbsp;<a href="javascript:void(0)" class="j-editor-down">下移</a>&nbsp;<a href="javascript:void(0)" class="j-editor-xz">修序</a>&nbsp;<a href="javascript:void(0)" class="j-editor-order">反序</a>&nbsp;<a href="javascript:void(0)" class="j-editor-dn">去前缀</a><br></div>
-                            <div class="p10 m20"> </div>
-                            <div class="layui-input-block "><textarea class="layui-textarea" id="manga_chapter_url{{index $vo "sid"}}" name="manga_chapter_url[]" type="text/plain" style="width:100%;height:150px">{{index $vo "url"}}</textarea></div>
+                    <div id="mangasource_list">
+                        {{range $source := .manga_chapter_list}}
+                        <div class="layui-form-item reader-source">
+                            <label class="layui-form-label">漫画源：</label>
+                            <div class="layui-input-inline w150">
+                                <select name="manga_chapter_from[]">
+                                    <option value="{{$source.from}}" selected>{{if eq $source.from "direct"}}直连(direct){{else}}{{$source.from}}{{end}}</option>
+                                    {{if ne $source.from "direct"}}<option value="direct">直连(direct)</option>{{end}}
+                                    {{range $.mangasource_list}}
+                                    {{if and (eq (toint .status) 1) (ne .from $source.from) (ne .from "direct")}}<option value="{{.from}}">{{.show}}</option>{{end}}
+                                    {{end}}
+                                </select>
+                            </div>
+                            <div class="layui-input-inline w150"><input type="text" name="manga_chapter_note[]" class="layui-input" value="{{$source.note}}" placeholder="备注"></div>
+                            <button type="button" class="layui-btn layui-btn-primary j-editor-clear">清空</button>
+                            <button type="button" class="layui-btn layui-btn-primary j-editor-up">上移</button>
+                            <button type="button" class="layui-btn layui-btn-primary j-editor-down">下移</button>
+                            <button type="button" class="layui-btn layui-btn-primary j-source-remove">删除</button>
+                            <div class="layui-input-block"><textarea name="manga_chapter_url[]" class="layui-textarea" placeholder="每行一话：章节名$地址">{{$source.url}}</textarea></div>
                         </div>
                         {{end}}
                     </div>
+                    <template id="manga-source-row">
+                        <div class="layui-form-item reader-source">
+                            <label class="layui-form-label">漫画源：</label>
+                            <div class="layui-input-inline w150">
+                                <select name="manga_chapter_from[]">
+                                    <option value="direct">直连(direct)</option>
+                                    {{range .mangasource_list}}
+                                    {{if and (eq (toint .status) 1) (ne .from "direct")}}<option value="{{.from}}">{{.show}}</option>{{end}}
+                                    {{end}}
+                                </select>
+                            </div>
+                            <div class="layui-input-inline w150"><input type="text" name="manga_chapter_note[]" class="layui-input" placeholder="备注"></div>
+                            <button type="button" class="layui-btn layui-btn-primary j-editor-clear">清空</button>
+                            <button type="button" class="layui-btn layui-btn-primary j-editor-up">上移</button>
+                            <button type="button" class="layui-btn layui-btn-primary j-editor-down">下移</button>
+                            <button type="button" class="layui-btn layui-btn-primary j-source-remove">删除</button>
+                            <div class="layui-input-block"><textarea name="manga_chapter_url[]" class="layui-textarea" placeholder="每行一话：章节名$地址"></textarea></div>
+                        </div>
+                    </template>
                     <div class="layui-form-item">
-                        <label class=""><button class="layui-btn radius j-mangasource-add" type="button">添加一组漫画源</button></label>
+                        <label class="layui-form-label">漫画详情：</label>
                         <div class="layui-input-block">
-
+                            <textarea class="layui-textarea" id="manga_content" name="manga_content" style="height:250px">{{.info.manga_content}}</textarea>
                         </div>
                     </div>
 
                 </div>
 
-                <div class="layui-tab-item">
+                <div class="layui-tab-item" id="movementTable">
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "up"}}：</label>
                         <div class="layui-input-inline ">
@@ -306,8 +330,7 @@
 <script type="text/javascript">
     var UPLOAD_IMG_KEY="";
     var UPLOAD_IMG_API="";
-    try { var editor = editor_getEditor('manga_content'); } catch(e) { var editor = null; }
-    var mangasource_select='<option value="direct">直连(direct)</option>{{range $vo := .mangasource_list}}{{if eq (index $vo "status") "1"}}<option value="{{index $vo "from"}}">{{index $vo "show"}}</option>{{end}}{{end}}';
+    try { editor_getEditor('manga_content'); } catch(e) {}
 
     layui.use(['form','upload', 'layer'], function () {
         // 操作对象
@@ -323,86 +346,26 @@
         });
 
         // --- manga source group editor events ---
-        $('.contents').on('click','.j-editor-clear',function(){
-            $(this).parent().parent().find('textarea').val('');
+        $('#mangasource_list').on('click','.j-editor-remove',function(){
+            $(this).closest('.reader-source').remove();
         });
-        $('.contents').on('click','.j-editor-remove',function(){
-            $(this).parent().parent().remove();
+        $('#mangasource_list').on('click', '.j-editor-clear', function () {
+            $(this).closest('.reader-source').find('textarea').val('');
         });
-        $('.contents').on('click','.j-editor-up',function(){
-            var current = $(this).parent().parent();
-            var current_index = current.index();
-            if(current_index>0){
-                current.insertBefore(current.prev());
-            }
+        $('#mangasource_list').on('click', '.j-editor-up', function () {
+            var row = $(this).closest('.reader-source');
+            if (row.prev('.reader-source').length) row.insertBefore(row.prev('.reader-source'));
         });
-        $('.contents').on('click','.j-editor-down',function(){
-            var current = $(this).parent().parent();
-            var next = current.next();
-            if(next.length>0){
-                current.insertAfter(next);
-            }
+        $('#mangasource_list').on('click', '.j-editor-down', function () {
+            var row = $(this).closest('.reader-source');
+            if (row.next('.reader-source').length) row.insertAfter(row.next('.reader-source'));
         });
-        $('.contents').on('click','.j-editor-xz',function(){
-            var arr1,s1,s2,urlarr,urlarrcount;
-            s1 = $(this).parent().parent().find('textarea').val(); s2="";
-            if (s1.length==0){return false;}
-            s1 = s1.replaceAll("\r","");
-            arr1 = s1.split("\n");
-            arr1len = arr1.length;
-            for(j=0;j<arr1len;j++){
-                if(arr1[j].length>0){
-                    urlarr = arr1[j].split('$'); urlarrcount = urlarr.length-1;
-                    if(urlarrcount==0){
-                        arr1[j] = '第'+(j+1)+'话$' + arr1[j];
-                    }
-                    s2+=arr1[j]+"\r\n";
-                }
-            }
-            $(this).parent().parent().find('textarea').val(s2.trim()) ;
-        });
-        $('.contents').on('click','.j-editor-order',function(){
-            var arr1,s1,s2;
-            s1 = $(this).parent().parent().find('textarea').val(); s2="";
-            if (s1.length==0){return false;}
-            s1 = s1.replaceAll("\r","");
-            arr1=s1.split("\n");
-            for(j=arr1.length-1;j>=0;j--){
-                if(arr1[j].length>0){
-                    s2+=arr1[j]+"\r\n";
-                }
-            }
-            $(this).parent().parent().find('textarea').val(s2.trim()) ;
-        });
-        $('.contents').on('click','.j-editor-dn',function(){
-            var arr1,s1,s2,urlarr,urlarrcount;
-            s1 = $(this).parent().parent().find('textarea').val(); s2="";
-            if (s1.length==0){return false;}
-            s1 = s1.replaceAll("\r","");
-            arr1=s1.split("\n");
-            for(j=0;j<arr1.length;j++){
-                if(arr1[j].length>0){
-                    urlarr = arr1[j].split('$'); urlarrcount = urlarr.length-1;
-                    if(urlarrcount==0){
-                        arr1[j] = arr1[j];
-                    }
-                    else{
-                        arr1[j] = urlarr[1];
-                    }
-                    s2+=arr1[j]+"\r\n";
-                }
-            }
-            $(this).parent().parent().find('textarea').val(s2.trim()) ;
-        });
-
         $('.j-mangasource-add').on('click',function(){
-            mangasources_arr_len++;
-            var tpl='<div class="layui-form-item" data-i="'+mangasources_arr_len+'"><label class="layui-form-label">漫画源'+(mangasources_arr_len)+'：</label><div class="layui-input-inline w150"><select name="manga_chapter_from[]"><option value="no">选择漫画源.</option>'+mangasource_select+'</select></div><div class="layui-input-inline w150"><input type="text" name="manga_chapter_note[]" class="layui-input" placeholder="备注" ></div><div class="layui-input-inline w400 p10"><a href="javascript:void(0)" class="j-editor-clear">清空</a>&nbsp;<a href="javascript:void(0)" class="j-editor-remove">删除</a>&nbsp;<a href="javascript:void(0)" class="j-editor-up">上移</a>&nbsp;<a href="javascript:void(0)" class="j-editor-down">下移</a>&nbsp;<a href="javascript:void(0)" class="j-editor-xz">修序</a>&nbsp;<a href="javascript:void(0)" class="j-editor-order">反序</a>&nbsp;<a href="javascript:void(0)" class="j-editor-dn">去前缀</a></div><div class="p10 m20"></div><div class="layui-input-block"><textarea id="manga_chapter_url'+(mangasources_arr_len)+'" name="manga_chapter_url[]" class="layui-textarea " style="width:100%;height:150px"></textarea></div></div>';
-            $("#mangasource_list").append(tpl);
+            document.getElementById('mangasource_list').appendChild(document.getElementById('manga-source-row').content.cloneNode(true));
             form.render('select');
         });
 
-        if(mangasources_arr_len==0){
+        if($('#mangasource_list .reader-source').length === 0){
             $('.j-mangasource-add').click();
         }
 
