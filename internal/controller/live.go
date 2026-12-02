@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"encoding/json"
+	"net/url"
 	"strings"
 	"time"
 
@@ -11,6 +13,36 @@ import (
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
 )
+
+// liveRequestIDs accepts ids sent as CSV, repeated form values, or a JSON array.
+func liveRequestIDs(r *ghttp.Request) []string {
+	var ids []string
+	for _, key := range []string{"ids", "ids[]", "id"} {
+		for _, raw := range r.Get(key).Strings() {
+			raw = strings.TrimSpace(raw)
+			if raw == "" {
+				continue
+			}
+			var values []string
+			if json.Unmarshal([]byte(raw), &values) == nil {
+				ids = append(ids, values...)
+				continue
+			}
+			if decoded, err := url.QueryUnescape(raw); err == nil && decoded != raw {
+				raw = decoded
+			}
+			ids = append(ids, strings.Split(raw, ",")...)
+		}
+	}
+	clean := ids[:0]
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id != "" {
+			clean = append(clean, id)
+		}
+	}
+	return clean
+}
 
 type LiveController struct{}
 
@@ -85,11 +117,11 @@ func (c *LiveController) Index(r *ghttp.Request) {
 		cateRecords, _ := db.Model(cateTable).Where("cate_status", 1).Order("cate_sort desc").OrderDesc("cate_id").All()
 		for _, cr := range cateRecords {
 			cateList = append(cateList, g.Map{
-				"cate_id":    cr["cate_id"].String(),
-				"cate_name":  cr["cate_name"].String(),
-				"cate_en":    cr["cate_en"].String(),
-				"cate_pic":   cr["cate_pic"].String(),
-				"cate_sort":  cr["cate_sort"].String(),
+				"cate_id":     cr["cate_id"].String(),
+				"cate_name":   cr["cate_name"].String(),
+				"cate_en":     cr["cate_en"].String(),
+				"cate_pic":    cr["cate_pic"].String(),
+				"cate_sort":   cr["cate_sort"].String(),
 				"cate_status": cr["cate_status"].String(),
 			})
 		}
@@ -228,11 +260,8 @@ func (c *LiveController) Save(r *ghttp.Request) {
 
 // Del 删除频道（镜像 PHP Live::del）。
 func (c *LiveController) Del(r *ghttp.Request) {
-	ids := r.Get("ids").String()
-	if ids == "" {
-		ids = r.Get("id").String()
-	}
-	if ids == "" {
+	ids := liveRequestIDs(r)
+	if len(ids) == 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
 		return
 	}
@@ -244,7 +273,7 @@ func (c *LiveController) Del(r *ghttp.Request) {
 		return
 	}
 	tableName := cfg.Database.Prefix + "live"
-	_, err = db.Model(tableName).WhereIn("live_id", strings.Split(ids, ",")).Delete()
+	_, err = db.Model(tableName).WhereIn("live_id", ids).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
 		return
@@ -269,7 +298,7 @@ func (c *LiveController) Field(r *ghttp.Request) {
 		return
 	}
 	tableName := cfg.Database.Prefix + "live"
-	_, err = db.Model(tableName).WhereIn("live_id", strings.Split(ids, ",")).Data(g.Map{col: val}).Update()
+	_, err = db.Model(tableName).WhereIn("live_id", liveRequestIDs(r)).Data(g.Map{col: val}).Update()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "更新失败: " + err.Error()})
 		return
@@ -388,11 +417,8 @@ func (c *LiveController) CategorySave(r *ghttp.Request) {
 
 // CategoryDel 删除分类（镜像 PHP Live::category_del）。
 func (c *LiveController) CategoryDel(r *ghttp.Request) {
-	ids := r.Get("ids").String()
-	if ids == "" {
-		ids = r.Get("id").String()
-	}
-	if ids == "" {
+	ids := liveRequestIDs(r)
+	if len(ids) == 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
 		return
 	}
@@ -404,7 +430,7 @@ func (c *LiveController) CategoryDel(r *ghttp.Request) {
 		return
 	}
 	cateTable := cfg.Database.Prefix + "live_category"
-	_, err = db.Model(cateTable).WhereIn("cate_id", strings.Split(ids, ",")).Delete()
+	_, err = db.Model(cateTable).WhereIn("cate_id", ids).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
 		return

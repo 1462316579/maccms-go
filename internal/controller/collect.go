@@ -2054,7 +2054,7 @@ func (c *CollectController) collectVodXML(param g.Map) g.Map {
 		Videos      []video `xml:"video"`
 	}
 	type rss struct {
-		XMLName xml.Name  `xml:"rss"`
+		XMLName xml.Name
 		Classes []classTy `xml:"class>ty"`
 		List    list      `xml:"list"`
 	}
