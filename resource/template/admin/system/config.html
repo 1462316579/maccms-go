@@ -191,58 +191,50 @@
                 <!-- 后台设置 -->
                 <div class="layui-tab-item">
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/pathinfo_depr"}}</label>
+                        <label class="layui-form-label">{{lang "admin/system/config/collect_timespan"}}</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="collect_timespan" value="{{.config.app.collect_timespan}}" class="layui-input w150">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/config/collect_timespan_tip"}}</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/pagesize"}}</label>
                         <div class="layui-input-block">
-                            <select name="pathinfo_depr">
-                                <option value="/" {{if eq (printf "%v" .config.app.pathinfo_depr) "/"}}selected{{end}}>{{lang "admin/system/config/xg"}}</option>
-                                <option value="_" {{if eq (printf "%v" .config.app.pathinfo_depr) "_"}}selected{{end}}>{{lang "admin/system/config/xhx"}}</option>
-                                <option value="-" {{if eq (printf "%v" .config.app.pathinfo_depr) "-"}}selected{{end}}>{{lang "admin/system/config/zhx"}}</option>
+                            <input type="text" name="pagesize" value="{{.config.app.pagesize}}" class="layui-input w150">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/makesize"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="makesize" value="{{.config.app.makesize}}" class="layui-input w150">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/admin_login_verify"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="admin_login_verify" value="0" title="{{lang "close"}}" {{if eq (printf "%v" .config.app.admin_login_verify) "0"}}checked{{end}}>
+                            <input type="radio" name="admin_login_verify" value="1" title="{{lang "open"}}" {{if ne (printf "%v" .config.app.admin_login_verify) "0"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/editor"}}</label>
+                        <div class="layui-input-inline">
+                            <select style="width:150px;" name="editor">
+                                {{range $k, $v := .editors.ext_list}}
+                                <option value="{{$k}}" {{if eq (printf "%v" $.config.app.editor) $k}}selected{{end}}>{{$v}}</option>
+                                {{end}}
                             </select>
                         </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/config/editor_tip"}}</div>
                     </div>
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/suffix"}}</label>
-                        <div class="layui-input-block">
-                            <input type="text" name="suffix" value="{{.config.app.suffix}}" class="layui-input">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/show"}}</label>
-                        <div class="layui-input-block">
-                            <input type="checkbox" name="show" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.show) "1"}}checked{{end}}>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/search"}}</label>
-                        <div class="layui-input-block">
-                            <input type="checkbox" name="search" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.search) "1"}}checked{{end}}>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/input_type"}}</label>
-                        <div class="layui-input-block">
-                            <select name="input_type">
-                                <option value="get" {{if eq (printf "%v" .config.app.input_type) "get"}}selected{{end}}>GET</option>
-                                <option value="post" {{if eq (printf "%v" .config.app.input_type) "post"}}selected{{end}}>POST</option>
+                        <label class="layui-form-label">{{lang "admin/system/config/lang"}}</label>
+                        <div class="layui-input-inline">
+                            <select class="w150" name="lang">
+                                {{range .langs}}
+                                <option value="{{.}}" {{if eq . $.config.app.lang}}selected{{end}}>{{.}}</option>
+                                {{end}}
                             </select>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/copyright_status"}}</label>
-                        <div class="layui-input-block">
-                            <input type="checkbox" name="copyright_status" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.copyright_status) "1"}}checked{{end}}>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/copyright_notice"}}</label>
-                        <div class="layui-input-block">
-                            <input type="text" name="copyright_notice" value="{{.config.app.copyright_notice}}" class="layui-input">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/config/ajax_page"}}</label>
-                        <div class="layui-input-block">
-                            <input type="checkbox" name="ajax_page" value="1" lay-skin="switch" lay-text="ON|OFF" {{if eq (printf "%v" .config.app.ajax_page) "1"}}checked{{end}}>
                         </div>
                     </div>
                 </div>
