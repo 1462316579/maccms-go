@@ -1116,7 +1116,7 @@ CREATE TABLE `{prefix}drama_type` (
   KEY `type_name` (`type_name`),
   KEY `type_en` (`type_en`),
   KEY `type_mid` (`type_mid`)
-) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+) ENGINE=MyISAM AUTO_INCREMENT=3 DEFAULT CHARSET=utf8;
 
 
 -- ----------------------------
