@@ -1,7 +1,26 @@
 <div class="layui-tab-item" id="movementTable">
-    <fieldset class="layui-elem-field layui-field-title" style="margin-top:30px"><legend>支付宝当面付</legend></fieldset>
-    <div class="layui-form-item"><label class="layui-form-label">应用 APPID：</label><div class="layui-input-inline w400"><input class="layui-input" name="pay[alipay_f2f][appid]" value="{{.config.pay.alipay_f2f.appid}}"></div></div>
-    <div class="layui-form-item"><label class="layui-form-label">支付宝公钥：</label><div class="layui-input-inline w400"><textarea class="layui-textarea" name="pay[alipay_f2f][alipay_public_key]">{{.config.pay.alipay_f2f.alipay_public_key}}</textarea></div></div>
-    <div class="layui-form-item"><label class="layui-form-label">应用私钥：</label><div class="layui-input-inline w400"><textarea class="layui-textarea" name="pay[alipay_f2f][app_private_key]">{{.config.pay.alipay_f2f.app_private_key}}</textarea></div></div>
-    <div class="layui-form-item"><div class="layui-form-mid layui-word-aux">需在支付宝开放平台创建应用并配置 RSA2 密钥，回调地址使用上方 alipay_f2f 通知地址。</div></div>
+
+    <fieldset class="layui-elem-field layui-field-title" style="margin-top: 30px;">
+        <legend>支付宝当面付设置 <a target="_blank" href="https://open.alipay.com/?maccms" class="layui-btn layui-btn-primary">点击进入注册</a></legend>
+    </fieldset>
+
+    <div class="layui-form-item">
+        <label class="layui-form-label">应用APPID：</label>
+        <div class="layui-input-inline w400">
+            <input type="text" name="pay[alipay_f2f][appid]" placeholder="" value="{{.config.pay.alipay_f2f.appid}}" class="layui-input">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label">支付宝公钥：</label>
+        <div class="layui-input-inline w400">
+            <textarea name="pay[alipay_f2f][alipay_public_key]" class="layui-textarea" placeholder="">{{.config.pay.alipay_f2f.alipay_public_key}}</textarea>
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label">应用私钥：</label>
+        <div class="layui-input-inline w400">
+            <textarea name="pay[alipay_f2f][app_private_key]" class="layui-textarea" placeholder="">{{.config.pay.alipay_f2f.app_private_key}}</textarea>
+        </div>
+    </div>
+
 </div>

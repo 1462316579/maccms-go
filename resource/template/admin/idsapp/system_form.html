@@ -42,40 +42,6 @@
         </div>
         <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示漫画模块</div>
     </div>
-    <hr style="margin:20px 0;border-color:#eee;">
-    <h3>解析配置</h3>
-    <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">视频解析</label>
-        <div class="layui-input-inline" style="width:auto;display:inline-flex">
-            <input name="system_vod_parse" type="radio" value="0" title="关闭" {{if ne .config.system_vod_parse "1"}}checked{{end}}>
-            <input name="system_vod_parse" type="radio" value="1" title="开启" {{if eq .config.system_vod_parse "1"}}checked{{end}}>
-        </div>
-        <div class="layui-form-mid layui-word-aux">开启后前端视频播放走解析接口地址；关闭时直连播放（默认关闭）</div>
-    </div>
-    <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">短剧解析</label>
-        <div class="layui-input-inline" style="width:auto;display:inline-flex">
-            <input name="system_drama_parse" type="radio" value="0" title="关闭" {{if ne .config.system_drama_parse "1"}}checked{{end}}>
-            <input name="system_drama_parse" type="radio" value="1" title="开启" {{if eq .config.system_drama_parse "1"}}checked{{end}}>
-        </div>
-        <div class="layui-form-mid layui-word-aux">开启后前端短剧播放走解析接口地址；关闭时直连播放（默认关闭）</div>
-    </div>
-    <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">小说解析</label>
-        <div class="layui-input-inline" style="width:auto;display:inline-flex">
-            <input name="system_novel_parse" type="radio" value="0" title="关闭" {{if ne .config.system_novel_parse "1"}}checked{{end}}>
-            <input name="system_novel_parse" type="radio" value="1" title="开启" {{if eq .config.system_novel_parse "1"}}checked{{end}}>
-        </div>
-        <div class="layui-form-mid layui-word-aux">开启后前端小说内容走解析接口地址；关闭时直连（默认关闭）</div>
-    </div>
-    <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">漫画解析</label>
-        <div class="layui-input-inline" style="width:auto;display:inline-flex">
-            <input name="system_manga_parse" type="radio" value="0" title="关闭" {{if ne .config.system_manga_parse "1"}}checked{{end}}>
-            <input name="system_manga_parse" type="radio" value="1" title="开启" {{if eq .config.system_manga_parse "1"}}checked{{end}}>
-        </div>
-        <div class="layui-form-mid layui-word-aux">开启后前端漫画内容走解析接口地址；关闭时直连（默认关闭）</div>
-    </div>
     <div class="layui-form-item">
         <label class="layui-form-label" style="width:180px">VPN检测</label>
         <div class="layui-input-inline" style="width:auto;display:inline-flex">
