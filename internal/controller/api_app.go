@@ -4972,10 +4972,18 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		return
 	}
 	originalURL := urlStr
+	mode := strings.TrimSpace(strings.ToLower(r.Get("mode").String()))
 	// If the incoming URL is itself a parse-API URL (not a media file), try fetching it directly first.
 	if looksLikeParseAPIURL(originalURL) {
 		if resolved, content, err := fetchParseAPIResponse(originalURL); err == nil && (resolved != "" || content != "") {
 			writeResp(200, "解析成功", resolved, content)
+			return
+		}
+	}
+	// sniff mode: try server-side sniff of the original/parse page before normal proxy
+	if mode == "sniff" {
+		if m := serverSideSniff(originalURL, nil, ""); m != "" {
+			writeResp(200, "嗅探成功", m)
 			return
 		}
 	}
@@ -5126,6 +5134,17 @@ func parseJiexiBody(b []byte) (string, string, error) {
 		}
 		okCode := code == 200 || code == 1 || code == 0
 		if (urlVal != "" || contentVal != "") && (okCode || !hasJSONKey(out, "code")) {
+			// 酷秒嗅探模式：Type=1 返回嗅探页URL+规则，尝试服务端嗅探提取真实媒体地址
+			typeVal := gconv.Int(out["Type"])
+			if typeVal == 0 { typeVal = gconv.Int(out["type"]) }
+			if typeVal == 1 && urlVal != "" && !looksLikeMediaURL(urlVal) {
+				conds := map[string]string{}
+				if cobj, ok := out["Conditions"].(map[string]interface{}); ok { for k,v := range cobj { conds[k]=gconv.String(v) } }
+				if cobj, ok := out["conditions"].(map[string]interface{}); ok { for k,v := range cobj { conds[k]=gconv.String(v) } }
+				exclude := gconv.String(out["Exclude_content"])
+				if m := serverSideSniff(urlVal, conds, exclude); m != "" { return m, "", nil }
+				return "", "", fmt.Errorf("sniff mode: no media found from sniff url")
+			}
 			return urlVal, contentVal, nil
 		}
 		msg := strings.ToLower(strings.TrimSpace(gconv.String(out["msg"])))
@@ -5262,6 +5281,61 @@ func resolveExternalJiexiURL(playerCode string) string {
 	// Wildcard fallback (vodplayer only) for legacy configs.
 	if u := lookupIn("vodplayer", "*"); u != "" {
 		return u
+	}
+	return ""
+}
+
+func serverSideSniff(pageURL string, conditions map[string]string, exclude string) string {
+	pageURL = strings.TrimSpace(pageURL)
+	if pageURL == "" {
+		return ""
+	}
+	client := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, pageURL, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalURL := resp.Request.URL.String()
+		if looksLikeMediaURL(finalURL) {
+			return finalURL
+		}
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+	if err != nil {
+		return ""
+	}
+	body := string(b)
+	if len(conditions) > 0 {
+		for _, v := range conditions {
+			v = strings.TrimSpace(v)
+			if v == "" {
+				continue
+			}
+			re := regexp.MustCompile(`https?://[^"'\s<>\\]+` + regexp.QuoteMeta(v) + `[^"'\s<>\\]*`)
+			if m := re.FindString(body); m != "" {
+				m = strings.ReplaceAll(m, `\/`, `/`)
+				if exclude == "" || !strings.Contains(strings.ToLower(m), strings.ToLower(exclude)) {
+					return m
+				}
+			}
+		}
+	}
+	for _, pat := range []string{`https?://[^"'\s<>\\]+\.m3u8[^"'\s<>\\]*`, `https?://[^"'\s<>\\]+\.mp4[^"'\s<>\\]*`, `https?://[^"'\s<>\\]+\.flv[^"'\s<>\\]*`} {
+		re := regexp.MustCompile(pat)
+		if m := re.FindString(body); m != "" {
+			m = strings.ReplaceAll(m, `\/`, `/`)
+			if exclude == "" || !strings.Contains(strings.ToLower(m), strings.ToLower(exclude)) {
+				return m
+			}
+		}
 	}
 	return ""
 }
