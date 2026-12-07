@@ -1135,17 +1135,37 @@ func (c *AppApiController) Search(r *ghttp.Request) {
 	}
 
 	like := "%" + keyword + "%"
+	upper := strings.ToUpper(strings.TrimSpace(keyword))
+	isAlpha := upper != ""
+	for i := 0; i < len(upper); i++ {
+		cch := upper[i]
+		if cch < 'A' || cch > 'Z' {
+			isAlpha = false
+			break
+		}
+	}
+	where := "vod_name LIKE ?"
+	args := []interface{}{like}
+	if isAlpha {
+		if len(upper) == 1 {
+			where = "(vod_name LIKE ? OR vod_en LIKE ? OR vod_letter = ?)"
+			args = []interface{}{like, upper + "%", upper}
+		} else {
+			where = "(vod_name LIKE ? OR vod_en LIKE ?)"
+			args = []interface{}{like, upper + "%"}
+		}
+	}
 
 	total, _ := db.Model(cfg.Database.Prefix+"vod").
-		WhereLike("vod_name", like).
 		Where("vod_status", 1).
+		Where(where, args...).
 		Count()
 
 	offset := (page - 1) * limit
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits").
-		WhereLike("vod_name", like).
 		Where("vod_status", 1).
+		Where(where, args...).
 		OrderDesc("vod_time").
 		Limit(limit).Offset(offset).
 		All()
