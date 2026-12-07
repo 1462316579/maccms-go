@@ -4971,6 +4971,11 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		writeResp(200, "直链透传", urlStr)
 		return
 	}
+	// If the incoming URL is itself a parse-API URL (not a media file), extract the embedded target
+	// to avoid double-wrapping when proxying to the configured jiexi endpoint.
+	if embedded := extractEmbeddedParseTarget(urlStr); embedded != "" && embedded != urlStr {
+		urlStr = embedded
+	}
 	// Resolve using the parser configured for the selected novel/comic source.
 	if playerCode != "" && !strings.EqualFold(playerCode, "direct") {
 		if parseURL := resolveReaderParseURL(playerCode, gconv.Int(r.Get("mid").String())); parseURL != "" {
@@ -5022,6 +5027,30 @@ func resolveReaderParseURL(sourceCode string, mid int) string {
 		return ""
 	}
 	return strings.TrimSpace(gconv.String(entry["parse"]))
+}
+
+func extractEmbeddedParseTarget(s string) string {
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	lower := strings.ToLower(s)
+	if looksLikeMediaURL(s) {
+		return ""
+	}
+	// only unwrap obvious parse/api endpoints
+	if !(strings.Contains(lower, "url=") || strings.Contains(lower, "jx=")) {
+		return ""
+	}
+	if !(strings.Contains(lower, "/api") || strings.Contains(lower, "parse") || strings.Contains(lower, "jiexi") || strings.Contains(lower, "key=")) {
+		return ""
+	}
+	for _, k := range []string{"url", "jx", "u"} {
+		if v := strings.TrimSpace(u.Query().Get(k)); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // looksLikeMediaURL returns true if s points to an obvious media file (m3u8/mp4/etc)
