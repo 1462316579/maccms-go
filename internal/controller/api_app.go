@@ -2243,7 +2243,10 @@ func (c *AppApiController) AddScore(r *ghttp.Request) {
 	// Optional review text: store it as a scored comment row so the APP can
 	// list it without a separate review table. Ordinary comments have score 0.
 	reviewID := 0
-	reviewText := strings.TrimSpace(r.Get("comment").String())
+	reviewText := strings.TrimSpace(r.Get("content").String())
+	if reviewText == "" {
+		reviewText = strings.TrimSpace(r.Get("comment").String())
+	}
 	if reviewText != "" {
 		userName := strings.TrimSpace(r.Get("username").String())
 		if userName == "" {
