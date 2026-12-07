@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gctx"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/utils"
@@ -218,10 +220,42 @@ func LogMiddleware(r *ghttp.Request) {
 	g.Log().Infof(ctx, "[%s] %s %v", r.Method, r.URL.Path, duration)
 }
 
+var vpnCheckCache struct {
+	sync.Mutex
+	enabled bool
+	expires time.Time
+}
+
+func vpnCheckEnabled() bool {
+	vpnCheckCache.Lock()
+	if time.Now().Before(vpnCheckCache.expires) {
+		v := vpnCheckCache.enabled
+		vpnCheckCache.Unlock()
+		return v
+	}
+	vpnCheckCache.Unlock()
+
+	enabled := false
+	cfg := config.GetInstance()
+	if cfg != nil && strings.TrimSpace(cfg.Database.Prefix) != "" {
+		record, err := g.DB().Model(cfg.Database.Prefix+"idsapp_config").Where("param_name", "system_vpn_check").One()
+		if err == nil && !record.IsEmpty() {
+			enabled = gconv.String(record["value"]) == "1"
+		}
+	}
+
+	vpnCheckCache.Lock()
+	vpnCheckCache.enabled = enabled
+	vpnCheckCache.expires = time.Now().Add(30 * time.Second)
+	vpnCheckCache.Unlock()
+	return enabled
+}
+
 // VPNBlockMiddleware blocks requests when VPN/proxy is detected.
 // Client-side detection sets X-Network-Vpn: 1; server-side also checks common proxy headers.
+// The feature is disabled by default and controlled by idsapp_config.system_vpn_check.
 func VPNBlockMiddleware(r *ghttp.Request) {
-	if r.Method == http.MethodOptions {
+	if r.Method == http.MethodOptions || !vpnCheckEnabled() {
 		r.Middleware.Next()
 		return
 	}

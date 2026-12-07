@@ -42,6 +42,14 @@
         </div>
         <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示漫画模块</div>
     </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">VPN检测</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="system_vpn_check" type="radio" value="0" title="关闭" {{if ne .config.system_vpn_check "1"}}checked{{end}}>
+            <input name="system_vpn_check" type="radio" value="1" title="开启" {{if eq .config.system_vpn_check "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">开启后前端APP检测到VPN/代理网络时将拦截访问（默认关闭）</div>
+    </div>
     <hr style="margin:20px 0;border-color:#eee;">
     <div class="layui-form-item layui-form-text">
         <label class="layui-form-label" style="width:180px">免责声明</label>

@@ -428,6 +428,7 @@ func (c *IdsappController) ViewSystemForm(r *ghttp.Request) {
 		"system_live_status":  "0",
 		"system_novel_status": "0",
 		"system_manga_status": "0",
+		"system_vpn_check":    "0",
 	}
 	appModules, _ := userConfig["app_modules"].(map[string]interface{})
 	for k, defaultVal := range moduleDefaults {
@@ -1483,7 +1484,7 @@ func (c *IdsappController) SaveSystemForm(r *ghttp.Request) {
 		}
 		// 兼容旧版：模块状态/免责声明/第三方注册开关同时写入 maccms_config.json，
 		// 避免其他读取路径或旧数据导致前端显示未开启。
-		if k == "system_disclaimer" || strings.HasPrefix(k, "system_") && strings.HasSuffix(k, "_status") || strings.HasPrefix(k, "oauth_") && strings.HasSuffix(k, "_register") {
+		if k == "system_disclaimer" || k == "system_vpn_check" || strings.HasPrefix(k, "system_") && strings.HasSuffix(k, "_status") || strings.HasPrefix(k, "oauth_") && strings.HasSuffix(k, "_register") {
 			configData[k] = value
 		}
 	}

@@ -618,9 +618,11 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 		}
 	}
 	c.writeAppJSON(r, 1, "success", g.Map{
-		"config":  adSettings,
-		"list":    sdkList,
-		"adverts": adverts,
+		"config":           adSettings,
+		"list":             sdkList,
+		"adverts":          adverts,
+		"system_vpn_check": strings.TrimSpace(settings["system_vpn_check"]) == "1",
+		"vpn_check":        strings.TrimSpace(settings["system_vpn_check"]) == "1",
 	})
 }
 
