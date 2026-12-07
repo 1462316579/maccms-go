@@ -9,7 +9,9 @@
         <div class="layui-tab" lay-filter="configTabs">
             <ul class="layui-tab-title">
                 <li class="layui-this" lay-id="config_base">{{lang "admin/system/config/base"}}</li>
+                <li lay-id="config_publish">{{lang "admin/system/config/tab_publish"}}</li>
                 <li lay-id="config_performance">{{lang "admin/system/config/performance"}}</li>
+                <li lay-id="config_parameters">{{lang "admin/system/config/parameters"}}</li>
                 <li lay-id="config_backstage">{{lang "admin/system/config/backstage"}}</li>
                 <li lay-id="config_security">{{lang "admin/system/config/site_security"}}</li>
                 <li lay-id="config_seo">SEO{{lang "admin/system/config/param"}}</li>
@@ -143,6 +145,26 @@
                         <label class="layui-form-label">{{lang "admin/system/config/site_tj"}}</label>
                         <div class="layui-input-block">
                             <textarea name="site_tj" class="layui-textarea">{{.config.site.site_tj}}</textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 发布地址 -->
+                <div class="layui-tab-item">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_publish_status"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="site_publish_status" value="0" title="{{lang "close"}}" {{if ne (printf "%v" .config.site.site_publish_status) "1"}}checked{{end}}>
+                            <input type="radio" name="site_publish_status" value="1" title="{{lang "open"}}" {{if eq (printf "%v" .config.site.site_publish_status) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/site_publish_permanent"}}</label>
+                        <div class="layui-input-inline" style="width:320px;">
+                            <input type="text" name="site_publish_permanent_text" value="{{.config.site.site_publish_permanent_text}}" class="layui-input" placeholder="{{lang "admin/system/config/site_publish_permanent_text"}}">
+                        </div>
+                        <div class="layui-input-inline" style="width:420px;">
+                            <input type="text" name="site_publish_permanent_url" value="{{.config.site.site_publish_permanent_url}}" class="layui-input" placeholder="{{lang "admin/system/config/site_publish_permanent_url"}}">
                         </div>
                     </div>
                 </div>
@@ -286,6 +308,10 @@
                             </select>
                         </div>
                     </div>
+                </div>
+
+                <!-- 参数设置 -->
+                <div class="layui-tab-item">
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/config/search_hot"}}</label>
                         <div class="layui-input-block">
