@@ -4973,6 +4973,12 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	}
 	originalURL := urlStr
 	mode := strings.TrimSpace(strings.ToLower(r.Get("mode").String()))
+	pcfg := resolvePlayerConfig(playerCode)
+	sniffConfigured := false
+	if pcfg != nil {
+		t := strings.ToLower(strings.TrimSpace(gconv.String(pcfg["type"])))
+		sniffConfigured = gconv.Int(pcfg["sniff"]) == 1 || t == "1" || t == "sniff" || t == "webview"
+	}
 	// If the incoming URL is itself a parse-API URL (not a media file), try fetching it directly first.
 	if looksLikeParseAPIURL(originalURL) {
 		if resolved, content, err := fetchParseAPIResponse(originalURL); err == nil && (resolved != "" || content != "") {
@@ -4980,10 +4986,27 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 			return
 		}
 	}
-	// sniff mode: try server-side sniff of the original/parse page before normal proxy
-	if mode == "sniff" {
+	// sniff mode / sniff configured: try server-side sniff; if client is native it can also use sniff payload.
+	if mode == "sniff" || sniffConfigured {
+		// server-side sniff first (helps web/PC/mobile without native webview sniff)
 		if m := serverSideSniff(originalURL, nil, ""); m != "" {
 			writeResp(200, "嗅探成功", m)
+			return
+		}
+		if sniffConfigured {
+			// return sniff payload for native clients (TV/mobile) to do WebView sniffing
+			conds := map[string]string{"m3u8": ".m3u8", "mp4": ".mp4", "flv": ".flv"}
+			if raw := strings.TrimSpace(gconv.String(pcfg["conditions"])); raw != "" {
+				var m map[string]interface{}
+				if err := json.Unmarshal([]byte(raw), &m); err == nil { for k,v := range m { conds[k]=gconv.String(v) } }
+			}
+			exclude := strings.TrimSpace(gconv.String(pcfg["exclude_content"]))
+			if exclude == "" { exclude = strings.TrimSpace(gconv.String(pcfg["exclude"])) }
+			sniffURL := originalURL
+			if ext := resolveExternalJiexiURL(playerCode); ext != "" {
+				sniffURL = joinParseURL(ext, originalURL)
+			}
+			r.Response.WriteJson(g.Map{"code": 200, "msg": "sniff", "url": sniffURL, "Type": 1, "Conditions": conds, "Exclude_content": exclude})
 			return
 		}
 	}
@@ -5285,6 +5308,29 @@ func resolveExternalJiexiURL(playerCode string) string {
 	return ""
 }
 
+func resolvePlayerConfig(playerCode string) map[string]interface{} {
+	cfgData := loadMaccmsConfig()
+	if cfgData == nil { return nil }
+	code := strings.TrimSpace(playerCode)
+	groups := []string{"vodplayer", "artsource", "mangasource", "vodserver"}
+	for _, group := range groups {
+		items, ok := cfgData[group].(map[string]interface{})
+		if !ok { continue }
+		var v interface{}
+		has := false
+		if code != "" {
+			v, has = items[code]
+			if !has {
+				lc := strings.ToLower(code)
+				for k, vv := range items { if strings.ToLower(k) == lc { v = vv; has = true; break } }
+			}
+		}
+		if !has { continue }
+		m, ok2 := v.(map[string]interface{})
+		if ok2 { return m }
+	}
+	return nil
+}
 func serverSideSniff(pageURL string, conditions map[string]string, exclude string) string {
 	pageURL = strings.TrimSpace(pageURL)
 	if pageURL == "" {
