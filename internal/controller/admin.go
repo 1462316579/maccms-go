@@ -2423,14 +2423,23 @@ func toFloat(v interface{}) float64 {
 
 // ConfigPay 支付参数配置（GET 读取 / POST 保存 pay 段）。
 func preservePaymentSecrets(oldPay, newPay map[string]interface{}) {
-	for _, provider := range []string{"alipay", "alipay_f2f", "weixin", "epay"} {
-		oldChannel, _ := oldPay[provider].(map[string]interface{})
-		newChannel, _ := newPay[provider].(map[string]interface{})
-		if oldChannel == nil || newChannel == nil {
+	secretKeys := []string{"appkey", "app_private_key", "alipay_public_key", "appsecret", "secret_key"}
+	for provider, oldVal := range oldPay {
+		oldChannel, _ := oldVal.(map[string]interface{})
+		newVal, exists := newPay[provider]
+		if !exists || oldChannel == nil {
 			continue
 		}
-		for _, secret := range []string{"appkey", "app_private_key", "alipay_public_key"} {
-			if newChannel[secret] == "" {
+		newChannel, _ := newVal.(map[string]interface{})
+		if newChannel == nil {
+			continue
+		}
+		for _, secret := range secretKeys {
+			oldSecret := strings.TrimSpace(gconv.String(oldChannel[secret]))
+			if oldSecret == "" {
+				continue
+			}
+			if strings.TrimSpace(gconv.String(newChannel[secret])) == "" {
 				newChannel[secret] = oldChannel[secret]
 			}
 		}
@@ -2438,7 +2447,16 @@ func preservePaymentSecrets(oldPay, newPay map[string]interface{}) {
 }
 
 func (c *AdminController) ConfigPay(r *ghttp.Request) {
-	extList := g.Map{"alipay": "支付宝", "alipay_f2f": "支付宝当面付", "weixin": "微信支付", "epay": "易支付"}
+	extList := g.Map{
+		"alipay":     "支付宝",
+		"alipay_f2f": "支付宝当面付",
+		"weixin":     "微信支付",
+		"epay":       "易支付",
+		"codepay":    "码支付",
+		"zhapay":     "幻兮支付",
+		"jeepay":     "JeePay",
+	}
+	channelOrder := []string{"alipay", "alipay_f2f", "weixin", "epay", "codepay", "zhapay", "jeepay"}
 	if r.Method == "POST" {
 		cfgData := loadMaccmsConfig()
 		if cfgData == nil {
@@ -2451,13 +2469,15 @@ func (c *AdminController) ConfigPay(r *ghttp.Request) {
 		oldPay, _ := cfgData["pay"].(map[string]interface{})
 		if oldPay != nil {
 			preservePaymentSecrets(oldPay, newPay)
-			for _, channel := range []string{"alipay", "alipay_f2f", "weixin", "epay"} {
-				if _, exists := newPay[channel]; !exists {
-					newPay[channel] = oldPay[channel]
+			// Preserve channel/section maps not present in this POST to avoid wiping
+			// configs (e.g. codepay/zhapay/jeepay or future channels).
+			for k, oldVal := range oldPay {
+				if _, exists := newPay[k]; exists {
+					continue
 				}
-			}
-			if _, exists := newPay["card"]; !exists {
-				newPay["card"] = oldPay["card"]
+				if _, isMap := oldVal.(map[string]interface{}); isMap {
+					newPay[k] = oldVal
+				}
 			}
 		}
 		cfgData["pay"] = newPay
@@ -2472,18 +2492,22 @@ func (c *AdminController) ConfigPay(r *ghttp.Request) {
 	if cfgData == nil {
 		cfgData = g.Map{}
 	}
-	payCfg := ensureConfigSections(cfgData, "pay")
+	payCfg := ensureConfigSections(cfgData, "pay", "site")
 	extHTML := ""
-	for _, name := range []string{"alipay", "alipay_f2f", "weixin", "epay"} {
-		content, err := g.View().Parse(r.Context(), "admin/extend/pay/"+name+".html", g.Map{"config": payCfg})
+	for _, name := range channelOrder {
+		content, err := g.View().Parse(r.Context(), "admin/extend/pay/"+name+".html", g.Map{
+			"config":    payCfg,
+			"http_type": r.GetSchema() + "://",
+		})
 		if err == nil {
 			extHTML += content
 		}
 	}
 	RenderAdminTpl(r, "admin/system/configpay.html", g.Map{
-		"config":  payCfg,
-		"extends": g.Map{"ext_list": extList, "ext_html": template.HTML(extHTML)},
-		"title":   "支付配置",
+		"config":    payCfg,
+		"extends":   g.Map{"ext_list": extList, "ext_html": template.HTML(extHTML)},
+		"title":     "支付配置",
+		"http_type": r.GetSchema() + "://",
 	})
 }
 
@@ -3589,7 +3613,8 @@ func parseFormSection(r *ghttp.Request, section string) g.Map {
 					for i, p := range parts {
 						if i == len(parts)-1 {
 							if len(vals) > 0 {
-								current[p] = vals[0]
+								// Use last value: supports hidden+checkbox patterns (0 then 1).
+								current[p] = vals[len(vals)-1]
 							}
 						} else {
 							next, ok := current[p].(g.Map)
@@ -3602,7 +3627,8 @@ func parseFormSection(r *ghttp.Request, section string) g.Map {
 					}
 				} else {
 					if len(vals) > 0 {
-						result[inner] = vals[0]
+						// Use last value: supports hidden+checkbox patterns (0 then 1).
+						result[inner] = vals[len(vals)-1]
 					}
 				}
 			}
