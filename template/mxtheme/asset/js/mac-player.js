@@ -6,11 +6,11 @@
   var iframe = document.getElementById('mac-iframe');
   var msg = document.getElementById('mac-msg');
 
-  var rawUrl = root.getAttribute('data-url') || '';
+  var rawUrl = (root.getAttribute('data-url') || '').trim();
   var from = root.getAttribute('data-from') || '';
-  var parse = root.getAttribute('data-parse') || '';
-  var ps = root.getAttribute('data-ps') || '0';
-  var parseApi = root.getAttribute('data-parse-api') || '/api/v1/parse';
+  var parse = (root.getAttribute('data-parse') || '').trim();
+  var ps = String(root.getAttribute('data-ps') || '0').trim();
+  var parseApi = (root.getAttribute('data-parse-api') || '/api/v1/parse').trim();
   var poster = root.getAttribute('data-poster') || '';
 
   function showMsg(t) { if (msg) { msg.textContent = t; msg.style.display = 'flex'; } }
@@ -18,20 +18,21 @@
 
   function looksDirectMedia(url) {
     url = String(url || '').toLowerCase();
-    return /\.(m3u8|mp4|webm|mkv|mov|flv|mpd|ts)(\?.*)?$/.test(url);
-  }
-  function looksIframe(url) {
-    url = String(url || '');
-    return /^\s*<iframe/i.test(url) || /^https?:\/\//i.test(url) && !looksDirectMedia(url) && (url.indexOf('.php') > -1 || url.indexOf('jiexi') > -1);
+    return /\.(m3u8|mp4|webm|mkv|mov|flv|mpd|ts)(\?.*)?$/.test(url) || /^blob:/.test(url);
   }
 
   function clear() {
-    video.style.display = 'none';
-    iframe.style.display = 'none';
-    iframe.removeAttribute('src');
-    video.pause();
-    video.removeAttribute('src');
-    if (video._hls) { try { video._hls.destroy(); } catch (e) {} video._hls = null; }
+    if (video) {
+      video.style.display = 'none';
+      try { video.pause(); } catch (e) {}
+      video.removeAttribute('src');
+      try { video.load(); } catch (e) {}
+      if (video._hls) { try { video._hls.destroy(); } catch (e) {} video._hls = null; }
+    }
+    if (iframe) {
+      iframe.style.display = 'none';
+      iframe.removeAttribute('src');
+    }
   }
 
   function playVideo(url) {
@@ -46,8 +47,6 @@
         hls.loadSource(url);
         hls.attachMedia(video);
         video._hls = hls;
-      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = url;
       } else {
         video.src = url;
       }
@@ -65,23 +64,25 @@
     iframe.src = url;
   }
 
-  function play(url) {
+  function joinParse(parseUrl, targetUrl) {
+    var p = String(parseUrl || '');
+    var u = String(targetUrl || '');
+    if (!p) return u;
+    if (p.indexOf('__URL__') > -1) return p.replace('__URL__', encodeURIComponent(u));
+    if (/[?&](url|jx|u|api)=\s*$/i.test(p) || /[?&]$/.test(p)) return p + encodeURIComponent(u);
+    if (p.indexOf('?') > -1) return p + '&url=' + encodeURIComponent(u);
+    return p + '?url=' + encodeURIComponent(u);
+  }
+
+  function playResolved(url) {
     if (!url) { showMsg('无可用播放地址'); return; }
     if (looksDirectMedia(url)) { playVideo(url); return; }
-    // external jiexi / iframe source
-    if (ps === '1' && parse) {
-      // already attempted backend parse; fall back to external parse page
-      playIframe(parse + (/[&#]/.test(url) ? encodeURIComponent(url) : url));
-      return;
-    }
-    if (looksIframe(url)) { playIframe(url); return; }
+    // Non-media URL: use iframe (direct or parsed page).
     playIframe(url);
   }
 
-  // 对接后端播放器解析接口
   function resolveViaBackend(url, cb) {
     if (!url) { cb(''); return; }
-    if (looksDirectMedia(url) && ps !== '1') { cb(url); return; }
     var api = parseApi + (parseApi.indexOf('?') > -1 ? '&' : '?') +
       'url=' + encodeURIComponent(url) + '&from=' + encodeURIComponent(from);
     try {
@@ -89,13 +90,36 @@
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (j && (j.code === 200 || j.code === 1 || j.code === 0) && j.url) { cb(j.url); return; }
-          cb(url);
+          cb('');
         })
-        .catch(function () { cb(url); });
-    } catch (e) { cb(url); }
+        .catch(function () { cb(''); });
+    } catch (e) { cb(''); }
   }
 
   if (!rawUrl) { showMsg('无可用播放地址'); return; }
   showMsg('加载中...');
-  resolveViaBackend(rawUrl, function (resolved) { play(resolved || rawUrl); });
+
+  // 解析状态关闭：直连播放
+  if (ps !== '1') {
+    playResolved(rawUrl);
+    return;
+  }
+
+  // 解析状态开启：使用解析接口地址
+  if (parse) {
+    // 如果解析接口返回的是可直接嵌入的解析页，直接 iframe；也支持后端解析后拿媒体地址。
+    resolveViaBackend(rawUrl, function (backendUrl) {
+      if (backendUrl && looksDirectMedia(backendUrl)) {
+        playResolved(backendUrl);
+        return;
+      }
+      playIframe(joinParse(parse, rawUrl));
+    });
+    return;
+  }
+
+  // 未配置解析接口时，回退后端解析接口
+  resolveViaBackend(rawUrl, function (backendUrl) {
+    playResolved(backendUrl || rawUrl);
+  });
 })();

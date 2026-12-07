@@ -530,13 +530,32 @@ func (c *FrontendController) Detail(r *ghttp.Request) {
 		return
 	}
 	playList := parsePlayList(strAny(vod["vod_play_from"]), strAny(vod["vod_play_url"]))
+	playUrls := []g.Map{}
+	for si, src := range playList {
+		eps, _ := src["episodes"].([]g.Map)
+		for ni, ep := range eps {
+			playUrls = append(playUrls, g.Map{
+				"name": strAny(ep["name"]),
+				"url":  "/vod/play/" + strAny(vod["vod_id"]) + "?sid=" + strAny(si+1) + "&nid=" + strAny(ni+1),
+				"sid":  si + 1,
+				"nid":  ni + 1,
+			})
+		}
+	}
+	playerURL := ""
+	if len(playList) > 0 {
+		playerURL = "/player?id=" + strAny(vod["vod_id"]) + "&sid=1&nid=1"
+	}
 	renderFront(r, theme, "vod/detail", g.Map{
-		"title":     strAny(vod["vod_name"]),
-		"vod":       vod,
-		"obj":       vod,
-		"play_list": playList,
-		"site":      siteMap(),
-		"theme":     themeMap(),
+		"title":      strAny(vod["vod_name"]),
+		"vod":        vod,
+		"obj":        vod,
+		"info":       vod,
+		"play_list":  playList,
+		"play_urls":  playUrls,
+		"player_url": playerURL,
+		"site":       siteMap(),
+		"theme":      themeMap(),
 	})
 }
 
@@ -564,6 +583,19 @@ func (c *FrontendController) Play(r *ghttp.Request) {
 	}
 	playList := parsePlayList(strAny(vod["vod_play_from"]), strAny(vod["vod_play_url"]))
 	currentURL, currentName, from := "", "", ""
+	playUrls := []g.Map{}
+	for si, src := range playList {
+		eps, _ := src["episodes"].([]g.Map)
+		for ni, ep := range eps {
+			playUrls = append(playUrls, g.Map{
+				"name": strAny(ep["name"]),
+				"url":  "/vod/play/" + strAny(vod["vod_id"]) + "?sid=" + strAny(si+1) + "&nid=" + strAny(ni+1),
+				"sid":  si + 1,
+				"nid":  ni + 1,
+			})
+		}
+		_ = eps
+	}
 	if sid <= len(playList) {
 		src := playList[sid-1]
 		from = strAny(src["from"])
@@ -572,18 +604,24 @@ func (c *FrontendController) Play(r *ghttp.Request) {
 			currentName = strAny(eps[nid-1]["name"])
 		}
 	}
+	// Use built-in player page (handles parse status/interface via JS).
+	playerURL := "/player?id=" + strAny(vod["vod_id"]) + "&sid=" + strAny(sid) + "&nid=" + strAny(nid)
 	renderFront(r, theme, "vod/play", g.Map{
 		"title":        strAny(vod["vod_name"]),
 		"vod":          vod,
 		"obj":          vod,
+		"info":         vod,
 		"play_list":    playList,
+		"play_urls":    playUrls,
 		"sid":          sid,
 		"nid":          nid,
 		"current_sid":  sid,
 		"current_nid":  nid,
 		"current_url":  currentURL,
 		"current_name": currentName,
+		"ep_name":      currentName,
 		"from":         from,
+		"player_url":   playerURL,
 		"site":         siteMap(),
 		"theme":        themeMap(),
 	})
