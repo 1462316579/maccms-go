@@ -1894,9 +1894,19 @@ CREATE TABLE `{prefix}task` (
   UNIQUE KEY `task_action` (`task_action`),
   KEY `task_status` (`task_status`),
   KEY `task_sort` (`task_sort`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='任务定义表';
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COMMENT='任务定义表';
 
--- Task中心默认不预置任务，后台任务管理创建后才会在 APP 展示。
+-- 默认任务（与迁移 migrateSeedDefaultTaskCenterTasks 保持一致）
+INSERT INTO `{prefix}task` (`task_id`, `task_name`, `task_type`, `task_action`, `task_icon`, `task_desc`, `task_points`, `task_target`, `task_probability`, `task_sort`, `task_status`, `task_time_add`, `task_time`) VALUES
+('1', '每日签到', 1, 'daily_sign', '', '每天签到获得积分奖励', 5, 1, 100, 1, 1, 0, 0),
+('2', '观看影片', 1, 'watch_vod', '', '每日观看3部影片', 3, 3, 100, 2, 1, 0, 0),
+('3', '分享影片', 1, 'share_vod', '', '每日分享1次影片到社交平台', 2, 1, 100, 3, 1, 0, 0),
+('4', '发表评论', 1, 'post_comment', '', '每日发表1条评论', 2, 1, 100, 4, 1, 0, 0),
+('5', '绑定手机', 2, 'bind_phone', '', '绑定手机号码', 20, 1, 100, 1, 1, 0, 0),
+('6', '绑定邮箱', 2, 'bind_email', '', '绑定电子邮箱', 20, 1, 100, 2, 1, 0, 0),
+('7', '设置头像', 2, 'set_portrait', '', '上传个人头像', 10, 1, 100, 3, 1, 0, 0),
+('8', '完善资料', 2, 'complete_profile', '', '填写个人昵称等资料', 10, 1, 100, 4, 1, 0, 0),
+('9', '首次充值', 2, 'first_pay', '', '完成首次充值', 50, 1, 100, 5, 1, 0, 0);
 
 -- ----------------------------
 -- Table structure for mac_task_log
