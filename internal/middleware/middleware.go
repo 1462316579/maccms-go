@@ -276,11 +276,5 @@ func isVPNDetected(r *ghttp.Request) bool {
 	if strings.TrimSpace(r.Header.Get("X-Network-Vpn")) == "1" {
 		return true
 	}
-	// Explicit proxy headers.
-	for _, h := range []string{"Via", "Forwarded", "Proxy-Connection", "X-Proxy-Id", "X-Proxy-ID"} {
-		if strings.TrimSpace(r.Header.Get(h)) != "" {
-			return true
-		}
-	}
 	return false
 }

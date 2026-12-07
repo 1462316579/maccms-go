@@ -2017,6 +2017,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 			registerAdminRoutes(consts.GetAdminPath())
 
 			s.Group(consts.ApiPath, func(group *ghttp.RouterGroup) {
+				group.Middleware(middleware.CorsMiddleware)
 				group.Middleware(ghttp.MiddlewareHandlerResponse)
 				group.Middleware(middleware.VPNBlockMiddleware)
 
