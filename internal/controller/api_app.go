@@ -4986,11 +4986,14 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 	}
 
+	lastErr := ""
 	// Proxy to external jiexi.php when configured for video players/sources.
 	if external := resolveExternalJiexiURL(playerCode); external != "" {
 		if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
 			writeResp(200, "解析成功", resolved, content)
 			return
+		} else if err != nil {
+			lastErr = err.Error()
 		}
 	}
 	// fallback: wildcard jiexi config
@@ -4999,6 +5002,8 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 			if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
 				writeResp(200, "解析成功", resolved, content)
 				return
+			} else if err != nil && lastErr == "" {
+				lastErr = err.Error()
 			}
 		}
 	}
@@ -5006,7 +5011,15 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	// Step 5: Do NOT pass through unresolved http(s) pages as code=200. media_kit
 	// would try to open HTML/JSON as media and report "Failed to recognize file
 	// format." Return an explicit failure so the APP can show a clear message.
-	writeResp(202, "未解析到可播放媒体地址", "")
+	msg := "未解析到可播放媒体地址"
+	if lastErr != "" {
+		// include short reason for client/debug
+		if len(lastErr) > 200 {
+			lastErr = lastErr[:200]
+		}
+		msg = msg + ": " + lastErr
+	}
+	writeResp(202, msg, "")
 }
 
 func resolveReaderParseURL(sourceCode string, mid int) string {
@@ -5193,6 +5206,13 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 		return "", "", err
 	}
 	defer resp.Body.Close()
+	// If redirected to a media URL, use it directly.
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalURL := resp.Request.URL.String()
+		if finalURL != "" && finalURL != full && looksLikeMediaURL(finalURL) {
+			return finalURL, "", nil
+		}
+	}
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", "", err
@@ -5252,7 +5272,12 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 	if m := sniffPlayableURL(bodyStr); m != "" {
 		return m, "", nil
 	}
-	return "", "", fmt.Errorf("jiexi parse failed body=%s", bodyStr)
+	// keep short debug
+	bs := bodyStr
+	if len(bs) > 300 {
+		bs = bs[:300]
+	}
+	return "", "", fmt.Errorf("jiexi parse failed body=%s", bs)
 }
 
 func hasJSONKey(m map[string]interface{}, key string) bool {
