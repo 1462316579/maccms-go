@@ -2201,7 +2201,14 @@ func (c *AppApiController) AddScore(r *ghttp.Request) {
 		return
 	}
 	vodID := r.Get("vod_id").Int()
+	if vodID <= 0 {
+		vodID = r.Get("id").Int()
+	}
 	score := r.Get("score").Float64()
+	content := strings.TrimSpace(r.Get("content").String())
+	if content == "" {
+		content = strings.TrimSpace(r.Get("comment").String())
+	}
 	if vodID <= 0 || score < 1 || score > 10 {
 		c.writeAppJSON(r, 0, "参数错误", nil)
 		return

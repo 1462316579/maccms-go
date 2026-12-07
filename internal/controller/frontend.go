@@ -330,7 +330,33 @@ func recordToVod(rec gdb.Record) g.Map {
 	for k, v := range rec.Map() {
 		m[k] = v
 	}
+	normalizeVodAssetFields(m)
 	return m
+}
+
+func normalizeVodAssetFields(m g.Map) {
+	for _, key := range []string{"vod_pic", "vod_pic_thumb", "vod_pic_slide", "vod_pic_screenshot"} {
+		v := strings.TrimSpace(strAny(m[key]))
+		if v == "" {
+			continue
+		}
+		m[key] = normalizeWebAssetURL(v)
+	}
+}
+
+func normalizeWebAssetURL(raw string) string {
+	v := strings.TrimSpace(strings.ReplaceAll(raw, `\/`, "/"))
+	if v == "" {
+		return ""
+	}
+	lower := strings.ToLower(v)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "data:") || strings.HasPrefix(lower, "//") {
+		return v
+	}
+	if strings.HasPrefix(v, "/") {
+		return v
+	}
+	return "/" + v
 }
 
 func loadTypeListForMid(mid int) []g.Map {
