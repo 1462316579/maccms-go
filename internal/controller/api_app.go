@@ -1148,11 +1148,12 @@ func (c *AppApiController) Search(r *ghttp.Request) {
 	args := []interface{}{like}
 	if isAlpha {
 		if len(upper) == 1 {
-			where = "(vod_name LIKE ? OR vod_en LIKE ? OR vod_letter = ?)"
+			where = "(vod_name LIKE ? OR UPPER(vod_en) LIKE ? OR UPPER(vod_letter) = ?)"
 			args = []interface{}{like, upper + "%", upper}
 		} else {
-			where = "(vod_name LIKE ? OR vod_en LIKE ?)"
-			args = []interface{}{like, upper + "%"}
+			// Support multi-letter first-letter/pinyin prefix search (e.g. "XJ").
+			where = "(vod_name LIKE ? OR UPPER(vod_en) LIKE ? OR UPPER(vod_letter) = ?)"
+			args = []interface{}{like, upper + "%", string(upper[0])}
 		}
 	}
 
