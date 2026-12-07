@@ -40,10 +40,6 @@ var defaultDramaCategories = []struct {
 		Name: "漫剧", En: "manju",
 		Class: "玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻",
 	},
-	{
-		Name: "AI剧", En: "aiju",
-		Class: "玄幻,剧情,奇幻,科幻,冒险,动作,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻",
-	},
 }
 
 // legacyDramaSeedEn values were inserted by the first version of
@@ -719,7 +715,7 @@ func migrateDramaCategories(ctx context.Context, db gdb.DB, prefix string) error
 	return nil
 }
 
-// migrateDramaCategoriesV2 把旧版默认短剧分类转换成“真人剧/漫剧/AI剧”三类。
+// migrateDramaCategoriesV2 把旧版默认短剧分类转换成“真人剧/漫剧”两类。
 // 只会处理旧迁移写入的固定 type_en 或目标分类名，不会动用户自建分类。
 func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) error {
 	table := prefix + "type"
