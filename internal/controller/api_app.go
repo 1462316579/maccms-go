@@ -5034,42 +5034,60 @@ func looksLikeMediaURL(s string) bool {
 	return true
 }
 
-// resolveExternalJiexiURL looks up a fallback jiexi.php proxy URL from the
-// vodplayer config.  Priority: player-specific key > wildcard "*" key > empty.
+// resolveExternalJiexiURL looks up a parse/jiexi URL from user-configured player/source codes.
+// It supports all user-added codes (not hardcoded): vodplayer, artsource (novel), mangasource, vodserver.
+// Priority: exact code in each group > vodplayer wildcard "*".
 func resolveExternalJiexiURL(playerCode string) string {
 	cfgData := loadMaccmsConfig()
 	if cfgData == nil {
 		return ""
 	}
-	for _, group := range []string{"vodplayer"} {
-		players, ok := cfgData[group].(map[string]interface{})
-		if !ok {
-			continue
-		}
-		lookup := func(code string) string {
-			v, has := players[code]
-			if !has {
-				return ""
-			}
-			m, ok2 := v.(map[string]interface{})
-			if !ok2 {
-				return ""
-			}
-			for _, k := range []string{"parse_external_jiexi", "jiexi", "external_parse", "jx", "parse"} {
-				if u := strings.TrimSpace(gconv.String(m[k])); u != "" {
-					return u
-				}
-			}
+	lookupIn := func(group, code string) string {
+		items, ok := cfgData[group].(map[string]interface{})
+		if !ok || code == "" {
 			return ""
 		}
-		if playerCode != "" {
-			if u := lookup(playerCode); u != "" {
+		v, has := items[code]
+		if !has {
+			// case-insensitive fallback for user-added codes
+			lc := strings.ToLower(code)
+			for k, vv := range items {
+				if strings.ToLower(k) == lc {
+					v = vv
+					has = true
+					break
+				}
+			}
+		}
+		if !has {
+			return ""
+		}
+		m, ok2 := v.(map[string]interface{})
+		if !ok2 {
+			return ""
+		}
+		// For source/player entries with parse status field, only use when enabled.
+		if _, hasPS := m["ps"]; hasPS && gconv.Int(m["ps"]) != 1 {
+			return ""
+		}
+		for _, k := range []string{"parse", "parse_external_jiexi", "jiexi", "external_parse", "jx"} {
+			if u := strings.TrimSpace(gconv.String(m[k])); u != "" {
 				return u
 			}
 		}
-		if u := lookup("*"); u != "" {
-			return u
+		return ""
+	}
+	code := strings.TrimSpace(playerCode)
+	if code != "" {
+		for _, group := range []string{"vodplayer", "artsource", "mangasource", "vodserver"} {
+			if u := lookupIn(group, code); u != "" {
+				return u
+			}
 		}
+	}
+	// Wildcard fallback (vodplayer only) for legacy configs.
+	if u := lookupIn("vodplayer", "*"); u != "" {
+		return u
 	}
 	return ""
 }
