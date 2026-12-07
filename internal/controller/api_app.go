@@ -1191,11 +1191,6 @@ func (c *AppApiController) GetTypes(r *ghttp.Request) {
 	var list []interface{}
 	if err == nil {
 		for _, record := range records {
-			name := strings.TrimSpace(gconv.String(record["type_name"]))
-			// 短剧分类仅保留漫剧/AI剧
-			if typeMid == 13 && name != "漫剧" && name != "AI剧" {
-				continue
-			}
 			list = append(list, g.Map{
 				"type_id":   record["type_id"],
 				"type_name": record["type_name"],

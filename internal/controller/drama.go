@@ -264,16 +264,6 @@ func getDramaTypeTree() []g.Map {
 		OrderAsc("type_id").
 		All()
 
-	filtered := make(gdb.Result, 0, len(records))
-	for _, record := range records {
-		name := strings.TrimSpace(gconv.String(record["type_name"]))
-		if name != "漫剧" && name != "AI剧" {
-			continue
-		}
-		filtered = append(filtered, record)
-	}
-	records = filtered
-
 	items := make(map[int]g.Map, len(records))
 	rootIDs := make([]int, 0, len(records))
 	for _, record := range records {
