@@ -47,9 +47,28 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
+                        <label class="layui-form-label">解析模式：</label>
+                        <div class="layui-input-block">
+                            <input name="parse_mode" type="radio" value="0" title="解析" {{if ne (index .info "parse_mode") "1"}}checked {{end}}>
+                            <input name="parse_mode" type="radio" value="1" title="WebView嗅探" {{if eq (index .info "parse_mode") "1"}}checked {{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/vodplayer/api_url"}}：</label>
                         <div class="layui-input-block">
                             <input type="text" class="layui-input" value="{{index .info "parse"}}" placeholder="{{lang "admin/vodplayer/api_url_tip"}}" id="parse" name="parse">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">嗅探排除：</label>
+                        <div class="layui-input-block">
+                            <input type="text" class="layui-input" value="{{index .info "exclude"}}" placeholder="例如 m3u8.pw" id="exclude" name="exclude">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">嗅探规则：</label>
+                        <div class="layui-input-block">
+                            <textarea name="conditions" cols="" style="height:80px;min-height:80px;" class="layui-textarea" placeholder='{"m3u8":".m3u8","mp4":".mp4"}'>{{index .info "conditions"}}</textarea>
                         </div>
                     </div>
                     <div class="layui-form-item">
