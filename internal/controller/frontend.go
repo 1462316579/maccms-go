@@ -118,6 +118,17 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 				renderFront(r, fallbackTheme, "index/index", data)
 				return
 			}
+			// No frontend theme installed: show a simple built-in home page.
+			r.Response.WriteHeader(200)
+			r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			name := "MacCMS"
+			if sm, ok := data["site"].(map[string]interface{}); ok {
+				if v, _ := sm["site_name"].(string); strings.TrimSpace(v) != "" {
+					name = v
+				}
+			}
+			r.Response.Write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + template.HTMLEscapeString(name) + "</title></head><body style=\"font-family:sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f6f7fb;margin:0\"><div style=\"text-align:center;padding:24px\"><h1 style=\"margin:0 0 12px;font-size:28px;color:#222\">" + template.HTMLEscapeString(name) + "</h1><p style=\"margin:0;color:#666\">站点已启动，但未安装前端模板。请在后台安装/启用模板。</p></div></body></html>")
+			return
 		}
 		// Closed page fallback: avoid hard 404 when theme misses public/closed.
 		if pageRel == "public/closed" {
@@ -131,7 +142,7 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 					}
 				}
 			}
-			r.Response.Write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + title + "</title></head><body style=\"font-family:sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f6f7fb;margin:0\"><div style=\"text-align:center;padding:24px\"><h1 style=\"margin:0 0 12px;font-size:28px;color:#222\">站点暂时关闭</h1><p style=\"margin:0;color:#666\">网站维护中，请稍后访问。</p></div></body></html>")
+			r.Response.Write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + template.HTMLEscapeString(title) + "</title></head><body style=\"font-family:sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f6f7fb;margin:0\"><div style=\"text-align:center;padding:24px\"><h1 style=\"margin:0 0 12px;font-size:28px;color:#222\">站点暂时关闭</h1><p style=\"margin:0;color:#666\">网站维护中，请稍后访问。</p></div></body></html>")
 			return
 		}
 		r.Response.WriteStatus(404)
