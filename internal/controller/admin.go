@@ -3393,7 +3393,7 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 		}
 		info["interval_hour"] = sec / 3600
 		info["interval_minute"] = (sec % 3600) / 60
-		RenderAdminTpl(r, "admin/timming/info.html", g.Map{"info": info, "title": "调度任务"})
+		RenderAdminTpl(r, "admin/timming/info.html", g.Map{"info": info, "title": "自动任务"})
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -3411,7 +3411,7 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 	}
 	RenderAdminTpl(r, "admin/timming/index.html", g.Map{
 		"list":  timmingRows(),
-		"title": "调度任务",
+		"title": "自动任务",
 	})
 }
 

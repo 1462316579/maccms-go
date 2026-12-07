@@ -166,7 +166,7 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "微信对接配置", "controller": "system", "action": "configweixin"},
 			{"show": 1, "name": "邮件与短信", "controller": "system", "action": "configemail"},
 			{"show": 1, "name": "短信发送配置", "controller": "system", "action": "configsms"},
-			{"show": 1, "name": "调度任务", "controller": "timming", "action": "index"},
+			{"show": 1, "name": "自动任务", "controller": "timming", "action": "index"},
 			{"show": 0, "name": "--定时任务信息维护", "controller": "timming", "action": "info"},
 			{"show": 0, "name": "--定时任务删除", "controller": "timming", "action": "del"},
 			{"show": 0, "name": "--定时任务状态", "controller": "timming", "action": "field"},
