@@ -1646,7 +1646,9 @@ func (c *AdminController) ConfigCollect(r *ghttp.Request) {
 			cfgData = g.Map{}
 		}
 
-		cfgData["collect"] = mergeCollectPostConfig(r, gconv.Map(cfgData["collect"]))
+		collectMap := mergeCollectPostConfig(r, gconv.Map(cfgData["collect"]))
+		collectMap["_rules_v2"] = "1"
+		cfgData["collect"] = collectMap
 
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
@@ -1991,6 +1993,7 @@ func ensureSectionDefaults(rootMap g.Map, sections []string, defaults []string) 
 }
 
 func ensureCollectDefaults(rootMap g.Map) {
+	forceDefaults := gconv.String(rootMap["_rules_v2"]) != "1"
 	for _, section := range collectSections {
 		if _, has := rootMap[section]; !has {
 			rootMap[section] = g.Map{}
@@ -2021,6 +2024,10 @@ func ensureCollectDefaults(rootMap g.Map) {
 			def := rules[key]
 			val, _ := sectionMap[key].(string)
 			val = strings.TrimSpace(val)
+			if forceDefaults {
+				sectionMap[key] = def
+				return
+			}
 			if val == "" {
 				sectionMap[key] = def
 				return
