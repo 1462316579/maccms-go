@@ -4971,6 +4971,14 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		writeResp(200, "直链透传", urlStr)
 		return
 	}
+	originalURL := urlStr
+	// If the incoming URL is itself a parse-API URL (not a media file), try fetching it directly first.
+	if looksLikeParseAPIURL(originalURL) {
+		if resolved, content, err := fetchParseAPIResponse(originalURL); err == nil && (resolved != "" || content != "") {
+			writeResp(200, "解析成功", resolved, content)
+			return
+		}
+	}
 	// If the incoming URL is itself a parse-API URL (not a media file), extract the embedded target
 	// to avoid double-wrapping when proxying to the configured jiexi endpoint.
 	if embedded := extractEmbeddedParseTarget(urlStr); embedded != "" && embedded != urlStr {
@@ -5042,13 +5050,111 @@ func resolveReaderParseURL(sourceCode string, mid int) string {
 	return strings.TrimSpace(gconv.String(entry["parse"]))
 }
 
+func looksLikeParseAPIURL(s string) bool {
+	raw := strings.TrimSpace(s)
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || looksLikeMediaURL(raw) {
+		return false
+	}
+	lower := strings.ToLower(raw)
+	return (strings.Contains(lower, "url=") || strings.Contains(lower, "jx=")) &&
+		(strings.Contains(lower, "/api") || strings.Contains(lower, "parse") || strings.Contains(lower, "jiexi") || strings.Contains(lower, "key="))
+}
+
+func fetchParseAPIResponse(full string) (string, string, error) {
+	client := &http.Client{Timeout: 25 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, full, nil)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36")
+	req.Header.Set("Accept", "application/json, */*")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalURL := resp.Request.URL.String()
+		if finalURL != "" && finalURL != full && looksLikeMediaURL(finalURL) {
+			return finalURL, "", nil
+		}
+	}
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", "", err
+	}
+	// reuse parse logic
+	return parseJiexiBody(b)
+}
+
+func parseJiexiBody(b []byte) (string, string, error) {
+	var out map[string]interface{}
+	if err := json.Unmarshal(b, &out); err == nil {
+		code := gconv.Int(out["code"])
+		urlVal := strings.TrimSpace(gconv.String(out["url"]))
+		if urlVal == "" {
+			urlVal = strings.TrimSpace(gconv.String(out["play_url"]))
+		}
+		contentVal := strings.TrimSpace(gconv.String(out["content"]))
+		if contentVal == "" {
+			contentVal = strings.TrimSpace(gconv.String(out["text"]))
+		}
+		if urlVal == "" || contentVal == "" {
+			if dataMap, ok := out["data"].(map[string]interface{}); ok {
+				if urlVal == "" {
+					urlVal = strings.TrimSpace(gconv.String(dataMap["url"]))
+					if urlVal == "" {
+						urlVal = strings.TrimSpace(gconv.String(dataMap["play_url"]))
+					}
+				}
+				if contentVal == "" {
+					contentVal = strings.TrimSpace(gconv.String(dataMap["content"]))
+					if contentVal == "" {
+						contentVal = strings.TrimSpace(gconv.String(dataMap["text"]))
+					}
+				}
+			} else if dataStr := strings.TrimSpace(gconv.String(out["data"])); dataStr != "" && dataStr != "<nil>" {
+				if strings.HasPrefix(dataStr, "http") || strings.HasPrefix(dataStr, "//") {
+					if urlVal == "" {
+						urlVal = dataStr
+					}
+				} else if contentVal == "" && (strings.Contains(dataStr, "<") || strings.Contains(dataStr, "\n")) {
+					contentVal = dataStr
+				}
+			}
+		}
+		okCode := code == 200 || code == 1 || code == 0
+		if (urlVal != "" || contentVal != "") && (okCode || !hasJSONKey(out, "code")) {
+			return urlVal, contentVal, nil
+		}
+		msg := strings.ToLower(strings.TrimSpace(gconv.String(out["msg"])))
+		if (urlVal != "" || contentVal != "") && (msg == "success" || msg == "ok" || msg == "") {
+			return urlVal, contentVal, nil
+		}
+	}
+	bodyStr := strings.TrimSpace(string(b))
+	if strings.HasPrefix(bodyStr, "http://") || strings.HasPrefix(bodyStr, "https://") || strings.HasPrefix(bodyStr, "//") {
+		return bodyStr, "", nil
+	}
+	if m := sniffPlayableURL(bodyStr); m != "" {
+		return m, "", nil
+	}
+	bs := bodyStr
+	if len(bs) > 300 {
+		bs = bs[:300]
+	}
+	return "", "", fmt.Errorf("jiexi parse failed body=%s", bs)
+}
+
 func extractEmbeddedParseTarget(s string) string {
-	u, err := url.Parse(strings.TrimSpace(s))
+	raw := strings.TrimSpace(s)
+	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return ""
 	}
-	lower := strings.ToLower(s)
-	if looksLikeMediaURL(s) {
+	lower := strings.ToLower(raw)
+	if looksLikeMediaURL(raw) {
 		return ""
 	}
 	// only unwrap obvious parse/api endpoints
@@ -5058,9 +5164,21 @@ func extractEmbeddedParseTarget(s string) string {
 	if !(strings.Contains(lower, "/api") || strings.Contains(lower, "parse") || strings.Contains(lower, "jiexi") || strings.Contains(lower, "key=")) {
 		return ""
 	}
-	for _, k := range []string{"url", "jx", "u"} {
-		if v := strings.TrimSpace(u.Query().Get(k)); v != "" {
-			return v
+	// Parse raw query manually to avoid '+' being decoded as space.
+	for _, part := range strings.Split(u.RawQuery, "&") {
+		for _, k := range []string{"url", "jx", "u"} {
+			prefix := k + "="
+			if strings.HasPrefix(part, prefix) {
+				v := strings.TrimSpace(strings.TrimPrefix(part, prefix))
+				if v == "" {
+					continue
+				}
+				// keep original encoding as-is; do not turn '+' into space
+				if decoded, err := url.QueryUnescape(strings.ReplaceAll(v, "+", "%2B")); err == nil && strings.TrimSpace(decoded) != "" {
+					return strings.TrimSpace(decoded)
+				}
+				return v
+			}
 		}
 	}
 	return ""
@@ -5217,67 +5335,7 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	var out map[string]interface{}
-	if err := json.Unmarshal(b, &out); err == nil {
-		code := gconv.Int(out["code"])
-		urlVal := strings.TrimSpace(gconv.String(out["url"]))
-		if urlVal == "" {
-			urlVal = strings.TrimSpace(gconv.String(out["play_url"]))
-		}
-		contentVal := strings.TrimSpace(gconv.String(out["content"]))
-		if contentVal == "" {
-			contentVal = strings.TrimSpace(gconv.String(out["text"]))
-		}
-		// common nested shapes: {data:{url:...}} / {data:"..."}
-		if urlVal == "" || contentVal == "" {
-			if dataMap, ok := out["data"].(map[string]interface{}); ok {
-				if urlVal == "" {
-					urlVal = strings.TrimSpace(gconv.String(dataMap["url"]))
-					if urlVal == "" {
-						urlVal = strings.TrimSpace(gconv.String(dataMap["play_url"]))
-					}
-				}
-				if contentVal == "" {
-					contentVal = strings.TrimSpace(gconv.String(dataMap["content"]))
-					if contentVal == "" {
-						contentVal = strings.TrimSpace(gconv.String(dataMap["text"]))
-					}
-				}
-			} else if dataStr := strings.TrimSpace(gconv.String(out["data"])); dataStr != "" && dataStr != "<nil>" {
-				if strings.HasPrefix(dataStr, "http") || strings.HasPrefix(dataStr, "//") {
-					if urlVal == "" {
-						urlVal = dataStr
-					}
-				} else if contentVal == "" && (strings.Contains(dataStr, "<") || strings.Contains(dataStr, "\n")) {
-					contentVal = dataStr
-				}
-			}
-		}
-		okCode := code == 200 || code == 1 || code == 0
-		if (urlVal != "" || contentVal != "") && (okCode || !hasJSONKey(out, "code")) {
-			return urlVal, contentVal, nil
-		}
-		// Some APIs use "success"/"msg" without numeric code.
-		msg := strings.ToLower(strings.TrimSpace(gconv.String(out["msg"])))
-		if (urlVal != "" || contentVal != "") && (msg == "success" || msg == "ok" || msg == "") {
-			return urlVal, contentVal, nil
-		}
-	}
-	// Plain-text URL response.
-	bodyStr := strings.TrimSpace(string(b))
-	if strings.HasPrefix(bodyStr, "http://") || strings.HasPrefix(bodyStr, "https://") || strings.HasPrefix(bodyStr, "//") {
-		return bodyStr, "", nil
-	}
-	// 尝试从 JSON/HTML 中提取可播放媒体地址（兼容非标准解析接口返回）
-	if m := sniffPlayableURL(bodyStr); m != "" {
-		return m, "", nil
-	}
-	// keep short debug
-	bs := bodyStr
-	if len(bs) > 300 {
-		bs = bs[:300]
-	}
-	return "", "", fmt.Errorf("jiexi parse failed body=%s", bs)
+	return parseJiexiBody(b)
 }
 
 func hasJSONKey(m map[string]interface{}, key string) bool {
