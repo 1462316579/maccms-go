@@ -15,22 +15,11 @@
 .tm-badge { display:inline-block; font-size:11px; padding:1px 6px; border-radius:3px; margin-left:6px; vertical-align:middle; }
 .tm-badge.active { background:#5FB878; color:#fff; }
 .tm-badge.off { background:#FF5722; color:#fff; }
-.tm-switch { float:right; }
 </style>
 <div class="page-container p10">
     <div class="tm-toolbar">
         <input type="hidden" id="tmToken" name="__token__" value="{{.Request.token}}">
-        <a href="{{url "template/index"}}" class="layui-btn layui-btn-primary">模板管理</a>
-        <a href="{{url "template/ads"}}" class="layui-btn layui-btn-primary">广告位管理</a>
-        <a href="{{url "template/wizard"}}" class="layui-btn layui-btn-primary">标签向导</a>
-        <a href="{{url "tpl_config/theme"}}" class="layui-btn layui-btn-primary">主题配置</a>
-        <span style="flex:1"></span>
         <span style="color:#999;font-size:12px">当前启用：<b>{{.active_dir}}</b></span>
-        {{if .frontend_open}}
-        <button type="button" class="layui-btn layui-btn-danger" id="btnSiteOff">关闭前端</button>
-        {{else}}
-        <button type="button" class="layui-btn layui-btn-normal" id="btnSiteOn">开启前端</button>
-        {{end}}
     </div>
 
     <div class="tm-grid">
@@ -50,9 +39,6 @@
                 <div class="tm-actions">
                     {{if and (index . "Enabled") (not (index . "Active"))}}<button class="layui-btn layui-btn-xs layui-btn-normal btn-enable" data-dir="{{index . "Dir"}}">启用</button>{{end}}
                     {{if and (index . "Active") (index . "Enabled")}}<button class="layui-btn layui-btn-xs layui-btn-warm btn-disable" data-dir="{{index . "Dir"}}">停用</button>{{else if index . "Enabled"}}<button class="layui-btn layui-btn-xs btn-disable" data-dir="{{index . "Dir"}}">停用</button>{{else}}<button class="layui-btn layui-btn-xs layui-btn-normal btn-enable" data-dir="{{index . "Dir"}}">启用</button>{{end}}
-                    <a class="layui-btn layui-btn-xs layui-btn-primary" href="{{url "template/index"}}?browse={{index . "Dir"}}">文件</a>
-                    <a class="layui-btn layui-btn-xs" href="{{url "template/ads"}}">广告</a>
-                    <a class="layui-btn layui-btn-xs" href="{{url "tpl_config/theme"}}?theme={{index . "Dir"}}">主题配置</a>
                 </div>
             </div>
         </div>
@@ -74,8 +60,6 @@ layui.use(['layer','jquery'], function () {
     }
     $('.btn-enable').on('click', function(){ post('{{url "template/enable"}}', {dir: $(this).data('dir'), action:'enable'}); });
     $('.btn-disable').on('click', function(){ post('{{url "template/enable"}}', {dir: $(this).data('dir'), action:'disable'}); });
-    $('#btnSiteOn').on('click', function(){ post('{{url "template/site_switch"}}', {open:'1'}); });
-    $('#btnSiteOff').on('click', function(){ layer.confirm('确定关闭前端吗？访问前台将显示站点关闭页。', function(i){ layer.close(i); post('{{url "template/site_switch"}}', {open:'0'}); }); });
 });
 </script>
 </body></html>
