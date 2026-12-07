@@ -1,0 +1,38 @@
+{{template "public/head" .}}
+<div class="container">
+  <section class="module detail-box">
+    <div class="detail-poster">
+      <img class="detail-img" src="{{index .info "vod_pic"}}" alt="{{index .info "vod_name"}}">
+    </div>
+    <div class="detail-info">
+      <h1 class="detail-title">{{index .info "vod_name"}}</h1>
+      <p class="detail-line"><span class="label">状态：</span>{{index .info "vod_remarks"}}</p>
+      <p class="detail-line"><span class="label">分类：</span>{{index .info "type_name"}}</p>
+      <p class="detail-line"><span class="label">年份：</span>{{index .info "vod_year"}}</p>
+      <p class="detail-line"><span class="label">地区：</span>{{index .info "vod_area"}}</p>
+      <p class="detail-line"><span class="label">导演：</span>{{index .info "vod_director"}}</p>
+      <p class="detail-line"><span class="label">主演：</span>{{index .info "vod_actor"}}</p>
+      <p class="detail-line"><span class="label">简介：</span>{{index .info "vod_blurb"}}</p>
+      {{if .play_urls}}
+      <div class="detail-actions">
+        <a class="btn-play" href="{{index (index .play_urls 0) "url"}}">立即播放</a>
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="module">
+    <div class="module-heading"><h2 class="module-title"><span class="title-text">播放列表</span></h2></div>
+    <div class="play-list">
+      {{range .play_urls}}
+      <a class="play-item" href="{{index . "url"}}">{{index . "name"}}</a>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="module">
+    <div class="module-heading"><h2 class="module-title"><span class="title-text">剧情介绍</span></h2></div>
+    <div class="detail-content">{{index .info "vod_content"}}</div>
+  </section>
+</div>
+{{template "public/foot" .}}

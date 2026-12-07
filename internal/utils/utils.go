@@ -193,7 +193,7 @@ func Lang(key string) string {
 		"menu/system":               "系统设置",
 		"menu/base":                 "基础管理",
 		"menu/vod":                  "视频管理",
-		"menu/art":                  "小说管理",
+		"menu/art":                  "小说数据",
 		"menu/website":              "网址管理",
 		"menu/users":                "用户管理",
 		"menu/template":             "模板管理",

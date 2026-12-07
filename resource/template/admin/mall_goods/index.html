@@ -41,7 +41,6 @@
                 <th>{{lang "mall/goods_name"}}</th>
                 <th width="130">{{lang "mall/goods_type"}}</th>
                 <th width="90">{{lang "points"}}</th>
-                <th width="80">{{lang "mall/stock"}}</th>
                 <th width="80">{{lang "sort"}}</th>
                 <th width="90">{{lang "status"}}</th>
                 <th width="150">{{lang "time"}}</th>
@@ -55,7 +54,6 @@
                 <td>{{$vo.mall_goods_name}}</td>
                 <td>{{$vo.mall_goods_type}}</td>
                 <td>{{index $vo "mall_goods_points"}}</td>
-                <td>{{index $vo "mall_goods_stock"}}</td>
                 <td>{{index $vo "mall_goods_sort"}}</td>
                 <td><input type="checkbox" name="status" {{if eq (toint (index $vo "mall_goods_status")) 1}}checked {{end}} value="{{index $vo "mall_goods_status"}}" lay-skin="switch" lay-filter="switchStatus" lay-text="{{lang "open"}}|{{lang "close"}}" data-href=""></td>
                 <td>{{$vo.mall_goods_time}}</td>

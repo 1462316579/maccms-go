@@ -153,9 +153,16 @@ func (c *UserController) Save(r *ghttp.Request) {
 
 	tableName := cfg.Database.Prefix + "user"
 
-	userName := r.Get("user_name").String()
+	userName := strings.TrimSpace(r.Get("user_name").String())
 	if userName == "" {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "用户名不能为空"})
+		return
+	}
+
+	// A frontend username must not collide with an administrator account.
+	adminDuplicate := db.Model(baseTableName("admin")).Where("admin_name", userName)
+	if count, countErr := adminDuplicate.Count(); countErr == nil && count > 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "账号已存在"})
 		return
 	}
 
@@ -185,12 +192,25 @@ func (c *UserController) Save(r *ghttp.Request) {
 		// Update status
 		updateData["user_status"] = r.Get("user_status").Int()
 
+		// Do not rename a frontend user onto another user or admin name.
+		userDuplicate := db.Model(tableName).Where("user_name", userName).Where("user_id <> ?", id)
+		if count, countErr := userDuplicate.Count(); countErr == nil && count > 0 {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "用户名已存在"})
+			return
+		}
+		updateData["user_name"] = userName
+
 		pwd := r.Get("user_pwd").String()
 		if pwd != "" {
 			updateData["user_pwd"] = utils.Md5Hash(pwd)
 		}
 		_, err = db.Model(tableName).Where("user_id", id).Data(updateData).Update()
 	} else {
+		userDuplicate := db.Model(tableName).Where("user_name", userName)
+		if count, countErr := userDuplicate.Count(); countErr == nil && count > 0 {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "用户名已存在"})
+			return
+		}
 		pwd := r.Get("user_pwd").String()
 		if pwd == "" {
 			pwd = "123456"

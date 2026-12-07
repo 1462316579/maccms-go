@@ -250,38 +250,23 @@ func (c *ApiController) ApiArtList(r *ghttp.Request) {
 }
 
 func (c *ApiController) ApiTypeList(r *ghttp.Request) {
-	data := g.Map{
-		"list": make([]g.Map, 0),
-	}
-
+	data := g.Map{"list": make([]g.Map, 0)}
+	mid := r.Get("mid").Int()
+	if mid <= 0 { mid = 1 }
 	if utils.IsInstalled() {
 		db, err := service.GetDB()
 		if err == nil && db != nil {
-			cfg := config.GetInstance()
-			tableName := cfg.Database.Prefix + "type"
-
-			records, err := db.Model(tableName).
-				Where("type_mid", 1).
-				OrderAsc("type_id").
-				All()
+			tableName := typeTableByMid(mid)
+			records, err := db.Model(tableName).Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id").All()
 			if err == nil {
 				var list []g.Map
 				for _, record := range records {
-					item := g.Map{
-						"id":   record["type_id"],
-						"name": record["type_name"],
-					}
-					children, err := db.Model(tableName).
-						Where("type_pid", record["type_id"]).
-						OrderAsc("type_id").
-						All()
+					item := g.Map{"id": record["type_id"], "name": record["type_name"], "type_mid": mid}
+					children, err := db.Model(tableName).Where("type_pid", record["type_id"]).OrderAsc("type_sort").OrderAsc("type_id").All()
 					if err == nil && len(children) > 0 {
 						var childList []g.Map
 						for _, child := range children {
-							childList = append(childList, g.Map{
-								"id":   child["type_id"],
-								"name": child["type_name"],
-							})
+							childList = append(childList, g.Map{"id": child["type_id"], "name": child["type_name"], "type_mid": mid})
 						}
 						item["children"] = childList
 					}
@@ -291,7 +276,6 @@ func (c *ApiController) ApiTypeList(r *ghttp.Request) {
 			}
 		}
 	}
-
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "success", "data": data})
 }
 

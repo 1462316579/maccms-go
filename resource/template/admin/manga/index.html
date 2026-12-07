@@ -7,7 +7,6 @@
             <form class="layui-form " method="post" action="{{url "data"}}">
                 <input type="hidden" value="{{.param.select}}" name="select">
                 <input type="hidden" value="{{.param.input}}" name="input">
-                <input type="hidden" name="recycle" value="{{index .param "recycle"}}">
                 <input type="hidden" name="repeat" value="{{index .param "repeat"}}">
                 <input type="hidden" name="url" value="{{index .param "url"}}">
                 <input type="hidden" name="points" value="{{index .param "points"}}">
@@ -27,7 +26,6 @@
                 <div class="layui-input-inline w150">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
-                        <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
                         <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
                     </select>
                 </div>
@@ -80,12 +78,6 @@
         </div>
 
         <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
-            {{if eq (toint .param.recycle) 1}}
-            <a href="{{url "data"}}" class="layui-btn layui-btn-primary">{{lang "admin/recycle/back_list"}}</a>
-            <a data-href="{{url "del"}}?restore=1" class="layui-btn layui-btn-normal j-page-btns confirm">{{lang "recycle_restore"}}</a>
-            <a data-href="{{url "del"}}?purge=1" class="layui-btn layui-btn-danger j-page-btns confirm">{{lang "recycle_purge"}}</a>
-            {{else}}
-            <a href="{{url "data"}}?recycle=1" class="layui-btn layui-btn-primary">{{lang "admin/recycle/bin"}}</a>
             <a data-href="{{url "info"}}" data-full="1" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
             <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
             <a data-href="{{url "index/select"}}?tab=manga&col=type_id&tpl=select_type&url=manga/field" data-width="270" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "type"}}</a>
@@ -97,7 +89,7 @@
             <a class="layui-btn layui-btn-primary j-iframe" data-checkbox="true" data-href="{{url "make/make?ac=info&tab=manga"}}" href="javascript:;" title="{{lang "make_page"}}"><i class="layui-icon">&#xe620;</i>{{lang "make_page"}}</a>
             {{if eq (toint .param.select) 1}}
             <a data-href="" onclick="parent.onSelectResult('{{.param.input}}', $('.checkbox-ids:checked'))" class="layui-btn layui-btn-normal">{{lang "select_return"}}</a>
-            {{end}}
+
             {{if ne (index .param "repeat") ""}}
             <a data-href="{{url "del"}}?repeat=1&retain=min" data-checkbox="no" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del_auto_keep_min"}}</a>
             <a data-href="{{url "del"}}?repeat=1&retain=max" data-checkbox="no" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del_auto_keep_max"}}</a>
@@ -129,7 +121,7 @@
             <tr>
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "manga_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "manga_id"}}</td>
-                <td>[{{$vo.type.type_name}}] <a target="_blank" class="layui-badge-rim " href="#">{{$vo.manga_name}}</a> {{if eq (toint $vo.manga_status) 0}} <span class="layui-badge">{{lang "reviewed_not"}}</span>{{end}} {{if eq (toint $vo.manga_lock) 1}} <span class="layui-badge">{{lang "lock"}}</span>{{end}}</td>
+                <td>[{{$vo.type.type_name}}] <a target="_blank" class="layui-badge-rim " href="#">{{$vo.manga_name}}</a> {{if eq (toint $vo.manga_status) 0}}{{end}} {{if eq (toint $vo.manga_lock) 1}} <span class="layui-badge">{{lang "lock"}}</span>{{end}}</td>
                 <td>{{index $vo "manga_hits"}}</td>
                 <td>{{index $vo "manga_score"}}</td>
                 <td><a data-href="{{url "index/select"}}?tab=manga&col=manga_level&tpl=select_level&url=manga/field&ids={{index $vo "manga_id"}}" data-width="270" data-height="100" class="j-select"><span class="layui-badge layui-bg-orange">{{index $vo "manga_level"}}</span></a></td>
@@ -137,13 +129,8 @@
                 <td>{{$vo.manga_author}}</td>
                 <td>{{$vo.manga_time}}</td>
                 <td>
-                    {{if eq (toint $.param.recycle) 1}}
-                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{$vo.manga_id}}&restore=1" href="javascript:;" title="{{lang "recycle_restore"}}">{{lang "recycle_restore"}}</a>
-                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{$vo.manga_id}}&purge=1" href="javascript:;" title="{{lang "recycle_purge"}}">{{lang "recycle_purge"}}</a>
-                    {{else}}
                     <a class="layui-badge-rim j-iframe" data-full="1" data-href="{{url "info"}}?id={{$vo.manga_id}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
                     <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{$vo.manga_id}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
-                    {{end}}
                 </td>
             </tr>
             {{end}}

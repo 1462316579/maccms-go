@@ -724,9 +724,17 @@ func (c *ApiController) ApiVodGetPlayInfo(r *ghttp.Request) {
 			if err == nil && record != nil {
 				playList := parsePlayList(record["vod_play_from"].String(), record["vod_play_url"].String())
 				result["play_list"] = playList
+				result["players"] = loadPlayerConfigMap()
 
 				if sid > 0 && sid <= len(playList) {
 					source := playList[sid-1]
+					from := fmt.Sprint(source["from"])
+					result["from"] = from
+					if pc, ok := loadPlayerConfigMap()[from]; ok {
+						result["player"] = pc
+						result["parse"] = pc["parse"]
+						result["ps"] = pc["ps"]
+					}
 					if episodes, ok := source["episodes"].([]g.Map); ok {
 						if nid > 0 && nid <= len(episodes) {
 							ep := episodes[nid-1]

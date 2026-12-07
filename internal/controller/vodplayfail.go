@@ -78,18 +78,18 @@ func (c *VodPlayFailController) Index(r *ghttp.Request) {
 		vid := rec["vod_id"].String()
 		playFrom := rec["play_from"].String()
 		list = append(list, g.Map{
-			"fail_id":       rec["fail_id"].String(),
-			"vod_id":        vid,
-			"vod_sid":       rec["vod_sid"].String(),
-			"vod_nid":       rec["vod_nid"].String(),
-			"play_from":     playFrom,
-			"from_name":     playerMap[playFrom],
-			"vod_name":      rec["vod_name"].String(),
-			"fail_count":    rec["fail_count"].String(),
-			"switch_count":  rec["switch_count"].String(),
-			"last_fail_ip":  rec["last_fail_ip"].String(),
+			"fail_id":        rec["fail_id"].String(),
+			"vod_id":         vid,
+			"vod_sid":        rec["vod_sid"].String(),
+			"vod_nid":        rec["vod_nid"].String(),
+			"play_from":      playFrom,
+			"from_name":      playerMap[playFrom],
+			"vod_name":       rec["vod_name"].String(),
+			"fail_count":     rec["fail_count"].String(),
+			"switch_count":   rec["switch_count"].String(),
+			"last_fail_ip":   rec["last_fail_ip"].String(),
 			"last_fail_time": utils.FormatTime(rec["last_fail_time"].Int64()),
-			"vod_link":      "",
+			"vod_link":       "",
 		})
 	}
 

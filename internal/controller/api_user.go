@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -34,6 +35,13 @@ func ipToLong(ipStr string) int64 {
 		result = result*256 + n
 	}
 	return result
+}
+
+func longToIp(n int64) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d.%d", (n>>24)&0xff, (n>>16)&0xff, (n>>8)&0xff, n&0xff)
 }
 
 // ApiUserLogin 用户登录
@@ -142,6 +150,10 @@ func (c *ApiController) ApiUserRegister(r *ghttp.Request) {
 	count, _ := db.Model(tableName).Where("user_name", userName).Count()
 	if count > 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "用户名已存在"})
+		return
+	}
+	if adminCount, _ := db.Model(cfg.Database.Prefix+"admin").Where("admin_name", userName).Count(); adminCount > 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "账号已存在"})
 		return
 	}
 

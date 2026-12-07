@@ -907,37 +907,217 @@ CREATE TABLE `{prefix}topic` (
 ) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8 ;
 
 -- ----------------------------
--- Table structure for mac_type
+-- Table structure for module type tables (each module has independent type IDs)
 -- ----------------------------
-DROP TABLE IF EXISTS `{prefix}type`;
-CREATE TABLE `{prefix}type` (
+DROP TABLE IF EXISTS `{prefix}vod_type`;
+CREATE TABLE `{prefix}vod_type` (
   `type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,
-  `type_name` varchar(60) NOT NULL DEFAULT '' ,
-  `type_en` varchar(60) NOT NULL DEFAULT '' ,
-  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0' ,
-  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '1' ,
-  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0' ,
-  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1' ,
-  `type_tpl` varchar(30) NOT NULL DEFAULT '' ,
+  `type_name` varchar(60) NOT NULL DEFAULT '',
+  `type_en` varchar(60) NOT NULL DEFAULT '',
+  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '1',
+  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',
+  `type_tpl` varchar(30) NOT NULL DEFAULT '',
   `type_tpl_list` varchar(30) NOT NULL DEFAULT '',
-  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '' ,
-  `type_tpl_play` varchar(30) NOT NULL DEFAULT '' ,
-  `type_tpl_down` varchar(30) NOT NULL DEFAULT '' ,
-  `type_key` varchar(255) NOT NULL DEFAULT '' ,
-  `type_des` varchar(255) NOT NULL DEFAULT '' ,
-  `type_title` varchar(255) NOT NULL DEFAULT '' ,
+  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_play` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_down` varchar(30) NOT NULL DEFAULT '',
+  `type_key` varchar(255) NOT NULL DEFAULT '',
+  `type_des` varchar(255) NOT NULL DEFAULT '',
+  `type_title` varchar(255) NOT NULL DEFAULT '',
   `type_union` varchar(255) NOT NULL DEFAULT '',
   `type_extend` text NOT NULL,
-  `type_logo`  VARCHAR( 255 )  NOT NULL DEFAULT  '',
-  `type_pic`  VARCHAR( 1024 )  NOT NULL DEFAULT  '',
-  `type_jumpurl`  VARCHAR( 150 )  NOT NULL DEFAULT  '',
+  `type_logo` varchar(255) NOT NULL DEFAULT '',
+  `type_pic` varchar(1024) NOT NULL DEFAULT '',
+  `type_jumpurl` varchar(150) NOT NULL DEFAULT '',
   PRIMARY KEY (`type_id`),
-  KEY `type_sort` (`type_sort`) USING BTREE,
-  KEY `type_pid` (`type_pid`) USING BTREE,
+  KEY `type_sort` (`type_sort`),
+  KEY `type_pid` (`type_pid`),
   KEY `type_name` (`type_name`),
   KEY `type_en` (`type_en`),
   KEY `type_mid` (`type_mid`)
-) ENGINE=MyISAM AUTO_INCREMENT=21 DEFAULT CHARSET=utf8 ;
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS `{prefix}art_type`;
+CREATE TABLE `{prefix}art_type` (
+  `type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,
+  `type_name` varchar(60) NOT NULL DEFAULT '',
+  `type_en` varchar(60) NOT NULL DEFAULT '',
+  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '2',
+  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',
+  `type_tpl` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_list` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_play` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_down` varchar(30) NOT NULL DEFAULT '',
+  `type_key` varchar(255) NOT NULL DEFAULT '',
+  `type_des` varchar(255) NOT NULL DEFAULT '',
+  `type_title` varchar(255) NOT NULL DEFAULT '',
+  `type_union` varchar(255) NOT NULL DEFAULT '',
+  `type_extend` text NOT NULL,
+  `type_logo` varchar(255) NOT NULL DEFAULT '',
+  `type_pic` varchar(1024) NOT NULL DEFAULT '',
+  `type_jumpurl` varchar(150) NOT NULL DEFAULT '',
+  PRIMARY KEY (`type_id`),
+  KEY `type_sort` (`type_sort`),
+  KEY `type_pid` (`type_pid`),
+  KEY `type_name` (`type_name`),
+  KEY `type_en` (`type_en`),
+  KEY `type_mid` (`type_mid`)
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS `{prefix}actor_type`;
+CREATE TABLE `{prefix}actor_type` (
+  `type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,
+  `type_name` varchar(60) NOT NULL DEFAULT '',
+  `type_en` varchar(60) NOT NULL DEFAULT '',
+  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '8',
+  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',
+  `type_tpl` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_list` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_play` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_down` varchar(30) NOT NULL DEFAULT '',
+  `type_key` varchar(255) NOT NULL DEFAULT '',
+  `type_des` varchar(255) NOT NULL DEFAULT '',
+  `type_title` varchar(255) NOT NULL DEFAULT '',
+  `type_union` varchar(255) NOT NULL DEFAULT '',
+  `type_extend` text NOT NULL,
+  `type_logo` varchar(255) NOT NULL DEFAULT '',
+  `type_pic` varchar(1024) NOT NULL DEFAULT '',
+  `type_jumpurl` varchar(150) NOT NULL DEFAULT '',
+  PRIMARY KEY (`type_id`),
+  KEY `type_sort` (`type_sort`),
+  KEY `type_pid` (`type_pid`),
+  KEY `type_name` (`type_name`),
+  KEY `type_en` (`type_en`),
+  KEY `type_mid` (`type_mid`)
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS `{prefix}role_type`;
+CREATE TABLE `{prefix}role_type` (
+  `type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,
+  `type_name` varchar(60) NOT NULL DEFAULT '',
+  `type_en` varchar(60) NOT NULL DEFAULT '',
+  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '9',
+  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',
+  `type_tpl` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_list` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_play` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_down` varchar(30) NOT NULL DEFAULT '',
+  `type_key` varchar(255) NOT NULL DEFAULT '',
+  `type_des` varchar(255) NOT NULL DEFAULT '',
+  `type_title` varchar(255) NOT NULL DEFAULT '',
+  `type_union` varchar(255) NOT NULL DEFAULT '',
+  `type_extend` text NOT NULL,
+  `type_logo` varchar(255) NOT NULL DEFAULT '',
+  `type_pic` varchar(1024) NOT NULL DEFAULT '',
+  `type_jumpurl` varchar(150) NOT NULL DEFAULT '',
+  PRIMARY KEY (`type_id`),
+  KEY `type_sort` (`type_sort`),
+  KEY `type_pid` (`type_pid`),
+  KEY `type_name` (`type_name`),
+  KEY `type_en` (`type_en`),
+  KEY `type_mid` (`type_mid`)
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS `{prefix}website_type`;
+CREATE TABLE `{prefix}website_type` (
+  `type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,
+  `type_name` varchar(60) NOT NULL DEFAULT '',
+  `type_en` varchar(60) NOT NULL DEFAULT '',
+  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '11',
+  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',
+  `type_tpl` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_list` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_play` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_down` varchar(30) NOT NULL DEFAULT '',
+  `type_key` varchar(255) NOT NULL DEFAULT '',
+  `type_des` varchar(255) NOT NULL DEFAULT '',
+  `type_title` varchar(255) NOT NULL DEFAULT '',
+  `type_union` varchar(255) NOT NULL DEFAULT '',
+  `type_extend` text NOT NULL,
+  `type_logo` varchar(255) NOT NULL DEFAULT '',
+  `type_pic` varchar(1024) NOT NULL DEFAULT '',
+  `type_jumpurl` varchar(150) NOT NULL DEFAULT '',
+  PRIMARY KEY (`type_id`),
+  KEY `type_sort` (`type_sort`),
+  KEY `type_pid` (`type_pid`),
+  KEY `type_name` (`type_name`),
+  KEY `type_en` (`type_en`),
+  KEY `type_mid` (`type_mid`)
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS `{prefix}manga_type`;
+CREATE TABLE `{prefix}manga_type` (
+  `type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,
+  `type_name` varchar(60) NOT NULL DEFAULT '',
+  `type_en` varchar(60) NOT NULL DEFAULT '',
+  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '12',
+  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',
+  `type_tpl` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_list` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_play` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_down` varchar(30) NOT NULL DEFAULT '',
+  `type_key` varchar(255) NOT NULL DEFAULT '',
+  `type_des` varchar(255) NOT NULL DEFAULT '',
+  `type_title` varchar(255) NOT NULL DEFAULT '',
+  `type_union` varchar(255) NOT NULL DEFAULT '',
+  `type_extend` text NOT NULL,
+  `type_logo` varchar(255) NOT NULL DEFAULT '',
+  `type_pic` varchar(1024) NOT NULL DEFAULT '',
+  `type_jumpurl` varchar(150) NOT NULL DEFAULT '',
+  PRIMARY KEY (`type_id`),
+  KEY `type_sort` (`type_sort`),
+  KEY `type_pid` (`type_pid`),
+  KEY `type_name` (`type_name`),
+  KEY `type_en` (`type_en`),
+  KEY `type_mid` (`type_mid`)
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS `{prefix}drama_type`;
+CREATE TABLE `{prefix}drama_type` (
+  `type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,
+  `type_name` varchar(60) NOT NULL DEFAULT '',
+  `type_en` varchar(60) NOT NULL DEFAULT '',
+  `type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_mid` smallint(6) unsigned NOT NULL DEFAULT '13',
+  `type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',
+  `type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',
+  `type_tpl` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_list` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_detail` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_play` varchar(30) NOT NULL DEFAULT '',
+  `type_tpl_down` varchar(30) NOT NULL DEFAULT '',
+  `type_key` varchar(255) NOT NULL DEFAULT '',
+  `type_des` varchar(255) NOT NULL DEFAULT '',
+  `type_title` varchar(255) NOT NULL DEFAULT '',
+  `type_union` varchar(255) NOT NULL DEFAULT '',
+  `type_extend` text NOT NULL,
+  `type_logo` varchar(255) NOT NULL DEFAULT '',
+  `type_pic` varchar(1024) NOT NULL DEFAULT '',
+  `type_jumpurl` varchar(150) NOT NULL DEFAULT '',
+  PRIMARY KEY (`type_id`),
+  KEY `type_sort` (`type_sort`),
+  KEY `type_pid` (`type_pid`),
+  KEY `type_name` (`type_name`),
+  KEY `type_en` (`type_en`),
+  KEY `type_mid` (`type_mid`)
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
 
 
 -- ----------------------------
@@ -2357,7 +2537,7 @@ CREATE TABLE `{prefix}drama` (
   KEY `vod_actor` (`vod_actor`) USING BTREE,
   KEY `vod_director` (`vod_director`) USING BTREE
 ) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_advert` (
+CREATE TABLE `{prefix}idsapp_advert` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `name` varchar(255) NOT NULL DEFAULT '' COMMENT '广告名称',
     `position` tinyint(4) unsigned NOT NULL DEFAULT '1' COMMENT '位置',
@@ -2369,9 +2549,10 @@ CREATE TABLE `idsapp_advert` (
     `status` tinyint(4) NOT NULL DEFAULT '0' COMMENT '状态(0. 禁用  1.启用)',
     `sort` int(11) NOT NULL DEFAULT '0' COMMENT '顺序',
     `ui_mode` int(10) unsigned NOT NULL DEFAULT '0',
+    `platform` varchar(32) NOT NULL DEFAULT '' COMMENT '平台:mobile,pc,tv 逗号分隔;空=全部',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='轮播广告';
-CREATE TABLE `idsapp_config` (
+CREATE TABLE `{prefix}idsapp_config` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `name` varchar(255) NOT NULL DEFAULT '' COMMENT '配置名',
     `desc` varchar(255) NOT NULL DEFAULT '' COMMENT '描述',
@@ -2379,7 +2560,7 @@ CREATE TABLE `idsapp_config` (
     `value` varchar(255) NOT NULL DEFAULT '' COMMENT '值',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='idsapp系统广告配置参数';
-CREATE TABLE `idsapp_request_update` (
+CREATE TABLE `{prefix}idsapp_request_update` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `vod_id` int(10) unsigned NOT NULL DEFAULT '0',
     `user_id` int(11) NOT NULL DEFAULT '0',
@@ -2388,7 +2569,7 @@ CREATE TABLE `idsapp_request_update` (
     `content` varchar(500) NOT NULL DEFAULT '' COMMENT '催更内容',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_update` (
+CREATE TABLE `{prefix}idsapp_update` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `version_name` varchar(255) NOT NULL DEFAULT '',
     `version_code` int(10) NOT NULL,
@@ -2401,7 +2582,7 @@ CREATE TABLE `idsapp_update` (
     `update_platform` int(2) NULL DEFAULT 1 COMMENT '0全部1安卓2苹果',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_user` (
+CREATE TABLE `{prefix}idsapp_user` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `status` tinyint(3) unsigned NOT NULL DEFAULT '0',
     `user_name` varchar(50) NOT NULL DEFAULT '',
@@ -2411,7 +2592,7 @@ CREATE TABLE `idsapp_user` (
     `create_time` int(10) unsigned NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='idsapp用户';
-CREATE TABLE `idsapp_user_find` (
+CREATE TABLE `{prefix}idsapp_user_find` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `user_id` int(10) unsigned NOT NULL DEFAULT '0',
     `name` varchar(255) NOT NULL DEFAULT '',
@@ -2419,7 +2600,7 @@ CREATE TABLE `idsapp_user_find` (
     `create_time` int(10) unsigned NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_user_suggest` (
+CREATE TABLE `{prefix}idsapp_user_suggest` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `user_id` int(10) unsigned NOT NULL DEFAULT '0',
     `content` varchar(255) NOT NULL DEFAULT '',
@@ -2429,7 +2610,7 @@ CREATE TABLE `idsapp_user_suggest` (
     `create_time` int(10) unsigned NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_vod_collect` (
+CREATE TABLE `{prefix}idsapp_vod_collect` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `user_id` int(10) unsigned NOT NULL DEFAULT '0',
     `vod_id` int(10) unsigned NOT NULL DEFAULT '0',
@@ -2437,7 +2618,7 @@ CREATE TABLE `idsapp_vod_collect` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `user_id` (`user_id`,`vod_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='idsapp视频收藏';
-CREATE TABLE `idsapp_vod_comment` (
+CREATE TABLE `{prefix}idsapp_vod_comment` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `status` int(10) unsigned NOT NULL DEFAULT '0',
     `user_id` int(10) unsigned NOT NULL DEFAULT '0',
@@ -2446,7 +2627,7 @@ CREATE TABLE `idsapp_vod_comment` (
     `create_time` int(10) unsigned NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='idsapp视频评论';
-CREATE TABLE `idsapp_vod_danmu` (
+CREATE TABLE `{prefix}idsapp_vod_danmu` (
     `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
     `vod_id` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '影视id',
     `url_position` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '集数索引位置',
@@ -2462,7 +2643,7 @@ CREATE TABLE `idsapp_vod_danmu` (
     PRIMARY KEY (`id`),
     KEY `vod_position_status` (`vod_id`,`url_position`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='idsapp视频弹幕';
-CREATE TABLE `idsapp_mac_user_extra` (
+CREATE TABLE `{prefix}idsapp_mac_user_extra` (
     `user_id` int unsigned NOT NULL DEFAULT '0',
     `auth_token` varchar(100) NOT NULL DEFAULT '',
     `avatar_update_time` int unsigned NOT NULL DEFAULT '0',
@@ -2472,7 +2653,7 @@ CREATE TABLE `idsapp_mac_user_extra` (
     KEY `auth_token` (`auth_token`),
     KEY `invite_code` (`invite_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_user_notice` (
+CREATE TABLE `{prefix}idsapp_user_notice` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `user_id` int(10) unsigned NOT NULL DEFAULT '0',
     `from_id` int(10) unsigned NOT NULL DEFAULT '0',
@@ -2485,7 +2666,7 @@ CREATE TABLE `idsapp_user_notice` (
     KEY `user_id` (`user_id`,`is_read`,`from_type`) USING BTREE,
     KEY `from_type` (`user_id`,`from_type`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='消息';
-CREATE TABLE `idsapp_watch_reward_ad_logs` (
+CREATE TABLE `{prefix}idsapp_watch_reward_ad_logs` (
     `id` int unsigned NOT NULL AUTO_INCREMENT,
     `user_id` int unsigned NOT NULL DEFAULT '0',
     `uuid` varchar(100) NOT NULL DEFAULT '',
@@ -2495,7 +2676,7 @@ CREATE TABLE `idsapp_watch_reward_ad_logs` (
     UNIQUE KEY `uuid` (`uuid`,`watch_date`) USING BTREE,
     KEY `user_id` (`user_id`,`watch_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_vod_third_report` (
+CREATE TABLE `{prefix}idsapp_vod_third_report` (
     `id` int unsigned NOT NULL AUTO_INCREMENT,
     `report_type` int unsigned NOT NULL DEFAULT '1' COMMENT '举报类型：1弹幕',
     `vod_id` int unsigned NOT NULL DEFAULT '0',
@@ -2504,7 +2685,7 @@ CREATE TABLE `idsapp_vod_third_report` (
     `create_time` int unsigned NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='三方数据举报';
-CREATE TABLE `idsapp_invite_logs` (
+CREATE TABLE `{prefix}idsapp_invite_logs` (
     `id` int unsigned NOT NULL AUTO_INCREMENT,
     `from_user_id` int unsigned NOT NULL DEFAULT '0',
     `device_id` varchar(100) NOT NULL DEFAULT '',
@@ -2515,7 +2696,7 @@ CREATE TABLE `idsapp_invite_logs` (
     KEY `from_user_id` (`from_user_id`),
     KEY `device_id` (`device_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-CREATE TABLE `idsapp_watch_room` (
+CREATE TABLE `{prefix}idsapp_watch_room` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `room_name` varchar(100) NOT NULL DEFAULT '' COMMENT '房间名称',
     `vod_id` int(10) unsigned NOT NULL DEFAULT 0 COMMENT '视频ID',
@@ -2526,13 +2707,15 @@ CREATE TABLE `idsapp_watch_room` (
     `current_users` int NOT NULL DEFAULT 0 COMMENT '当前在线人数',
     `status` tinyint NOT NULL DEFAULT 1 COMMENT '状态(0=关闭 1=开放)',
     `password` varchar(255) NOT NULL DEFAULT '' COMMENT '房间密码(bcrypt,空为无密码)',
+    `play_url` text COMMENT '解析后的播放地址(可选缓存)',
+    `episode_index` int(11) NOT NULL DEFAULT 0 COMMENT '当前集数索引',
     `create_time` bigint NOT NULL DEFAULT 0 COMMENT '创建时间',
     `update_time` bigint NOT NULL DEFAULT 0 COMMENT '更新时间',
     PRIMARY KEY (`id`),
     KEY `idx_creator` (`creator_id`),
     KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='一起看房间表';
-CREATE TABLE `idsapp_feedback` (
+CREATE TABLE `{prefix}idsapp_feedback` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `content` text NOT NULL COMMENT '反馈内容',
   `email` varchar(255) DEFAULT '' COMMENT '邮箱',
@@ -2541,7 +2724,7 @@ CREATE TABLE `idsapp_feedback` (
   `status` tinyint(1) DEFAULT 0 COMMENT '状态 0未处理 1已处理',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户反馈表';
-CREATE TABLE `idsapp_custom_menu` (
+CREATE TABLE `{prefix}idsapp_custom_menu` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL DEFAULT '' COMMENT '菜单名称',
   `icon` varchar(500) NOT NULL DEFAULT '' COMMENT '小图标URL',
@@ -2551,7 +2734,7 @@ CREATE TABLE `idsapp_custom_menu` (
   `create_time` int(11) DEFAULT 0 COMMENT '创建时间',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='APP自定义菜单';
-CREATE TABLE `idsapp_player_parse` (
+CREATE TABLE `{prefix}idsapp_player_parse` (
     `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `name` varchar(100) NOT NULL DEFAULT '' COMMENT '规则名称',
     `url` varchar(500) NOT NULL DEFAULT '' COMMENT '解析接口地址',
@@ -2560,7 +2743,7 @@ CREATE TABLE `idsapp_player_parse` (
     `create_time` int(10) unsigned NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='APP播放器解析规则';
-CREATE TABLE `idsapp_danmu` (
+CREATE TABLE `{prefix}idsapp_danmu` (
     `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
     `vod_id` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '影片/短剧ID',
     `url_position` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '集数索引',
@@ -2578,32 +2761,32 @@ CREATE TABLE `idsapp_danmu` (
 -- ----------------------------
 -- APP default configuration
 -- ----------------------------
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (1, '开屏广告', '是否开启，0否1是', 'ad_splash_status', '1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (2, '首页插屏广告', '是否开启，0否1是', 'ad_home_page_insert_status', '1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (3, '后台返回app展示插屏的间隔', '时间，秒，最大99999999', 'ad_back_insert_interval_time', '30');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (4, '我的页面banner广告', '是否开启，0否1是', 'ad_mine_page_banner_status', '1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (5, '详情页banner广告', '是否开启，0否1是', 'ad_detail_page_banner_status', '1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (6, '搜索页面banner广告', '是否开启，0否1是', 'ad_search_page_banner_status', '1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (7, '播放页激励视频观看间隔', '时间，秒，-1为关闭', 'ad_detail_page_reward_interval_time', '3600');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (8, '弹幕审核', '是否开启，0否1是', 'system_danmu_status', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (9, '评论审核', '是否开启，0否1是', 'system_comment_status', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (10, '注册用户审核', '是否开启，0否1是', 'system_register_user_status', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (11, '用户自定义头像', '是否开启，0否1是', 'system_user_avatar_status', '1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (12, '分享文案', '分享文案', 'app_share_text', '我正在使用免费追剧app，下载地址：');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (13, '联系方式文案', '联系方式文案', 'app_contact_text', 'QQ:666666');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (14, '联系方式链接', '联系方式链接', 'app_contact_url', 'https://www.google.com');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (15, '三方弹幕地址', '三方弹幕地址', 'third_danmu_url', '');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (16, '发现页地址', '留空首页不显示，填写后首页会多一个发现页tab', 'app_extra_find_url', '');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (17, '播放页插屏间隔次数', '每N次打开播放页需要播放广告，填N的值，0为关闭；弹激励视频时不会弹插屏', 'ad_detail_page_insert_times', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (18, '下载激励视频间隔', '下载视频时，需要观看的激励视频观看间隔(秒)，-1为不展示', 'ad_detail_page_download_reward_interval_time', '-1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (19, '催更激励视频间隔', '催更时，需要观看的激励视频观看间隔(秒)，-1为不展示', 'ad_detail_page_cuigeng_reward_interval_time', '-1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (20, '签到观看激励视频积分', '签到观看激励视频成功后可领取积分，0为关闭', 'ad_watch_reward_points', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (21, '每天签到观看激励视频次数', '每天签到可观看激励视频领取积分的次数，0为关闭', 'ad_watch_reward_times', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (22, '视频模块', '是否开启，0否1是', 'system_vod_status', '1');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (23, '短剧模块', '是否开启，0否1是', 'system_drama_status', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (24, '直播模块', '是否开启，0否1是', 'system_live_status', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (25, '小说模块', '是否开启，0否1是', 'system_novel_status', '0');
-INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (26, '漫画模块', '是否开启，0否1是', 'system_manga_status', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (1, '开屏广告', '是否开启，0否1是', 'ad_splash_status', '1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (2, '首页插屏广告', '是否开启，0否1是', 'ad_home_page_insert_status', '1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (3, '后台返回app展示插屏的间隔', '时间，秒，最大99999999', 'ad_back_insert_interval_time', '30');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (4, '我的页面banner广告', '是否开启，0否1是', 'ad_mine_page_banner_status', '1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (5, '详情页banner广告', '是否开启，0否1是', 'ad_detail_page_banner_status', '1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (6, '搜索页面banner广告', '是否开启，0否1是', 'ad_search_page_banner_status', '1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (7, '播放页激励视频观看间隔', '时间，秒，-1为关闭', 'ad_detail_page_reward_interval_time', '3600');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (8, '弹幕审核', '是否开启，0否1是', 'system_danmu_status', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (9, '评论审核', '是否开启，0否1是', 'system_comment_status', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (10, '注册用户审核', '是否开启，0否1是', 'system_register_user_status', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (11, '用户自定义头像', '是否开启，0否1是', 'system_user_avatar_status', '1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (12, '分享文案', '分享文案', 'app_share_text', '我正在使用免费追剧app，下载地址：');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (13, '联系方式文案', '联系方式文案', 'app_contact_text', 'QQ:666666');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (14, '联系方式链接', '联系方式链接', 'app_contact_url', 'https://www.google.com');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (15, '三方弹幕地址', '三方弹幕地址', 'third_danmu_url', '');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (16, '发现页地址', '留空首页不显示，填写后首页会多一个发现页tab', 'app_extra_find_url', '');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (17, '播放页插屏间隔次数', '每N次打开播放页需要播放广告，填N的值，0为关闭；弹激励视频时不会弹插屏', 'ad_detail_page_insert_times', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (18, '下载激励视频间隔', '下载视频时，需要观看的激励视频观看间隔(秒)，-1为不展示', 'ad_detail_page_download_reward_interval_time', '-1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (19, '催更激励视频间隔', '催更时，需要观看的激励视频观看间隔(秒)，-1为不展示', 'ad_detail_page_cuigeng_reward_interval_time', '-1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (20, '签到观看激励视频积分', '签到观看激励视频成功后可领取积分，0为关闭', 'ad_watch_reward_points', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (21, '每天签到观看激励视频次数', '每天签到可观看激励视频领取积分的次数，0为关闭', 'ad_watch_reward_times', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (22, '视频模块', '是否开启，0否1是', 'system_vod_status', '1');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (23, '短剧模块', '是否开启，0否1是', 'system_drama_status', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (24, '直播模块', '是否开启，0否1是', 'system_live_status', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (25, '小说模块', '是否开启，0否1是', 'system_novel_status', '0');
+INSERT INTO `{prefix}idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES (26, '漫画模块', '是否开启，0否1是', 'system_manga_status', '0');
 
 -- ----------------------------
 -- Initial data
@@ -2611,15 +2794,41 @@ INSERT INTO `idsapp_config` (`id`, `name`, `desc`, `param_name`, `value`) VALUES
 -- ----------------------------
 -- Table data for mac_type
 -- ----------------------------
-INSERT INTO `{prefix}type` VALUES ('1', '电影', 'dianying', '1', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"动作,喜剧,爱情,科幻,犯罪,冒险,恐怖,动画,战争,悬疑,灾难,青春","area":"内地,中国香港,中国台湾,美国,日本,韩国,泰国,印度,英国,法国,德国,加拿大,西班牙,意大利,澳大利亚","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('2', '电视剧', 'dianshiju', '2', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"爱情,都市,青春,奇幻,武侠,古装,科幻,猎奇,竞技,传奇,逆袭,军旅,家庭,喜剧,悬疑,谋权,革命,现实,刑侦,明国,IP改编","area":"内地,中国香港,中国台湾,美国,泰国,韩国,日本","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('3', '动漫', 'dongman', '3', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"搞笑,经典,热血,催泪,治愈,猎奇,励志,战斗,后宫,机战,恋爱,百合,科幻,奇幻,推理,校园,运动,魔法,历史,伪娘,美少女,萝莉,亲子,青春,冒险,竞技,都市,日常,血腥,恐怖,游戏改,漫画改,轻小说改,偶像,音乐,悬疑,异世界,转生,穿越,职场,群像,AI动画,美食,超能力,喜剧,悲剧,爱情,动作,枪战,犯罪,惊悚,动画,家庭,魔幻,战争,剧情,末日,复仇,武侠,古风,灾难,原创,异能,小说改,AI漫剧,重生","area":"内地,日本,韩国,美国,英国,加拿大,墨西哥,欧美","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('4', '综艺', 'zongyi', '4', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"游戏,脱口秀,音乐舞台,情感,生活,职场,喜剧,美食,潮流运动,电竞,推理,访谈,亲子,文化,互动,晚会,咨讯","area":"国内,海外","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('5', '国漫', 'guoman', '5', '12', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"节操,冒险,轻小说,爱情,魔幻,轻改,竞技,励志,奇幻,校园,搞笑,欢乐,萌系,热血,悬疑,性转,历史,战争,伪娘,格斗,科幻,后宫,生活,百合,四格,音乐,舞蹈,美食,职场,灵异,惊悚,治愈,耽美,重生,异界,机战,恐怖,末世,末日,战斗,玄幻,穿越,游戏,都市,系统,修仙,诡异,复仇,宫廷,女主,异能,逆袭,武侠,侦探,舰娘,AA,生存,转生,东方,长篇,仙侠,言情,性转换,病娇,魔法,歡樂向,推理,宅系,TL,C105,C108,古风,神鬼,网游","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('6', '韩漫', 'hanman', '6', '12', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"节操,冒险,轻小说,爱情,魔幻,轻改,竞技,励志,奇幻,校园,搞笑,欢乐,萌系,热血,悬疑,性转,历史,战争,伪娘,格斗,科幻,后宫,生活,百合,四格,音乐,舞蹈,美食,职场,灵异,惊悚,治愈,耽美,重生,异界,机战,恐怖,末世,末日,战斗,玄幻,穿越,游戏,都市,系统,修仙,诡异,复仇,宫廷,女主,异能,逆袭,武侠,侦探,舰娘,AA,生存,转生,东方,长篇,仙侠,言情,性转换,病娇,魔法,歡樂向,推理,宅系,TL,C105,C108,古风,神鬼,网游","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('7', '日漫', 'riman', '7', '12', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"节操,冒险,轻小说,爱情,魔幻,轻改,竞技,励志,奇幻,校园,搞笑,欢乐,萌系,热血,悬疑,性转,历史,战争,伪娘,格斗,科幻,后宫,生活,百合,四格,音乐,舞蹈,美食,职场,灵异,惊悚,治愈,耽美,重生,异界,机战,恐怖,末世,末日,战斗,玄幻,穿越,游戏,都市,系统,修仙,诡异,复仇,宫廷,女主,异能,逆袭,武侠,侦探,舰娘,AA,生存,转生,东方,长篇,仙侠,言情,性转换,病娇,魔法,歡樂向,推理,宅系,TL,C105,C108,古风,神鬼,网游","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('8', '男频', 'nanpin', '8', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"现代言情,古代言情,幻想言情,历史,军事,科幻,游戏,游戏竞技,玄幻奇幻,都市,奇闻异事,武侠仙侠,体育,N次元,文学艺术,人文社科,经管文学,出版小说,少儿教育,衍生言情,现实题材,现实主义","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('9', '女频', 'nvpin', '9', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"现代言情,古代言情,幻想言情,历史,军事,科幻,游戏,游戏竞技,玄幻奇幻,都市,奇闻异事,武侠仙侠,体育,N次元,文学艺术,人文社科,经管文学,出版小说,少儿教育,衍生言情,现实题材,现实主义","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('10', '真人剧', 'zhenrenju', '1', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"爱情,年代,逆袭,传奇,成长,家庭,家族,萌宝,悬疑,惊悚,恐怖,志怪,古装,玄幻,奇幻,都市,青春,喜剧,科幻,灾难,战争,综艺,剧情,动作,冒险","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('11', '漫剧', 'manju', '2', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}type` VALUES ('12', 'AI漫剧', 'aiju', '3', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}vod_type` VALUES ('1', '电影', 'dianying', '1', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"动作,喜剧,爱情,科幻,犯罪,冒险,恐怖,动画,战争,悬疑,灾难,青春","area":"内地,中国香港,中国台湾,美国,日本,韩国,泰国,印度,英国,法国,德国,加拿大,西班牙,意大利,澳大利亚","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}vod_type` VALUES ('2', '电视剧', 'dianshiju', '2', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"爱情,都市,青春,奇幻,武侠,古装,科幻,猎奇,竞技,传奇,逆袭,军旅,家庭,喜剧,悬疑,谋权,革命,现实,刑侦,明国,IP改编","area":"内地,中国香港,中国台湾,美国,泰国,韩国,日本","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}vod_type` VALUES ('3', '动漫', 'dongman', '3', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"搞笑,经典,热血,催泪,治愈,猎奇,励志,战斗,后宫,机战,恋爱,百合,科幻,奇幻,推理,校园,运动,魔法,历史,伪娘,美少女,萝莉,亲子,青春,冒险,竞技,都市,日常,血腥,恐怖,游戏改,漫画改,轻小说改,偶像,音乐,悬疑,异世界,转生,穿越,职场,群像,AI动画,美食,超能力,喜剧,悲剧,爱情,动作,枪战,犯罪,惊悚,动画,家庭,魔幻,战争,剧情,末日,复仇,武侠,古风,灾难,原创,异能,小说改,AI漫剧,重生","area":"内地,日本,韩国,美国,英国,加拿大,墨西哥,欧美","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}vod_type` VALUES ('4', '综艺', 'zongyi', '4', '1', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"游戏,脱口秀,音乐舞台,情感,生活,职场,喜剧,美食,潮流运动,电竞,推理,访谈,亲子,文化,互动,晚会,咨讯","area":"国内,海外","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}manga_type` VALUES ('1', '国漫', 'guoman', '1', '12', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"节操,冒险,轻小说,爱情,魔幻,轻改,竞技,励志,奇幻,校园,搞笑,欢乐,萌系,热血,悬疑,性转,历史,战争,伪娘,格斗,科幻,后宫,生活,百合,四格,音乐,舞蹈,美食,职场,灵异,惊悚,治愈,耽美,重生,异界,机战,恐怖,末世,末日,战斗,玄幻,穿越,游戏,都市,系统,修仙,诡异,复仇,宫廷,女主,异能,逆袭,武侠,侦探,舰娘,AA,生存,转生,东方,长篇,仙侠,言情,性转换,病娇,魔法,歡樂向,推理,宅系,TL,C105,C108,古风,神鬼,网游","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}manga_type` VALUES ('2', '韩漫', 'hanman', '2', '12', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"节操,冒险,轻小说,爱情,魔幻,轻改,竞技,励志,奇幻,校园,搞笑,欢乐,萌系,热血,悬疑,性转,历史,战争,伪娘,格斗,科幻,后宫,生活,百合,四格,音乐,舞蹈,美食,职场,灵异,惊悚,治愈,耽美,重生,异界,机战,恐怖,末世,末日,战斗,玄幻,穿越,游戏,都市,系统,修仙,诡异,复仇,宫廷,女主,异能,逆袭,武侠,侦探,舰娘,AA,生存,转生,东方,长篇,仙侠,言情,性转换,病娇,魔法,歡樂向,推理,宅系,TL,C105,C108,古风,神鬼,网游","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}manga_type` VALUES ('3', '日漫', 'riman', '3', '12', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"节操,冒险,轻小说,爱情,魔幻,轻改,竞技,励志,奇幻,校园,搞笑,欢乐,萌系,热血,悬疑,性转,历史,战争,伪娘,格斗,科幻,后宫,生活,百合,四格,音乐,舞蹈,美食,职场,灵异,惊悚,治愈,耽美,重生,异界,机战,恐怖,末世,末日,战斗,玄幻,穿越,游戏,都市,系统,修仙,诡异,复仇,宫廷,女主,异能,逆袭,武侠,侦探,舰娘,AA,生存,转生,东方,长篇,仙侠,言情,性转换,病娇,魔法,歡樂向,推理,宅系,TL,C105,C108,古风,神鬼,网游","area":"","lang":"","year":"2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014,2013,2012,2011,2010,2009,2008,2007,2006,2005,2004,2003,2002,2001,2000","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('1', '爱情', 'cat1', '1', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('2', '都市', 'cat2', '2', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('3', '青春', 'cat3', '3', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('4', '奇幻', 'cat4', '4', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('5', '武侠', 'cat5', '5', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('6', '古装', 'cat6', '6', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('7', '科幻', 'cat7', '7', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('8', '猎奇', 'cat8', '8', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('9', '竞技', 'cat9', '9', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('10', '传奇', 'cat10', '10', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('11', '逆袭', 'cat11', '11', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('12', '军旅', 'cat12', '12', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('13', '家庭', 'cat13', '13', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('14', '喜剧', 'cat14', '14', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('15', '悬疑', 'cat15', '15', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('16', '谋权', 'cat16', '16', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('17', '革命', 'cat17', '17', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('18', '现实', 'cat18', '18', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('19', '刑侦', 'cat19', '19', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('20', '民国', 'cat20', '20', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('21', 'IP改编', 'cat21', '21', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('22', '动作', 'cat22', '22', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('23', '犯罪', 'cat23', '23', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('24', '冒险', 'cat24', '24', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('25', '恐怖', 'cat25', '25', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('26', '动画', 'cat26', '26', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('27', '战争', 'cat27', '27', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}art_type` VALUES ('28', '灾难', 'cat28', '28', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}drama_type` VALUES ('1', '真人剧', 'zhenrenju', '1', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"爱情,年代,逆袭,传奇,成长,家庭,家族,萌宝,悬疑,惊悚,恐怖,志怪,古装,玄幻,奇幻,都市,青春,喜剧,科幻,灾难,战争,综艺,剧情,动作,冒险","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}drama_type` VALUES ('2', '漫剧', 'manju', '2', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
+INSERT INTO `{prefix}drama_type` VALUES ('3', 'AI漫剧', 'aiju', '3', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');

@@ -22,7 +22,7 @@
                         <select name="type_id" lay-filter="type_id">
                             <option value="">{{lang "select_type"}}</option>
                             {{range $vo := .type_tree}}
-                            {{if eq (toint $vo.type_mid) 8}}
+                            {{if or (eq (toint $vo.type_mid) 8) (eq (toint $vo.type_mid) 0)}}
                             <option value="{{index $vo "type_id"}}" {{if eq .info.type_id $vo.type_id}}selected{{end}}>{{index $vo "type_name"}}</option>
                             {{range $ch := $vo.child}}
                             <option value="{{index $ch "type_id"}}" {{if eq .info.type_id $ch.type_id}}selected{{end}}>&nbsp;|&nbsp;&nbsp;&nbsp;|—{{index $ch "type_name"}}</option>

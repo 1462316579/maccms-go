@@ -1,4 +1,4 @@
-﻿{{template "admin/public/head.html" .}}
+{{template "admin/public/head.html" .}}
 
 <div class="page-container p10">
 
@@ -7,26 +7,15 @@
         <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
             <a data-href="{{url "collect/info"}}" class="layui-btn layui-btn-primary j-iframe" data-width="800px" data-height="610px"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
             <a data-href="{{url "collect/del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
-            <a data-href="{{url "collect/clearbind"}}" class="layui-btn layui-btn-primary j-page-btns confirm" data-ajax="yes"><i class="layui-icon">&#xe640;</i>{{lang "admin/collect/clear_bind"}}</a>
+            <a data-href="{{url "collect/clearbind"}}" class="layui-btn layui-btn-primary j-page-btns confirm" data-checkbox="false" data-ajax="yes"><i class="layui-icon">&#xe640;</i>{{lang "admin/collect/clear_bind"}}</a>
+            <a href="{{url "collect/healthlog"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe60e;</i>{{lang "admin/collect_health/log_title"}}</a>
 
-                {{if ne .collect_break_vod ""}}
-                <a href="{{url "collect/load"}}?flag=vod" class="layui-btn layui-btn-danger ">【进入视频断点采集】</a>
-                {{end}}
-                {{if ne .collect_break_art ""}}
-                <a href="{{url "collect/load"}}?flag=art" class="layui-btn layui-btn-danger ">【进入小说断点采集】</a>
-                {{end}}
-                {{if ne .collect_break_actor ""}}
-                <a href="{{url "collect/load"}}?flag=actor" class="layui-btn layui-btn-danger ">【进入明星断点采集】</a>
-                {{end}}
-                {{if ne .collect_break_role ""}}
-                <a href="{{url "collect/load"}}?flag=role" class="layui-btn layui-btn-danger ">【进入角色断点采集】</a>
-                {{end}}
-                {{if ne .collect_break_website ""}}
-                <a href="{{url "collect/load"}}?flag=website" class="layui-btn layui-btn-danger ">【进入网址断点采集】</a>
-                {{end}}
-                {{if ne .collect_break_manga ""}}
-                <a href="{{url "collect/load"}}?flag=manga" class="layui-btn layui-btn-danger ">【进入漫画断点采集】</a>
-                {{end}}
+            {{if ne .collect_break_vod ""}}<a href="{{url "collect/load"}}?flag=vod" class="layui-btn layui-btn-danger ">【进入视频断点采集】</a>{{end}}
+            {{if ne .collect_break_art ""}}<a href="{{url "collect/load"}}?flag=art" class="layui-btn layui-btn-danger ">【进入文章断点采集】</a>{{end}}
+            {{if ne .collect_break_actor ""}}<a href="{{url "collect/load"}}?flag=actor" class="layui-btn layui-btn-danger ">【进入明星断点采集】</a>{{end}}
+            {{if ne .collect_break_role ""}}<a href="{{url "collect/load"}}?flag=role" class="layui-btn layui-btn-danger ">【进入角色断点采集】</a>{{end}}
+            {{if ne .collect_break_website ""}}<a href="{{url "collect/load"}}?flag=website" class="layui-btn layui-btn-danger ">【进入网址断点采集】</a>{{end}}
+            {{if ne .collect_break_manga ""}}<a href="{{url "collect/load"}}?flag=manga" class="layui-btn layui-btn-danger ">【进入漫画断点采集】</a>{{end}}
 
         </div>
 
@@ -41,8 +30,9 @@
                 <th width="100">接口类型</th>
                 <th width="100">资源类型</th>
                 <th>资源站</th>
+                <th width="120">{{lang "admin/collect_health/col_status"}}</th>
                 <th width="260">采集选项</th>
-                <th width="180">{{lang "opt"}}</th>
+                <th width="200">{{lang "opt"}}</th>
             </tr>
             </thead>
 
@@ -54,12 +44,30 @@
                 <td>{{mac_get_mid_text (index $vo "collect_mid")}}</td>
                 <td><a class="layui-badge-rim" href="{{url "collect/api"}}?ac=list&id={{index $vo "collect_id"}}&cjflag={{index $vo "cjflag"}}&cjurl={{index $vo "collect_url"}}&h=&t=&ids=&wd=&type={{index $vo "collect_type"}}&mid={{index $vo "collect_mid"}}&opt={{index $vo "collect_opt"}}&sync_pic_opt={{index $vo "collect_sync_pic_opt"}}&filter={{index $vo "collect_filter"}}&filter_from={{index $vo "collect_filter_from"}}&filter_year={{index $vo "collect_filter_year"}}&param={{index $vo "collect_param_b64"}}" title="进入资源库">【{{index $vo "collect_name"}}】{{index $vo "collect_url"}}</a></td>
                 <td>
+                    {{$h := index $vo "health"}}
+                    {{if $h}}
+                        {{if ne (toString (index $h "status")) "1"}}
+                        <a class="layui-badge" href="{{url "collect/healthlog"}}?key={{index $vo "health_key"}}">{{lang "admin/collect_health/st_disabled"}}</a>
+                        {{else}}
+                        <a class="layui-badge layui-bg-green" href="{{url "collect/healthlog"}}?key={{index $vo "health_key"}}">{{lang "admin/collect_health/st_enabled"}}</a>
+                        {{end}}
+                    {{else}}
+                    <a class="layui-badge layui-bg-green" href="{{url "collect/healthlog"}}?key={{index $vo "health_key"}}">{{lang "admin/collect_health/st_enabled"}}</a>
+                    {{end}}
+                </td>
+                <td>
                     <a class="layui-badge-rim" href="{{url "collect/api"}}?ac=cj&id={{index $vo "collect_id"}}&cjflag={{index $vo "cjflag"}}&cjurl={{index $vo "collect_url"}}&h=24&t=&ids=&wd=&type={{index $vo "collect_type"}}&mid={{index $vo "collect_mid"}}&opt={{index $vo "collect_opt"}}&sync_pic_opt={{index $vo "collect_sync_pic_opt"}}&filter={{index $vo "collect_filter"}}&filter_from={{index $vo "collect_filter_from"}}&filter_year={{index $vo "collect_filter_year"}}&param={{index $vo "collect_param_b64"}}" title="采集当天">采集当天</a>
                     <a class="layui-badge-rim" href="{{url "collect/api"}}?ac=cj&id={{index $vo "collect_id"}}&cjflag={{index $vo "cjflag"}}&cjurl={{index $vo "collect_url"}}&h=168&t=&ids=&wd=&type={{index $vo "collect_type"}}&mid={{index $vo "collect_mid"}}&opt={{index $vo "collect_opt"}}&sync_pic_opt={{index $vo "collect_sync_pic_opt"}}&filter={{index $vo "collect_filter"}}&filter_from={{index $vo "collect_filter_from"}}&filter_year={{index $vo "collect_filter_year"}}&param={{index $vo "collect_param_b64"}}" title="采集本周">采集本周</a>
                     <a class="layui-badge-rim" href="{{url "collect/api"}}?ac=cj&id={{index $vo "collect_id"}}&cjflag={{index $vo "cjflag"}}&cjurl={{index $vo "collect_url"}}&h=&t=&ids=&wd=&type={{index $vo "collect_type"}}&mid={{index $vo "collect_mid"}}&opt={{index $vo "collect_opt"}}&sync_pic_opt={{index $vo "collect_sync_pic_opt"}}&filter={{index $vo "collect_filter"}}&filter_from={{index $vo "collect_filter_from"}}&filter_year={{index $vo "collect_filter_year"}}&param={{index $vo "collect_param_b64"}}" title="采集所有">采集所有</a>
                 </td>
                 <td>
                     <a class="layui-badge-rim j-iframe" data-href="{{url "collect/info"}}?id={{index $vo "collect_id"}}" data-width="800px" data-height="610px" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    {{$h := index $vo "health"}}
+                    {{if and $h (ne (toString (index $h "status")) "1")}}
+                    <a class="layui-badge-rim j-health-toggle" href="javascript:;" data-url="{{index $vo "collect_url"}}" data-name="{{index $vo "collect_name"}}" data-source="custom" data-status="1" style="color:#16b777">{{lang "admin/collect_health/btn_enable"}}</a>
+                    {{else}}
+                    <a class="layui-badge-rim j-health-toggle" href="javascript:;" data-url="{{index $vo "collect_url"}}" data-name="{{index $vo "collect_name"}}" data-source="custom" data-status="0" style="color:#ff5722">{{lang "admin/collect_health/btn_disable"}}</a>
+                    {{end}}
                     <a class="layui-badge-rim j-tr-del" data-href="{{url "collect/del"}}?ids={{index $vo "collect_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
                 </td>
             </tr>
@@ -72,12 +80,9 @@
 
 {{template "admin/public/foot.html" .}}
 <script type="text/javascript">
-    layui.use(['laypage', 'layer'], function() {
-        var laypage = layui.laypage
-                , layer = layui.layer;
-
-
-    });
+    var CH_TOGGLE_URL = '{{url "collect/healthtoggle"}}';
+    var CH_LANG = {confirm_disable: '{{lang "admin/collect_health/confirm_disable"}}', confirm_enable: '{{lang "admin/collect_health/confirm_enable"}}'};
 </script>
+<script type="text/javascript" src="/static/js/collect_health.js?v={{.MAC_VERSION}}"></script>
 </body>
 </html>

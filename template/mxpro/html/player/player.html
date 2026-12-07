@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.title}}</title>
+<style>html,body{width:100%;height:100%;margin:0;padding:0;background:#000;overflow:hidden}#mac-player{width:100%;height:100%;position:relative}video,iframe{width:100%;height:100%;border:0;background:#000}</style>
+</head>
+<body>
+<div id="mac-player"
+  data-url="{{.url}}"
+  data-from="{{.from}}"
+  data-parse="{{.parse}}"
+  data-ps="{{.ps}}"
+  data-parse-api="{{.parse_api}}"
+  data-poster="{{.poster}}"
+  data-title="{{.title}}">
+  <video id="mac-video" controls preload="auto" playsinline style="display:none"></video>
+  <iframe id="mac-iframe" allowfullscreen scrolling="no" style="display:none"></iframe>
+  <div id="mac-msg" style="position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px">加载中...</div>
+</div>
+<script src="/static/player/dplayer/hls.min.js"></script>
+<script src="{{themeAsset "js/mac-player.js"}}"></script>
+</body>
+</html>

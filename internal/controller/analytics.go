@@ -92,7 +92,7 @@ func (c *AnalyticsController) buildReport(startDate, endDate, dimType string) g.
 		"total_pv": totalPv, "total_uv": totalUv, "total_session_cnt": totalSessions,
 		"total_order_amount": totalOrder, "avg_bounce_rate": avgBounce,
 		"avg_session_duration_sec": avgDuration,
-		"trend_days": trendDays, "trend_pv": trendPv,
+		"trend_days":               trendDays, "trend_pv": trendPv,
 		"trend_uv": trendUv, "trend_order_amount": trendOrder,
 	}
 

@@ -1,13 +1,13 @@
 package controller
 
 import (
+	"github.com/gogf/gf/v2/util/gconv"
 	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 
-	"maccms-go/internal/config"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
 )
@@ -32,41 +32,29 @@ func (c *ApiController) ApiTypeGetList(r *ghttp.Request) {
 	if utils.IsInstalled() {
 		db, err := service.GetDB()
 		if err == nil && db != nil {
-			cfg := config.GetInstance()
-			tableName := cfg.Database.Prefix + "type"
 			typeMid := r.Get("type_mid").Int()
 			if typeMid <= 0 {
 				typeMid = r.Get("mid").Int()
 			}
-
-			model := db.Model(tableName).Where("type_pid", 0)
-			if typeMid > 0 {
-				model = model.Where("type_mid", typeMid)
-			}
-			records, err := model.
-				OrderAsc("type_sort").
-				OrderAsc("type_id").
-				All()
-			if err == nil {
+			mids := []int{}
+			if typeMid > 0 { mids = []int{typeMid} } else { mids = []int{1,2,8,9,11,12,13} }
+			for _, m := range mids {
+				tableName := typeTableByMid(m)
+				records, err := db.Model(tableName).Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id").All()
+				if err != nil { continue }
 				for _, record := range records {
 					item := buildTypeItem(record)
-
-					childModel := db.Model(tableName).Where("type_pid", record["type_id"])
-					if typeMid > 0 {
-						childModel = childModel.Where("type_mid", typeMid)
-					}
-					children, err := childModel.
-						OrderAsc("type_sort").
-						OrderAsc("type_id").
-						All()
+					if gconv.Int(item["type_mid"]) <= 0 { item["type_mid"] = m }
+					children, err := db.Model(tableName).Where("type_pid", record["type_id"]).OrderAsc("type_sort").OrderAsc("type_id").All()
 					if err == nil {
 						childList := make([]g.Map, 0, len(children))
 						for _, child := range children {
-							childList = append(childList, buildTypeItem(child))
+							citem := buildTypeItem(child)
+							if gconv.Int(citem["type_mid"]) <= 0 { citem["type_mid"] = m }
+							childList = append(childList, citem)
 						}
 						item["child"] = childList
 					}
-
 					rows = append(rows, item)
 				}
 			}
@@ -86,22 +74,13 @@ func (c *ApiController) ApiTypeGetAllList(r *ghttp.Request) {
 	if utils.IsInstalled() {
 		db, err := service.GetDB()
 		if err == nil && db != nil {
-			cfg := config.GetInstance()
-			tableName := cfg.Database.Prefix + "type"
-
-			records, err := db.Model(tableName).
-				Fields("type_id, type_name, type_en").
-				Where("type_pid", 0).
-				OrderAsc("type_sort").
-				OrderAsc("type_id").
-				All()
-			if err == nil {
+			typeMid := r.Get("type_mid").Int(); if typeMid <= 0 { typeMid = r.Get("mid").Int() }
+			mids := []int{}; if typeMid>0 { mids=[]int{typeMid} } else { mids=[]int{1,2,8,9,11,12,13} }
+			for _, m := range mids {
+				records, err := db.Model(typeTableByMid(m)).Fields("type_id, type_name, type_en, type_mid").Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id").All()
+				if err != nil { continue }
 				for _, record := range records {
-					rows = append(rows, g.Map{
-						"type_id":   record["type_id"],
-						"type_name": record["type_name"],
-						"type_en":   record["type_en"],
-					})
+					rows = append(rows, g.Map{"type_id": record["type_id"], "type_name": record["type_name"], "type_en": record["type_en"], "type_mid": m})
 				}
 			}
 		}
@@ -126,42 +105,29 @@ func (c *ApiController) ApiTypeGetNavTypes(r *ghttp.Request) {
 	if utils.IsInstalled() && ids != "" {
 		db, err := service.GetDB()
 		if err == nil && db != nil {
-			cfg := config.GetInstance()
-			tableName := cfg.Database.Prefix + "type"
-
 			idList := strings.Split(ids, ",")
-			model := db.Model(tableName).WhereIn("type_id", idList)
-			if mid > 0 {
-				model = model.Where("type_mid", mid)
-			}
-
-			records, err := model.OrderAsc("type_sort").OrderAsc("type_id").All()
-			if err == nil {
-				count := 0
+			mids := []int{}; if mid>0 { mids=[]int{mid} } else { mids=[]int{1,2,8,9,11,12,13} }
+			count := 0
+			for _, m := range mids {
+				tableName := typeTableByMid(m)
+				records, err := db.Model(tableName).WhereIn("type_id", idList).OrderAsc("type_sort").OrderAsc("type_id").All()
+				if err != nil { continue }
 				for _, record := range records {
-					if num > 0 && count >= num {
-						break
-					}
+					if num > 0 && count >= num { break }
 					item := buildTypeItem(record)
-
+					if gconv.Int(item["type_mid"]) <= 0 { item["type_mid"] = m }
 					if parent != 1 {
-						children, err := db.Model(tableName).
-							Where("type_pid", record["type_id"]).
-							OrderAsc("type_sort").
-							OrderAsc("type_id").
-							All()
+						children, err := db.Model(tableName).Where("type_pid", record["type_id"]).OrderAsc("type_sort").OrderAsc("type_id").All()
 						if err == nil {
 							childList := make([]g.Map, 0, len(children))
-							for _, child := range children {
-								childList = append(childList, buildTypeItem(child))
-							}
+							for _, child := range children { citem:=buildTypeItem(child); if gconv.Int(citem["type_mid"])<=0 { citem["type_mid"]=m }; childList = append(childList, citem) }
 							item["children"] = childList
 						}
 					}
-
 					rows = append(rows, item)
 					count++
 				}
+				if num>0 && count>=num { break }
 			}
 		}
 	}
@@ -187,9 +153,8 @@ func (c *ApiController) ApiTypeGetTypeWithChildren(r *ghttp.Request) {
 	if utils.IsInstalled() {
 		db, err := service.GetDB()
 		if err == nil && db != nil {
-			cfg := config.GetInstance()
-			tableName := cfg.Database.Prefix + "type"
-
+			mid := r.Get("mid").Int(); if mid <= 0 { mid = 1 }
+			tableName := typeTableByMid(mid)
 			record, err := db.Model(tableName).Where("type_id", typeID).One()
 			if err == nil && record != nil {
 				result = buildTypeItem(record)

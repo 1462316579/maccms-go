@@ -1,0 +1,31 @@
+{{template "public/head" .}}
+<article class="vod-detail">
+  <h1>{{.vod.vod_name}}</h1>
+  <div class="vod-info">
+    {{if .vod.vod_pic}}<img class="vod-poster" src="{{.vod.vod_pic}}" alt="{{.vod.vod_name}}">{{end}}
+    <div>
+      <p>导演：{{.vod.vod_director}}</p>
+      <p>主演：{{.vod.vod_actor}}</p>
+      <p>地区：{{.vod.vod_area}} 年份：{{.vod.vod_year}}</p>
+      <p>更新：{{formatTime .vod.vod_time}}</p>
+    </div>
+  </div>
+  <div class="vod-content">{{.vod.vod_content}}</div>
+  {{ads "ads-detail"}}
+  {{if .play_list}}
+  <div class="play-sources">
+    <h3>播放地址</h3>
+    {{range $sid, $src := .play_list}}
+    <div class="play-source">
+      <div class="play-source-title">{{index $src "from"}}</div>
+      <div class="play-episodes">
+        {{range $nid, $ep := index $src "episodes"}}
+        <a class="episode" href="/vod/play/{{$.vod.vod_id}}?sid={{add $sid 1}}&nid={{add $nid 1}}">{{index $ep "name"}}</a>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+</article>
+{{template "public/foot" .}}

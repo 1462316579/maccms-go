@@ -11,7 +11,7 @@
                     <select name="type">
                         <option value="">{{lang "select_type"}}</option>
                         {{range $vo := .type_tree}}
-                        {{if eq (toint $vo.type_mid) 13}}
+                        {{if or (eq (toint $vo.type_mid) 13) (eq (toint $vo.type_mid) 0)}}
                         <option value="{{index $vo "type_id"}}" {{if eq (index $.param "type") $vo.type_id}}selected {{end}}>{{index $vo "type_name"}}</option>
                         {{range $ch := $vo.child}}
                         <option value="{{index $ch "type_id"}}" {{if eq (index $.param "type") $ch.type_id}}selected {{end}}>&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{index $ch "type_name"}}</option>
@@ -23,7 +23,6 @@
                 <div class="layui-input-inline w150">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
-                        <option value="0" {{if eq (index $.param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
                         <option value="1" {{if eq (index $.param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
                         <option value="2" {{if eq (index $.param "status") "2"}}selected {{end}}>{{lang "reviewed_reject"}}</option>
                         <option value="3" {{if eq (index $.param "status") "3"}}selected {{end}}>{{lang "reviewed_draft"}}</option>
@@ -198,7 +197,6 @@
                     <div class="layui-input-inline" style="width: 100px;">
                         <select name="val_status" id="batch_val_status" lay-filter="batch_val_status">
                             <option value="">{{lang "select_status"}}</option>
-                            <option value="0" >{{lang "reviewed_not"}}</option>
                             <option value="1" >{{lang "reviewed"}}</option>
                             <option value="2" >{{lang "reviewed_reject"}}</option>
                             <option value="3" >{{lang "reviewed_draft"}}</option>
@@ -255,7 +253,7 @@
                         <select name="val_type">
                             <option value="">{{lang "select_type"}}</option>
                             {{range $vo := .type_tree}}
-                            {{if eq (toint $vo.type_mid) 13}}
+                            {{if or (eq (toint $vo.type_mid) 13) (eq (toint $vo.type_mid) 0)}}
                             <option value="{{index $vo "type_id"}}">{{index $vo "type_name"}}</option>
                             {{range $ch := $vo.child}}
                             <option value="{{index $ch "type_id"}}">&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{index $ch "type_name"}}</option>

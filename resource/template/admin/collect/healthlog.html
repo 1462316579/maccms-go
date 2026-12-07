@@ -1,0 +1,66 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden" style="align-items:center;">
+            <a href="{{url "collect/index"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe65c;</i>{{lang "back"}}</a>
+            <form class="layui-form" method="get" action="{{url "collect/healthlog"}}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="hidden" name="key" value="{{index .filter "key"}}">
+                <div class="layui-input-inline" style="width:130px;">
+                    <select name="date">
+                        {{range $d := .dates}}<option value="{{$d}}" {{if eq $d (index $.filter "date")}}selected{{end}}>{{$d}}</option>{{end}}
+                        {{if not .dates}}<option value="{{index .filter "date"}}">{{index .filter "date"}}</option>{{end}}
+                    </select>
+                </div>
+                <div class="layui-input-inline" style="width:130px;">
+                    <select name="kind">
+                        <option value="">全部类型</option>
+                        <option value="check" {{if eq (index .filter "kind") "check"}}selected{{end}}>检测</option>
+                        <option value="schedule_run" {{if eq (index .filter "kind") "schedule_run"}}selected{{end}}>定时采集</option>
+                        <option value="schedule_skip" {{if eq (index .filter "kind") "schedule_skip"}}selected{{end}}>跳过</option>
+                        <option value="toggle" {{if eq (index .filter "kind") "toggle"}}selected{{end}}>启停</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline" style="width:120px;">
+                    <select name="result">
+                        <option value="">全部结果</option>
+                        <option value="ok" {{if eq (index .filter "result") "ok"}}selected{{end}}>成功</option>
+                        <option value="fail" {{if eq (index .filter "result") "fail"}}selected{{end}}>失败</option>
+                        <option value="skip" {{if eq (index .filter "result") "skip"}}selected{{end}}>跳过</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline" style="width:220px;">
+                    <input type="text" name="wd" value="{{index .filter "wd"}}" placeholder="名称/地址/消息" class="layui-input">
+                </div>
+                <button class="layui-btn" lay-submit>{{lang "btn_search"}}</button>
+            </form>
+        </div>
+        {{if .endpoint}}
+        <blockquote class="layui-elem-quote" style="margin-top:10px;padding:10px 15px;">
+            当前接口：<b>{{index .endpoint "name"}}</b> <span style="color:#999">{{index .endpoint "url"}}</span>
+            {{if ne (index .endpoint "status") "1"}}<span class="layui-badge">已停用</span> <span style="color:#FF5722">{{index .endpoint "reason"}}</span>{{else}}<span class="layui-badge layui-bg-green">已启用</span>{{end}}
+        </blockquote>
+        {{end}}
+    </div>
+
+    <form class="layui-form" method="post">
+        <table class="layui-table" lay-size="sm">
+            <thead><tr><th width="160">时间</th><th width="90">类型</th><th width="80">结果</th><th width="160">接口</th><th>消息</th></tr></thead>
+            <tbody>
+            {{range $v := .list}}
+            <tr>
+                <td>{{index $v "time"}}</td>
+                <td>{{index $v "kind"}}</td>
+                <td>{{if eq (index $v "result") "ok"}}<span class="layui-badge layui-bg-green">ok</span>{{else if eq (index $v "result") "fail"}}<span class="layui-badge">fail</span>{{else}}<span class="layui-badge layui-bg-gray">{{index $v "result"}}</span>{{end}}</td>
+                <td>{{index $v "name"}}<div style="color:#999;font-size:12px;word-break:break-all;">{{index $v "url"}}</div></td>
+                <td style="word-break:break-all;">{{index $v "msg"}}</td>
+            </tr>
+            {{end}}
+            {{if not .list}}<tr><td colspan="5" style="text-align:center;color:#999;">暂无日志</td></tr>{{end}}
+            </tbody>
+        </table>
+        <div id="pages" class="center"></div>
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+</body>
+</html>

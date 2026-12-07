@@ -8,7 +8,6 @@
                 <div class="layui-input-inline w150">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
-                        <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
                         <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
                     </select>
                 </div>
@@ -77,6 +76,7 @@
                 <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
                 <th width="60">{{lang "id"}}</th>
                 <th>{{lang "name"}}</th>
+                <th width="100">{{lang "type"}}</th>
                 <th width="50">{{lang "hits"}}</th>
                 <th width="60">{{lang "score"}}</th>
                 <th width="50">{{lang "level"}}</th>
@@ -91,9 +91,10 @@
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "vod_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "vod_id"}}</td>
                 <td><a target="_blank" class="layui-badge-rim" href="">{{index $vo "vod_name"}}</a>
-                    {{if eq (index $vo "vod_status") "0"}} <span class="layui-badge">{{lang "reviewed_not"}}</span>{{end}}
+                    {{if eq (index $vo "vod_status") "0"}}{{end}}
                     {{if eq (index $vo "vod_lock") "1"}} <span class="layui-badge">{{lang "lock"}}</span>{{end}}
                 </td>
+                <td><span class="layui-badge layui-bg-blue">{{index $vo "type_name"}}</span></td>
                 <td>{{index $vo "vod_hits"}}</td>
                 <td>{{index $vo "vod_score"}}</td>
                 <td><span class="layui-badge layui-bg-orange">{{index $vo "vod_level"}}</span></td>

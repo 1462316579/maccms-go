@@ -2,6 +2,16 @@
 <div class="layui-form layui-form-pane" lay-filter="layuiadmin-form-advert-banner"
      id="layuiadmin-form-advert-banner" style="padding: 20px 30px 30px 30px;">
     <input type="text" name="id" style="display: none;" value="{{.info.id}}">
+    <input type="hidden" name="platform" id="platform_value" value="{{.info.platform}}">
+    <div class="layui-form-item">
+        <label class="layui-form-label">平台</label>
+        <div class="layui-input-block" id="platform_checks">
+            <input type="checkbox" class="plat-check" value="tv" title="TV端" lay-filter="plat-check">
+            <input type="checkbox" class="plat-check" value="mobile" title="移动端" lay-filter="plat-check">
+            <input type="checkbox" class="plat-check" value="pc" title="PC端" lay-filter="plat-check">
+        </div>
+        <div class="layui-form-mid layui-word-aux">TV端仅支持启动页广告；移动端/PC端按下方位置选择</div>
+    </div>
     <div class="layui-form-item">
         <label class="layui-form-label">状态</label>
         <div class="layui-input-block">
@@ -19,14 +29,15 @@
     </div>
     <div class="layui-form-item">
         <label class="layui-form-label">位置</label>
-        <div class="layui-input-block">
-            <input name="position" type="radio" value="0" title="首页轮播下方广告" {{if eq (toint .info.position) 0}}checked{{end}}>
-            <input name="position" type="radio" value="1" title="首页轮播下方图标" {{if eq (toint .info.position) 1}}checked{{end}}>
-            <input name="position" type="radio" value="2" title="首页轮播" {{if eq (toint .info.position) 2}}checked{{end}}>
-            <input name="position" type="radio" value="3" title="播放页选集下方" {{if eq (toint .info.position) 3}}checked{{end}}>
-            <input name="position" type="radio" value="4" title="播放页详情顶部" {{if eq (toint .info.position) 4}}checked{{end}}>
-            <input name="position" type="radio" value="5" title="播放页评论顶部" {{if eq (toint .info.position) 5}}checked{{end}}>
+        <div class="layui-input-block" id="position_radios">
+            <input name="position" class="pos-radio pos-splash" type="radio" value="6" title="启动页广告" {{if eq (toint .info.position) 6}}checked{{end}}>
+            <input name="position" class="pos-radio pos-common" type="radio" value="0" title="首页轮播下方广告" {{if eq (toint .info.position) 0}}checked{{end}}>
+            <input name="position" class="pos-radio pos-common" type="radio" value="2" title="首页轮播图" {{if eq (toint .info.position) 2}}checked{{end}}>
+            <input name="position" class="pos-radio pos-common" type="radio" value="3" title="播放页选集下方" {{if eq (toint .info.position) 3}}checked{{end}}>
+            <input name="position" class="pos-radio pos-common" type="radio" value="4" title="播放页详情顶部" {{if eq (toint .info.position) 4}}checked{{end}}>
+            <input name="position" class="pos-radio pos-common" type="radio" value="5" title="播放页评论顶部" {{if eq (toint .info.position) 5}}checked{{end}}>
         </div>
+        <div class="layui-form-mid layui-word-aux">位置会根据所选平台自动限制可选项</div>
     </div>
     <div class="layui-form-item">
         <label class="layui-form-label">名称</label>
@@ -34,7 +45,6 @@
             <input type="text" name="name" style="width:500px" value="{{.info.name}}" lay-verify="required" placeholder="请输入广告名称" autocomplete="off" class="layui-input">
         </div>
     </div>
-    <div class="layui-form-mid layui-word-aux layui-word-aux">展示在轮播图左下角</div>
     <div class="layui-form-item">
         <label class="layui-form-label">封面图片</label>
         <div class="layui-input-inline" style="width: auto;display: inline-flex;">
@@ -83,20 +93,79 @@
 <script>
 layui.use(['form', 'upload', 'laydate'], function () {
     var $ = layui.$, form = layui.form, laydate = layui.laydate, upload = layui.upload;
+
+    function getPlatforms() {
+        var v = [];
+        $('.plat-check:checked').each(function(){ v.push($(this).val()); });
+        return v;
+    }
+    function syncPlatformValue() {
+        $('#platform_value').val(getPlatforms().join(','));
+    }
+    function applyPositionRules() {
+        var plats = getPlatforms();
+        var hasTv = plats.indexOf('tv') !== -1;
+        var hasMobile = plats.indexOf('mobile') !== -1;
+        var hasPc = plats.indexOf('pc') !== -1;
+        // TV端：仅启动页广告；移动端：启动页+常规位；PC端：仅常规位
+        var allowSplash = hasTv || hasMobile;
+        var allowCommon = hasMobile || hasPc;
+        if (hasTv && !hasMobile && !hasPc) { allowCommon = false; allowSplash = true; }
+        if (hasPc && !hasMobile && !hasTv) { allowSplash = false; allowCommon = true; }
+        if (hasMobile && !hasTv && !hasPc) { allowSplash = true; allowCommon = true; }
+
+        $('.pos-splash').each(function(){
+            $(this).prop('disabled', !allowSplash);
+            $(this).next('.layui-form-radio').toggle(!allowSplash ? false : true);
+        });
+        $('.pos-common').each(function(){
+            $(this).prop('disabled', !allowCommon);
+            $(this).next('.layui-form-radio').toggle(!allowCommon ? false : true);
+        });
+
+        // if current selected is disabled/hidden, pick first enabled
+        var cur = $('input[name="position"]:checked');
+        if (!cur.length || cur.prop('disabled')) {
+            $('input[name="position"]').prop('checked', false);
+            var first = $('input[name="position"]:not(:disabled)').first();
+            if (first.length) first.prop('checked', true);
+        }
+        form.render('radio');
+        // layui render 会重新生成radio节点，需要再按禁用状态隐藏
+        $('.pos-splash').each(function(){ if($(this).prop('disabled')) $(this).next('.layui-form-radio').hide(); else $(this).next('.layui-form-radio').show(); });
+        $('.pos-common').each(function(){ if($(this).prop('disabled')) $(this).next('.layui-form-radio').hide(); else $(this).next('.layui-form-radio').show(); });
+    }
+
+    // init platform checks from hidden value
+    var pv = ($('#platform_value').val() || 'mobile,pc,tv').split(',');
+    $('.plat-check').each(function(){ if (pv.indexOf($(this).val()) !== -1) $(this).prop('checked', true); });
+    form.render('checkbox');
+    syncPlatformValue();
+    applyPositionRules();
+
+    form.on('checkbox(plat-check)', function(){
+        syncPlatformValue();
+        applyPositionRules();
+    });
+
     form.on('submit(layuiadmin-app-form-submit)', function (data) {
         var field = data.field;
+        syncPlatformValue();
+        field.platform = $('#platform_value').val() || 'mobile,pc,tv';
         var file = $(".upload-input").val();
         field.content = file;
         var index = parent.layer.getFrameIndex(window.name);
         $.ajax({
             url: "advert_form_save", type: 'post', data: field,
             success: function (res) {
-                layer.msg(res.msg || "成功");
-                parent.layui.table.reload('LAY-advert-banner-list');
+                if (res.code != 0) { layer.msg(res.msg || "保存失败"); return; }
+                layer.msg(res.msg || "保存成功");
+                parent.layui.table.reload('LAY-advert-list');
                 parent.layer.close(index);
             },
-            error: function (e) { layer.msg("失败"); }
+            error: function () { layer.msg("保存请求失败"); }
         });
+        return false;
     });
     laydate.render({ elem: '#start_time', type: 'datetime' });
     laydate.render({ elem: '#end_time', type: 'datetime' });
@@ -116,9 +185,10 @@ layui.use(['form', 'upload', 'laydate'], function () {
         var left = e.clientX + document.body.scrollLeft;
         var top = e.clientY + document.body.scrollTop;
         $(".showpic").css({ left: left, top: top, display: "" });
-        if (imgsrc.indexOf('://') < 0) { imgsrc = ROOT_PATH + '/' + imgsrc; } else { imgsrc = imgsrc.replace('mac:', 'http:'); }
-        $(".showpic_img").attr("src", imgsrc);
-    }, function (e) { $(".showpic").css("display", "none"); });
+        $(".showpic_img").attr("src", imgsrc + "?t=" + Date.now());
+    }, function () {
+        $(".showpic").css("display", "none");
+    });
 });
 </script>
 {{template "admin/public/foot.html" .}}

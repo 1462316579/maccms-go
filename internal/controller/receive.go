@@ -358,8 +358,9 @@ func (c *ReceiveController) importActorData(db gdb.DB, cfg *config.Config, item 
 		return errEmptyName
 	}
 
+	typeID, _ := resolveReceiveTypeID(db, "8", item)
 	data := g.Map{
-		"type_id":       gconv.Int(item["type_id"]),
+		"type_id":       typeID,
 		"actor_name":    name,
 		"actor_en":      gconv.String(item["vod_en"]),
 		"actor_pic":     gconv.String(item["vod_pic"]),
@@ -397,8 +398,9 @@ func (c *ReceiveController) importRoleData(db gdb.DB, cfg *config.Config, item m
 		return errEmptyName
 	}
 
+	typeID, _ := resolveReceiveTypeID(db, "9", item)
 	data := g.Map{
-		"type_id":      gconv.Int(item["type_id"]),
+		"type_id":      typeID,
 		"role_name":    name,
 		"role_en":      gconv.String(item["vod_en"]),
 		"role_pic":     gconv.String(item["vod_pic"]),
@@ -431,8 +433,9 @@ func (c *ReceiveController) importWebsiteData(db gdb.DB, cfg *config.Config, ite
 		return errEmptyName
 	}
 
+	typeID, _ := resolveReceiveTypeID(db, "11", item)
 	data := g.Map{
-		"type_id":         gconv.Int(item["type_id"]),
+		"type_id":         typeID,
 		"website_name":    name,
 		"website_en":      gconv.String(item["vod_en"]),
 		"website_pic":     gconv.String(item["vod_pic"]),
@@ -599,6 +602,119 @@ func applyCollectPlayerSynonyms(from string) string {
 }
 
 // importVodData imports a video item to the vod table.
+func receiveInterfaceTypeKey(mid string) string {
+	switch mid {
+	case "1":
+		return "vodtype"
+	case "2":
+		return "arttype"
+	case "8":
+		return "actortype"
+	case "11":
+		return "websitetype"
+	case "12":
+		return "mangatype"
+	case "13":
+		return "dramatype"
+	default:
+		return ""
+	}
+}
+
+func resolveReceiveTypeID(db gdb.DB, mid string, item map[string]interface{}) (int, int) {
+	midInt := gconv.Int(mid)
+	if midInt <= 0 {
+		midInt = 1
+	}
+	tbl := typeTableByMid(midInt)
+	typeID := gconv.Int(item["type_id"])
+
+	resolveLocal := func(local string) (int, int, bool) {
+		local = strings.TrimSpace(local)
+		if local == "" {
+			return 0, 0, false
+		}
+		// local can be a name or a numeric ID
+		if rec, _ := db.Model(tbl).Where("type_name", local).One(); rec != nil && !rec.IsEmpty() {
+			tid := rec["type_id"].Int()
+			pid := rec["type_pid"].Int()
+			if pid > 0 {
+				return tid, pid, true
+			}
+			return tid, 0, true
+		}
+		if lid := gconv.Int(local); lid > 0 {
+			if rec, _ := db.Model(tbl).Where("type_id", lid).One(); rec != nil && !rec.IsEmpty() {
+				tid := rec["type_id"].Int()
+				pid := rec["type_pid"].Int()
+				if pid > 0 {
+					return tid, pid, true
+				}
+				return tid, 0, true
+			}
+		}
+		return 0, 0, false
+	}
+
+	// 1) explicit configinterface mapping: local=external, parseInterfaceTypes returns external->local
+	if cfgData := loadMaccmsConfig(); cfgData != nil {
+		if iface, ok := cfgData["interface"].(map[string]interface{}); ok {
+			key := receiveInterfaceTypeKey(mid)
+			if key != "" {
+				mapping := parseInterfaceTypes(gconv.String(iface[key]))
+				candidates := []string{
+					strings.TrimSpace(gconv.String(item["type_name"])),
+					strings.TrimSpace(gconv.String(item["type"])),
+					strings.TrimSpace(gconv.String(item["tid"])),
+					strings.TrimSpace(gconv.String(item["type_id"])),
+				}
+				for _, ext := range candidates {
+					if ext == "" || ext == "0" {
+						continue
+					}
+					if local, ok := mapping[ext]; ok {
+						if tid, pid, found := resolveLocal(local); found {
+							return tid, pid
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 2) direct type_id in module table
+	if typeID > 0 {
+		if rec, _ := db.Model(tbl).Where("type_id", typeID).One(); rec != nil && !rec.IsEmpty() {
+			pid := rec["type_pid"].Int()
+			if pid > 0 {
+				return typeID, pid
+			}
+			return typeID, 0
+		}
+	}
+
+	// 3) match by incoming type name in module table
+	for _, nameKey := range []string{"type_name", "type", "vod_class"} {
+		name := strings.TrimSpace(gconv.String(item[nameKey]))
+		if name == "" {
+			continue
+		}
+		if rec, _ := db.Model(tbl).Where("type_name", name).One(); rec != nil && !rec.IsEmpty() {
+			tid := rec["type_id"].Int()
+			pid := rec["type_pid"].Int()
+			if pid > 0 {
+				return tid, pid
+			}
+			return tid, 0
+		}
+	}
+
+	if typeID > 0 {
+		return typeID, 0
+	}
+	return 0, 0
+}
+
 func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
 	tableName := cfg.Database.Prefix + "vod"
 	name := gconv.String(item["vod_name"])
@@ -635,9 +751,10 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 		return errPlayerNotConfigured
 	}
 
+	typeID, typeID1 := resolveReceiveTypeID(db, "1", item)
 	data := g.Map{
-		"type_id":            gconv.Int(item["type_id"]),
-		"type_id_1":          0,
+		"type_id":            typeID,
+		"type_id_1":          typeID1,
 		"vod_name":           name,
 		"vod_sub":            gconv.String(item["vod_sub"]),
 		"vod_en":             gconv.String(item["vod_en"]),
@@ -716,15 +833,7 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 		"vod_share_count":    0,
 	}
 
-	// 查询父分类 ID (type_id_1)
-	typeID := data["type_id"].(int)
-	if typeID > 0 {
-		typeTable := cfg.Database.Prefix + "type"
-		typeRecord, _ := db.Model(typeTable).Where("type_id", typeID).One()
-		if typeRecord != nil {
-			data["type_id_1"] = typeRecord["type_pid"].Int()
-		}
-	}
+	// type_id/type_id_1 已通过 resolveReceiveTypeID 解析
 
 	record, _ := db.Model(tableName).Where("vod_name", name).One()
 	if record == nil || record.IsEmpty() {
@@ -778,9 +887,10 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		return errPlayerNotConfigured
 	}
 
+	typeID, typeID1 := resolveReceiveTypeID(db, "13", item)
 	data := g.Map{
-		"type_id":            gconv.Int(item["type_id"]),
-		"type_id_1":          0,
+		"type_id":            typeID,
+		"type_id_1":          typeID1,
 		"vod_name":           name,
 		"vod_sub":            gconv.String(item["vod_sub"]),
 		"vod_en":             gconv.String(item["vod_en"]),
@@ -837,14 +947,7 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		"vod_plot_detail":    gconv.String(item["vod_plot_detail"]),
 	}
 
-	// Resolve the parent category using drama (type_mid=13) types only.
-	if typeID := gconv.Int(data["type_id"]); typeID > 0 {
-		typeRecord, _ := db.Model(cfg.Database.Prefix+"type").
-			Where("type_id", typeID).Where("type_mid", 13).One()
-		if typeRecord != nil {
-			data["type_id_1"] = typeRecord["type_pid"].Int()
-		}
-	}
+	// type_id/type_id_1 已通过 resolveReceiveTypeID 解析
 
 	data = withDramaFields(data)
 
@@ -881,8 +984,19 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 	chapterUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
 	chapterNote := normalizeUrl(gconv.String(item["vod_play_note"]))
 
+	// 站外入库与采集一致：小说源不存在时不入库
+	if strings.TrimSpace(chapterFrom) != "" {
+		keptFrom, keptURL, _, keptNote, _ := filterCollectGroupSet(chapterFrom, chapterUrl, "", chapterNote, loadConfigMapByKey("artsource"))
+		if strings.TrimSpace(keptFrom) == "" {
+			return errArtSourceNotConfigured
+		}
+		chapterFrom, chapterUrl, chapterNote = keptFrom, keptURL, keptNote
+	}
+
+	typeID, typeID1 := resolveReceiveTypeID(db, "2", item)
 	data := g.Map{
-		"type_id":          gconv.Int(item["type_id"]),
+		"type_id":          typeID,
+		"type_id_1":        typeID1,
 		"art_name":         title,
 		"art_title":        title,
 		"art_note":         "",
@@ -908,6 +1022,8 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 		"art_hits":         gconv.Int(item["vod_hits"]),
 		"art_score":        gconv.Float64(item["vod_score"]),
 	}
+
+	// type_id/type_id_1 已通过 resolveReceiveTypeID 解析
 
 	record, _ := db.Model(tableName).Where("art_name", title).One()
 	if record == nil || record.IsEmpty() {
@@ -936,8 +1052,23 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 		return errEmptyName
 	}
 
+	chapterFrom := normalizeUrl(gconv.String(item["vod_play_from"]))
+	chapterUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
+	chapterNote := normalizeUrl(gconv.String(item["vod_play_note"]))
+
+	// 站外入库与采集一致：漫画源不存在时不入库
+	if strings.TrimSpace(chapterFrom) != "" {
+		keptFrom, keptURL, _, keptNote, _ := filterCollectGroupSet(chapterFrom, chapterUrl, "", chapterNote, loadConfigMapByKey("mangasource"))
+		if strings.TrimSpace(keptFrom) == "" {
+			return errMangaSourceNotConfigured
+		}
+		chapterFrom, chapterUrl, chapterNote = keptFrom, keptURL, keptNote
+	}
+
+	typeID, typeID1 := resolveReceiveTypeID(db, "12", item)
 	data := g.Map{
-		"type_id":            gconv.Int(item["type_id"]),
+		"type_id":            typeID,
+		"type_id_1":          typeID1,
 		"manga_name":         name,
 		"manga_sub":          gconv.String(item["vod_sub"]),
 		"manga_en":           gconv.String(item["vod_en"]),
@@ -954,9 +1085,9 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 		"manga_year":         gconv.String(item["vod_year"]),
 		"manga_area":         gconv.String(item["vod_area"]),
 		"manga_lang":         gconv.String(item["vod_lang"]),
-		"manga_chapter_from": gconv.String(item["vod_play_from"]),
-		"manga_chapter_url":  gconv.String(item["vod_play_url"]),
-		"manga_chapter_note": gconv.String(item["vod_play_note"]),
+		"manga_chapter_from": chapterFrom,
+		"manga_chapter_url":  chapterUrl,
+		"manga_chapter_note": chapterNote,
 		"manga_total":        gconv.Int(item["vod_total"]),
 		"manga_status":       1,
 		"manga_level":        gconv.Int(item["vod_level"]),
@@ -964,6 +1095,8 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 		"manga_hits":         gconv.Int(item["vod_hits"]),
 		"manga_score":        gconv.Float64(item["vod_score"]),
 	}
+
+	// type_id/type_id_1 已通过 resolveReceiveTypeID 解析
 
 	record, _ := db.Model(tableName).Where("manga_name", name).One()
 	if record == nil || record.IsEmpty() {
@@ -979,8 +1112,10 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 }
 
 var (
-	errEmptyName           = &receiveErr{msg: i18n.GetInstance().T("receive/empty_name")}
-	errPlayerNotConfigured = &receiveErr{msg: "播放器未配置，跳过入库"}
+	errEmptyName                = &receiveErr{msg: i18n.GetInstance().T("receive/empty_name")}
+	errPlayerNotConfigured      = &receiveErr{msg: "播放器未配置，跳过入库"}
+	errArtSourceNotConfigured   = &receiveErr{msg: "小说源未配置，跳过入库"}
+	errMangaSourceNotConfigured = &receiveErr{msg: "漫画源未配置，跳过入库"}
 )
 
 type receiveErr struct{ msg string }

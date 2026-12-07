@@ -11,6 +11,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"math"
 	"net"
@@ -19,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -236,6 +241,17 @@ func issueAppToken(userID int) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(payload))
 }
 
+// issueAdminAppToken issues a token in base64url(adminID.timestamp.hmacHex)
+// with the "admin:" prefix so it can never collide with a maccms_user token.
+func issueAdminAppToken(adminID int) string {
+	if adminID <= 0 {
+		return ""
+	}
+	timestamp := time.Now().Unix()
+	payload := fmt.Sprintf("admin:%d.%d.%s", adminID, timestamp, appTokenSignature(-adminID, timestamp))
+	return base64.RawURLEncoding.EncodeToString([]byte(payload))
+}
+
 // validateAppToken verifies an APP token and returns the authenticated user ID,
 // or 0 when the token is malformed, expired or has an invalid signature.
 func validateAppToken(token string) int {
@@ -254,20 +270,62 @@ func validateAppToken(token string) int {
 	if len(parts) != 3 {
 		return 0
 	}
-	userID := gconv.Int(parts[0])
+	rawID := parts[0]
 	timestamp := gconv.Int64(parts[1])
-	if userID <= 0 || timestamp <= 0 {
+	if timestamp <= 0 {
 		return 0
 	}
 	now := time.Now().Unix()
 	if timestamp > now+60 || now-timestamp > appTokenTTLSeconds {
 		return 0
 	}
+
+	// Administrator tokens are signed and prefixed, but they are not
+	// maccms_user tokens; appUserID/appAdminID expose them separately.
+	if strings.HasPrefix(rawID, "admin:") {
+		adminID := gconv.Int(strings.TrimPrefix(rawID, "admin:"))
+		if adminID <= 0 {
+			return 0
+		}
+		expected := appTokenSignature(-adminID, timestamp)
+		if subtle.ConstantTimeCompare([]byte(parts[2]), []byte(expected)) != 1 {
+			return 0
+		}
+		return -adminID // sentinel: admin app token
+	}
+
+	userID := gconv.Int(rawID)
+	if userID <= 0 {
+		return 0
+	}
 	expected := appTokenSignature(userID, timestamp)
 	if subtle.ConstantTimeCompare([]byte(parts[2]), []byte(expected)) != 1 {
 		return 0
 	}
+	if appIsTokenRevoked(token) {
+		return 0
+	}
 	return userID
+}
+
+func appTokenHash(token string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(token)))
+	return hex.EncodeToString(sum[:])
+}
+
+func appIsTokenRevoked(token string) bool {
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return false
+	}
+	cfg := config.GetInstance()
+	table := cfg.Database.Prefix + "user_device"
+	hash := appTokenHash(token)
+	record, err := db.Model(table).Where("token_hash", hash).Where("is_revoked", 1).Fields("id").One()
+	if err != nil || record == nil {
+		return false
+	}
+	return true
 }
 
 // appUserID resolves the authenticated APP user. A valid session wins;
@@ -276,6 +334,12 @@ func validateAppToken(token string) int {
 func appUserID(r *ghttp.Request) int {
 	if r == nil {
 		return 0
+	}
+	if id := appTokenUserID(r); id != 0 {
+		if id > 0 {
+			return id
+		}
+		return 0 // admin token, not a maccms_user id
 	}
 	if session := r.Session; session != nil {
 		if value, err := session.Get("user_id"); err == nil && value != nil {
@@ -295,7 +359,49 @@ func appUserID(r *ghttp.Request) int {
 	if token == "" {
 		return 0
 	}
+	if id := validateAppToken(token); id > 0 {
+		return id
+	}
+	return 0
+}
+
+// appTokenUserID returns positive maccms_user ids, negative admin sentinels,
+// or 0. It inspects session + token without hiding admin tokens.
+func appTokenUserID(r *ghttp.Request) int {
+	if r == nil {
+		return 0
+	}
+	if session := r.Session; session != nil {
+		if value, err := session.Get("user_id"); err == nil && value != nil {
+			if id := gconv.Int(value); id > 0 {
+				return id
+			}
+		}
+	}
+	token := strings.TrimSpace(r.GetHeader("Authorization"))
+	if len(token) >= 7 && strings.EqualFold(token[:7], "bearer ") {
+		token = strings.TrimSpace(token[7:])
+	}
+	if token == "" {
+		token = strings.TrimSpace(r.GetHeader("X-User-Token"))
+	}
+	if token == "" {
+		return 0
+	}
 	return validateAppToken(token)
+}
+
+// appAdminID returns the admin id for an admin app token/session, else 0.
+func appAdminID(r *ghttp.Request) int {
+	if id := appTokenUserID(r); id < 0 {
+		return -id
+	}
+	if r != nil && r.Session != nil {
+		if value, err := r.Session.Get("admin_id"); err == nil && value != nil {
+			return gconv.Int(value)
+		}
+	}
+	return 0
 }
 
 // ==================== Task center (APP) ====================
@@ -915,9 +1021,11 @@ func (c *AppApiController) GetBanners(r *ghttp.Request) {
 	if limit <= 0 {
 		limit = 10
 	}
+	fields := []string{"vod_id", "vod_name", "vod_pic", "vod_pic_slide", "vod_remarks", "vod_level", "vod_time"}
 
+	// 轮播图默认为空，仅返回后台配置的轮播内容（vod_level=9）。
 	records, err := db.Model(cfg.Database.Prefix+"vod").
-		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time").
+		Fields(fields).
 		Where("vod_level", 9).
 		Where("vod_status", 1).
 		OrderDesc("vod_time").
@@ -927,10 +1035,14 @@ func (c *AppApiController) GetBanners(r *ghttp.Request) {
 	var list []interface{}
 	if err == nil {
 		for _, record := range records {
+			picture := record["vod_pic_slide"].String()
+			if picture == "" {
+				picture = record["vod_pic"].String()
+			}
 			list = append(list, g.Map{
 				"vod_id":    record["vod_id"],
 				"vod_name":  record["vod_name"],
-				"image_url": record["vod_pic"],
+				"image_url": picture,
 			})
 		}
 	}
@@ -980,9 +1092,29 @@ func (c *AppApiController) GetHotvedios(r *ghttp.Request) {
 	c.writeAppListData(r, list)
 }
 
+// SearchHot GET /v1/search_hot
+func (c *AppApiController) SearchHot(r *ghttp.Request) {
+	cfg := loadMaccmsConfig()
+	site := gconv.Map(cfg["site"])
+	raw := strings.TrimSpace(gconv.String(site["search_hot"]))
+	words := make([]string, 0)
+	for _, part := range strings.FieldsFunc(raw, func(ch rune) bool {
+		return ch == ',' || ch == '，' || ch == '\n' || ch == '\r' || ch == '|' || ch == ' ' || ch == '\t'
+	}) {
+		p := strings.TrimSpace(part)
+		if p != "" {
+			words = append(words, p)
+		}
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": words})
+}
+
 // Search GET /v1/search?keyword=X
 func (c *AppApiController) Search(r *ghttp.Request) {
-	keyword := r.Get("keyword").String()
+	keyword := strings.TrimSpace(r.Get("keyword").String())
+	if keyword == "" {
+		keyword = strings.TrimSpace(r.Get("wd").String())
+	}
 	if keyword == "" {
 		c.writeAppJSON(r, 0, "关键词不能为空", nil)
 		return
@@ -1002,15 +1134,17 @@ func (c *AppApiController) Search(r *ghttp.Request) {
 		limit = 20
 	}
 
+	like := "%" + keyword + "%"
+
 	total, _ := db.Model(cfg.Database.Prefix+"vod").
-		WhereLike("vod_name", keyword).
+		WhereLike("vod_name", like).
 		Where("vod_status", 1).
 		Count()
 
 	offset := (page - 1) * limit
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits").
-		WhereLike("vod_name", keyword).
+		WhereLike("vod_name", like).
 		Where("vod_status", 1).
 		OrderDesc("vod_time").
 		Limit(limit).Offset(offset).
@@ -1042,23 +1176,17 @@ func (c *AppApiController) GetTypes(r *ghttp.Request) {
 		c.writeAppListData(r, []interface{}{})
 		return
 	}
-	cfg := config.GetInstance()
 
 	// type_mid: 1=视频, 2=小说, 8=演员, 11=网址, 12=漫画, 13=短剧
 	typeMid := r.Get("type_mid").Int()
-
-	query := db.Model(cfg.Database.Prefix+"type").
-		Fields("type_id", "type_name", "type_en", "type_pid", "type_sort", "type_status", "type_mid").
-		Where("type_status", 1)
-
-	// 默认只返回视频分类(type_mid=1)，除非明确指定其他类
-	if typeMid > 0 {
-		query = query.Where("type_mid", typeMid)
-	} else {
-		query = query.Where("type_mid", 1)
+	if typeMid <= 0 {
+		typeMid = 1
 	}
 
-	records, err := query.OrderAsc("type_pid").OrderAsc("type_sort").All()
+	records, err := db.Model(typeTableByMid(typeMid)).
+		Fields("type_id", "type_name", "type_en", "type_pid", "type_sort", "type_status").
+		Where("type_status", 1).
+		OrderAsc("type_pid").OrderAsc("type_sort").All()
 
 	var list []interface{}
 	if err == nil {
@@ -1100,7 +1228,7 @@ func (c *AppApiController) GetClassify(r *ghttp.Request) {
 	// Get type info
 	typeInfo := g.Map{"type_id": typeID, "type_name": "", "type_en": ""}
 	if typeID > 0 {
-		typeRecord, err := db.Model(cfg.Database.Prefix+"type").Where("type_id", typeID).One()
+		typeRecord, err := db.Model(typeTableByMid(1)).Where("type_id", typeID).One()
 		if err == nil && typeRecord != nil {
 			typeInfo["type_name"] = typeRecord["type_name"]
 			typeInfo["type_en"] = typeRecord["type_en"]
@@ -1111,7 +1239,7 @@ func (c *AppApiController) GetClassify(r *ghttp.Request) {
 	if typeID > 0 {
 		// Include sub-categories
 		typeIDs := []int{typeID}
-		subRecords, _ := db.Model(cfg.Database.Prefix+"type").Where("type_pid", typeID).All()
+		subRecords, _ := db.Model(typeTableByMid(1)).Where("type_pid", typeID).All()
 		for _, sr := range subRecords {
 			typeIDs = append(typeIDs, gconv.Int(sr["type_id"]))
 		}
@@ -1120,7 +1248,7 @@ func (c *AppApiController) GetClassify(r *ghttp.Request) {
 
 	total, _ := query.Count()
 	offset := (page - 1) * limit
-	records, err := query.Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits", "type_id", "vod_isend", "vod_serial", "vod_area", "vod_year", "vod_lang", "vod_actor", "vod_director", "vod_content", "vod_score", "vod_score_all", "vod_score_num", "vod_play_from", "vod_play_url", "vod_play_server", "vod_play_note").
+	records, err := query.Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits", "type_id", "vod_isend", "vod_serial", "vod_area", "vod_year", "vod_lang", "vod_score").
 		OrderDesc("vod_time").
 		Limit(limit).Offset(offset).
 		All()
@@ -1802,12 +1930,29 @@ func (c *AppApiController) GetScoreDetails(r *ghttp.Request) {
 		return
 	}
 
+	dist := scoreStarDistribution(db, cfg.Database.Prefix, vodID)
+	realNum := 0
+	for _, item := range dist {
+		realNum += gconv.Int(item["count"])
+	}
+	scoreNum := gconv.Int(record["vod_score_num"])
+	var score interface{} = record["vod_score"].Val()
+	scoreAll := gconv.Int(record["vod_score_all"])
+	// 优先使用真实评分分布统计，避免 vod 表历史脏数据导致“无人评分却显示人数”
+	if realNum > 0 {
+		scoreNum = realNum
+	} else {
+		// 无真实评分记录时不显示虚假人数
+		scoreNum = 0
+		scoreAll = 0
+		score = 0
+	}
 	c.writeAppJSON(r, 0, "success", g.Map{
 		"vod_id":       vodID,
-		"score":        record["vod_score"],
-		"score_num":    gconv.Int(record["vod_score_num"]),
-		"score_all":    gconv.Int(record["vod_score_all"]),
-		"distribution": scoreStarDistribution(db, cfg.Database.Prefix, vodID),
+		"score":        score,
+		"score_num":    scoreNum,
+		"score_all":    scoreAll,
+		"distribution": dist,
 	})
 }
 
@@ -2177,6 +2322,54 @@ func (c *AppApiController) Login(r *ghttp.Request) {
 	tableName := cfg.Database.Prefix + "user"
 	record, err := db.Model(tableName).Where("user_name", username).One()
 	if err != nil || record == nil {
+		// Administrator accounts may also log in to the frontend app. Usernames
+		// cannot collide with maccms_admin names, so checking the admin table
+		// when no frontend user matches is unambiguous.
+		if admin, aerr := verifyLocalAdmin(username, password); aerr == nil {
+			adminID := int(admin.ID)
+			r.Session.Set("admin_id", admin.ID)
+			r.Session.Set("admin_name", admin.Name)
+
+			// 为管理员同步/关联一个前台用户，便于移动端任务/积分等用户功能可用。
+			appUID := 0
+			appToken := ""
+			if rec, uerr := db.Model(tableName).Where("user_name", admin.Name).One(); uerr == nil && rec != nil {
+				appUID = gconv.Int(rec["user_id"])
+			} else {
+				now := time.Now().Unix()
+				hashedPwd, _ := utils.HashPassword(fmt.Sprintf("admin-sync-%d-%d", admin.ID, now))
+				res, ierr := db.Model(tableName).Data(g.Map{
+					"user_name":      admin.Name,
+					"user_pwd":       hashedPwd,
+					"user_nick_name": admin.Name,
+					"user_status":    1,
+					"user_reg_time":  now,
+					"user_reg_ip":    ipToLong(r.GetClientIp()),
+				}).Insert()
+				if ierr == nil {
+					id, _ := res.LastInsertId()
+					appUID = int(id)
+				}
+			}
+			if appUID > 0 {
+				r.Session.Set("user_id", appUID)
+				r.Session.Set("user_name", admin.Name)
+				appToken = issueAppToken(appUID)
+				appRecordUserDevice(db, cfg.Database.Prefix, appUID, appToken, r)
+			} else {
+				appToken = issueAdminAppToken(adminID)
+			}
+
+			c.writeAppJSON(r, 1, "登录成功", g.Map{
+				"user_id":   appUID,
+				"admin_id":  adminID,
+				"is_admin":  true,
+				"role":      "admin",
+				"token":     appToken,
+				"user_name": admin.Name,
+			})
+			return
+		}
 		c.writeAppJSON(r, 0, "用户名或密码错误", nil)
 		return
 	}
@@ -2204,14 +2397,68 @@ func (c *AppApiController) Login(r *ghttp.Request) {
 	r.Session.Set("user_id", userID)
 	r.Session.Set("user_name", gconv.String(record["user_name"]))
 
+	token := issueAppToken(userID)
+	appRecordUserDevice(db, cfg.Database.Prefix, userID, token, r)
+
 	c.writeAppJSON(r, 1, "登录成功", g.Map{
 		"user_id":        userID,
-		"token":          issueAppToken(userID),
+		"token":          token,
 		"user_name":      gconv.String(record["user_name"]),
 		"user_nick_name": gconv.String(record["user_nick_name"]),
 		"user_portrait":  gconv.String(record["user_portrait"]),
 		"user_qq":        gconv.String(record["user_qq"]),
 	})
+}
+
+func appRecordUserDevice(db gdb.DB, prefix string, userID int, token string, r *ghttp.Request) {
+	if db == nil || userID <= 0 || strings.TrimSpace(token) == "" {
+		return
+	}
+	deviceName := strings.TrimSpace(r.GetHeader("X-Device-Name"))
+	if deviceName == "" {
+		deviceName = strings.TrimSpace(r.Get("device_name").String())
+	}
+	if deviceName == "" {
+		ua := strings.ToLower(r.UserAgent())
+		switch {
+		case strings.Contains(ua, "android"):
+			deviceName = "Android 设备"
+		case strings.Contains(ua, "iphone"), strings.Contains(ua, "ipad"), strings.Contains(ua, "ios"):
+			deviceName = "iOS 设备"
+		case strings.Contains(ua, "windows"):
+			deviceName = "Windows 设备"
+		case strings.Contains(ua, "mac os"), strings.Contains(ua, "macintosh"):
+			deviceName = "Mac 设备"
+		case strings.Contains(ua, "linux"):
+			deviceName = "Linux 设备"
+		default:
+			deviceName = "未知设备"
+		}
+	}
+	if len(deviceName) > 120 {
+		deviceName = deviceName[:120]
+	}
+	deviceType := strings.TrimSpace(r.GetHeader("X-Device-Type"))
+	if deviceType == "" {
+		deviceType = "mobile"
+	}
+	ua := r.UserAgent()
+	if len(ua) > 250 {
+		ua = ua[:250]
+	}
+	now := time.Now().Unix()
+	hash := appTokenHash(token)
+	_, _ = db.Model(prefix+"user_device").Data(g.Map{
+		"user_id":          userID,
+		"token_hash":       hash,
+		"device_name":      deviceName,
+		"device_type":      deviceType,
+		"user_agent":       ua,
+		"login_ip":         ipToLong(r.GetClientIp()),
+		"last_active_time": now,
+		"created_at":       now,
+		"is_revoked":       0,
+	}).Insert()
 }
 
 // appConfigMap safely extracts a nested config section from maccms_config.json.
@@ -2237,7 +2484,7 @@ func appRegisterConfig() (emailEnabled bool, phoneEnabled bool) {
 	}
 	userCfg := appConfigMap(root, "user")
 
-	if getStr(userCfg, "reg_phone_sms") == "1" {
+	if getStr(userCfg, "reg_phone_sms") == "1" || idsappConfigValue("user_reg_phone_sms") == "1" || idsappConfigValue("reg_phone_sms") == "1" {
 		smsCfg := appConfigMap(root, "sms")
 		if strings.ToLower(getStr(smsCfg, "type")) == "aliyun" {
 			aliyunCfg := appConfigMap(smsCfg, "aliyun")
@@ -2248,7 +2495,7 @@ func appRegisterConfig() (emailEnabled bool, phoneEnabled bool) {
 		}
 	}
 
-	if getStr(userCfg, "reg_email_sms") == "1" {
+	if getStr(userCfg, "reg_email_sms") == "1" || idsappConfigValue("user_reg_email_sms") == "1" || idsappConfigValue("reg_email_sms") == "1" {
 		emailCfg := appConfigMap(root, "email")
 		emailType := strings.ToLower(getStr(emailCfg, "type"))
 		if emailType != "" {
@@ -2280,11 +2527,14 @@ func appRegisterCodeWindow(ac string) int64 {
 // Tells the APP which verification field to show on the register page.
 func (c *AppApiController) GetRegisterConfig(r *ghttp.Request) {
 	emailEnabled, phoneEnabled := appRegisterConfig()
+	userConfig := appConfigMap(map[string]interface{}(loadMaccmsConfig()), "user")
 	c.writeAppJSON(r, 1, "ok", g.Map{
-		"email":          emailEnabled,
-		"phone":          phoneEnabled,
-		"email_register": emailEnabled,
-		"phone_register": phoneEnabled,
+		"email":           emailEnabled,
+		"phone":           phoneEnabled,
+		"email_register":  emailEnabled,
+		"phone_register":  phoneEnabled,
+		"portrait_status": getStr(userConfig, "portrait_status"),
+		"portrait_size":   getStr(userConfig, "portrait_size"),
 	})
 }
 
@@ -2295,7 +2545,8 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 	to := strings.TrimSpace(r.Get("to").String())
 	emailEnabled, phoneEnabled := appRegisterConfig()
 
-	var title, content, code string
+	msgType := 3
+	channel := ac
 	switch ac {
 	case "email":
 		if !emailEnabled {
@@ -2315,6 +2566,16 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 			c.writeAppJSON(r, 0, "手机号格式不正确", nil)
 			return
 		}
+	case "reset", "findpass", "find":
+		msgType = 4
+		if strings.Contains(to, "@") {
+			channel = "email"
+		} else if len(to) >= 6 && len(to) <= 20 {
+			channel = "phone"
+		} else {
+			c.writeAppJSON(r, 0, "请输入有效的邮箱或手机号", nil)
+			return
+		}
 	default:
 		c.writeAppJSON(r, 0, "验证码类型错误", nil)
 		return
@@ -2329,12 +2590,10 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 	msgTable := cfg.Database.Prefix + "msg"
 	now := time.Now().Unix()
 
-	// Same rate limit as PHP model User::send_msg (email.time minutes for
-	// email, 5 minutes otherwise).
-	window := appRegisterCodeWindow(ac)
+	window := appRegisterCodeWindow(channel)
 	recent, _ := db.Model(msgTable).
 		Where("msg_to", to).
-		Where("msg_type", 3).
+		Where("msg_type", msgType).
 		WhereGTE("msg_time", now-window).
 		Count()
 	if recent > 0 {
@@ -2347,10 +2606,11 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "验证码生成失败", nil)
 		return
 	}
-	code = fmt.Sprintf("%06d", binary.BigEndian.Uint32(raw[:])%1000000)
+	code := fmt.Sprintf("%06d", binary.BigEndian.Uint32(raw[:])%1000000)
 
 	root := map[string]interface{}(loadMaccmsConfig())
-	if ac == "email" {
+	var title, content string
+	if channel == "email" {
 		emailCfg := appConfigMap(root, "email")
 		emailType := strings.ToLower(getStr(emailCfg, "type"))
 		mailer := appConfigMap(emailCfg, emailType)
@@ -2363,17 +2623,29 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 		if nick == "" {
 			nick = siteName
 		}
-		title = strings.ReplaceAll(getStr(tpl, "user_reg_title"), "{$maccms.site_name}", siteName)
-		content = strings.ReplaceAll(getStr(tpl, "user_reg_body"), "{$maccms.site_name}", siteName)
+		if msgType == 4 {
+			title = strings.ReplaceAll(getStr(tpl, "user_findpass_title"), "{$maccms.site_name}", siteName)
+			content = strings.ReplaceAll(getStr(tpl, "user_findpass_body"), "{$maccms.site_name}", siteName)
+		} else {
+			title = strings.ReplaceAll(getStr(tpl, "user_reg_title"), "{$maccms.site_name}", siteName)
+			content = strings.ReplaceAll(getStr(tpl, "user_reg_body"), "{$maccms.site_name}", siteName)
+		}
 		content = strings.ReplaceAll(content, "{$code}", code)
 		content = strings.ReplaceAll(content, "{$time}", getStr(emailCfg, "time"))
 		title = strings.ReplaceAll(title, "{$code}", code)
-
 		if title == "" {
-			title = "注册验证码"
+			if msgType == 4 {
+				title = "找回密码验证码"
+			} else {
+				title = "注册验证码"
+			}
 		}
 		if content == "" {
-			content = "注册验证码为：" + code
+			if msgType == 4 {
+				content = "找回密码验证码为：" + code
+			} else {
+				content = "注册验证码为：" + code
+			}
 		}
 		err = utils.SendMail(to, title, content, utils.EmailConfig{
 			Host:     getStr(mailer, "host"),
@@ -2388,8 +2660,15 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 		aliyunCfg := appConfigMap(smsCfg, "aliyun")
 		content = getStr(smsCfg, "content")
 		tplCode := getStr(smsCfg, "tpl_code_reg")
+		if msgType == 4 && getStr(smsCfg, "tpl_code_findpass") != "" {
+			tplCode = getStr(smsCfg, "tpl_code_findpass")
+		}
 		if content == "" {
-			content = "注册验证码：" + code
+			if msgType == 4 {
+				content = "找回密码验证码：" + code
+			} else {
+				content = "注册验证码：" + code
+			}
 		}
 		_, err = utils.SendAliyunSMS(to, tplCode, fmt.Sprintf(`{"code":"%s"}`, code), utils.AliyunSMSConfig{
 			AppKey:    getStr(aliyunCfg, "appid"),
@@ -2404,7 +2683,7 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 
 	if _, err = db.Model(msgTable).Data(g.Map{
 		"user_id":     0,
-		"msg_type":    3,
+		"msg_type":    msgType,
 		"msg_status":  0,
 		"msg_to":      to,
 		"msg_code":    code,
@@ -2417,14 +2696,18 @@ func (c *AppApiController) SendRegisterCode(r *ghttp.Request) {
 	c.writeAppJSON(r, 1, "验证码发送成功", g.Map{"to": to})
 }
 
-// appVerifyRegisterCode checks and consumes a registration verification code.
-func appVerifyRegisterCode(db gdb.DB, prefix, to, code string, windowSeconds int64) bool {
+// appVerifyRegisterCode checks and consumes a verification code.
+// msgType: 3=register, 4=reset/findpass.
+func appVerifyRegisterCode(db gdb.DB, prefix, to, code string, windowSeconds int64, msgType int) bool {
 	if to == "" || code == "" {
 		return false
 	}
+	if msgType <= 0 {
+		msgType = 3
+	}
 	row, err := db.Model(prefix+"msg").
 		Where("msg_to", to).
-		Where("msg_type", 3).
+		Where("msg_type", msgType).
 		Where("msg_status", 0).
 		WhereGTE("msg_time", time.Now().Unix()-windowSeconds).
 		OrderDesc("msg_time").One()
@@ -2459,10 +2742,28 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 	}
 	cfg := config.GetInstance()
 
+	// Username filter words (会员互动-用户名过滤)
+	userCfg := appConfigMap(map[string]interface{}(loadMaccmsConfig()), "user")
+	if fw := strings.TrimSpace(getStr(userCfg, "filter_words")); fw != "" {
+		lowerName := strings.ToLower(username)
+		for _, w := range strings.Split(fw, ",") {
+			w = strings.TrimSpace(strings.ToLower(w))
+			if w != "" && strings.Contains(lowerName, w) {
+				c.writeAppJSON(r, 0, "用户名包含禁止使用的词语", nil)
+				return
+			}
+		}
+	}
+
 	// Check if username exists
 	existing, _ := db.Model(cfg.Database.Prefix+"user").Where("user_name", username).One()
 	if existing != nil {
 		c.writeAppJSON(r, 0, "用户名已存在", nil)
+		return
+	}
+	// A frontend username must not collide with an administrator account.
+	if adminCount, _ := db.Model(baseTableName("admin")).Where("admin_name", username).Count(); adminCount > 0 {
+		c.writeAppJSON(r, 0, "账号已存在", nil)
 		return
 	}
 
@@ -2473,7 +2774,7 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 			c.writeAppJSON(r, 0, "请输入手机号和验证码", nil)
 			return
 		}
-		if !appVerifyRegisterCode(db, cfg.Database.Prefix, phone, code, appRegisterCodeWindow("phone")) {
+		if !appVerifyRegisterCode(db, cfg.Database.Prefix, phone, code, appRegisterCodeWindow("phone"), 3) {
 			c.writeAppJSON(r, 0, "验证码错误或已过期", nil)
 			return
 		}
@@ -2487,7 +2788,7 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 			c.writeAppJSON(r, 0, "请输入邮箱和验证码", nil)
 			return
 		}
-		if !appVerifyRegisterCode(db, cfg.Database.Prefix, email, code, appRegisterCodeWindow("email")) {
+		if !appVerifyRegisterCode(db, cfg.Database.Prefix, email, code, appRegisterCodeWindow("email"), 3) {
 			c.writeAppJSON(r, 0, "验证码错误或已过期", nil)
 			return
 		}
@@ -2626,6 +2927,214 @@ func (c *AppApiController) UpdateProfile(r *ghttp.Request) {
 	}
 }
 
+// ChangePassword handles logged-in password change
+// POST /api/v1/user/password
+func (c *AppApiController) ChangePassword(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	oldPassword := r.Get("old_password").String()
+	newPassword := r.Get("new_password").String()
+	if oldPassword == "" || newPassword == "" {
+		c.writeAppJSON(r, 0, "旧密码和新密码不能为空", nil)
+		return
+	}
+	if len(newPassword) < 6 || len(newPassword) > 32 {
+		c.writeAppJSON(r, 0, "新密码长度应为6-32位", nil)
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	record, err := db.Model(cfg.Database.Prefix+"user").Where("user_id", userID).One()
+	if err != nil || record == nil {
+		c.writeAppJSON(r, 0, "用户不存在", nil)
+		return
+	}
+	if !utils.VerifyPassword(oldPassword, gconv.String(record["user_pwd"])) {
+		c.writeAppJSON(r, 0, "旧密码不正确", nil)
+		return
+	}
+	passwordHash, err := utils.HashPassword(newPassword)
+	if err != nil {
+		c.writeAppJSON(r, 0, "密码加密失败", nil)
+		return
+	}
+	if _, err = db.Model(cfg.Database.Prefix+"user").Where("user_id", userID).Data(g.Map{"user_pwd": passwordHash}).Update(); err != nil {
+		c.writeAppJSON(r, 0, "密码修改失败: "+err.Error(), nil)
+		return
+	}
+	c.writeAppJSON(r, 1, "密码修改成功", nil)
+}
+
+// ListDevices GET /api/v1/user/devices
+func (c *AppApiController) ListDevices(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	table := cfg.Database.Prefix + "user_device"
+	currentHash := ""
+	token := strings.TrimSpace(r.GetHeader("Authorization"))
+	if len(token) >= 7 && strings.EqualFold(token[:7], "bearer ") {
+		token = strings.TrimSpace(token[7:])
+	}
+	if token == "" {
+		token = strings.TrimSpace(r.GetHeader("X-User-Token"))
+	}
+	if token != "" {
+		currentHash = appTokenHash(token)
+	}
+	records, err := db.Model(table).
+		Where("user_id", userID).
+		Where("is_revoked", 0).
+		OrderDesc("last_active_time").
+		OrderDesc("id").
+		All()
+	if err != nil {
+		c.writeAppJSON(r, 0, "获取设备列表失败", nil)
+		return
+	}
+	list := make([]g.Map, 0, len(records))
+	for _, rec := range records {
+		hash := gconv.String(rec["token_hash"])
+		list = append(list, g.Map{
+			"id":               gconv.Int64(rec["id"]),
+			"device_name":      gconv.String(rec["device_name"]),
+			"device_type":      gconv.String(rec["device_type"]),
+			"login_ip":         longToIp(gconv.Int64(rec["login_ip"])),
+			"last_active_time": gconv.Int64(rec["last_active_time"]),
+			"created_at":       gconv.Int64(rec["created_at"]),
+			"is_current":       currentHash != "" && hash == currentHash,
+		})
+	}
+	c.writeAppJSON(r, 1, "success", g.Map{"list": list})
+}
+
+// DeleteDevice POST/DELETE /api/v1/user/devices/:id
+func (c *AppApiController) DeleteDevice(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID == 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	table := cfg.Database.Prefix + "user_device"
+
+	if gconv.Bool(r.Get("all_others")) {
+		token := strings.TrimSpace(r.GetHeader("Authorization"))
+		if len(token) >= 7 && strings.EqualFold(token[:7], "bearer ") {
+			token = strings.TrimSpace(token[7:])
+		}
+		if token == "" {
+			token = strings.TrimSpace(r.GetHeader("X-User-Token"))
+		}
+		if token == "" {
+			c.writeAppJSON(r, 0, "参数错误", nil)
+			return
+		}
+		currentHash := appTokenHash(token)
+		_, err = db.Model(table).Where("user_id", userID).Where("is_revoked", 0).Where("token_hash <>", currentHash).Data(g.Map{"is_revoked": 1}).Update()
+		if err != nil {
+			c.writeAppJSON(r, 0, "删除失败", nil)
+			return
+		}
+		c.writeAppJSON(r, 1, "已删除其他设备", nil)
+		return
+	}
+
+	id := gconv.Int64(r.Get("id"))
+	if id <= 0 {
+		id = gconv.Int64(r.GetRouter("id"))
+	}
+	if id <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	_, err = db.Model(table).Where("id", id).Where("user_id", userID).Data(g.Map{"is_revoked": 1}).Update()
+	if err != nil {
+		c.writeAppJSON(r, 0, "删除失败", nil)
+		return
+	}
+	c.writeAppJSON(r, 1, "删除成功", nil)
+}
+
+// ResetPassword handles password reset by email/phone verification code
+// POST /api/v1/user/reset_password
+func (c *AppApiController) ResetPassword(r *ghttp.Request) {
+	to := strings.TrimSpace(r.Get("to").String())
+	code := strings.TrimSpace(r.Get("code").String())
+	newPassword := r.Get("password").String()
+	if newPassword == "" {
+		newPassword = r.Get("new_password").String()
+	}
+	if to == "" || code == "" || newPassword == "" {
+		c.writeAppJSON(r, 0, "参数不完整", nil)
+		return
+	}
+	if len(newPassword) < 6 || len(newPassword) > 32 {
+		c.writeAppJSON(r, 0, "新密码长度应为6-32位", nil)
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+
+	channel := "phone"
+	if strings.Contains(to, "@") {
+		channel = "email"
+	}
+	if !appVerifyRegisterCode(db, cfg.Database.Prefix, to, code, appRegisterCodeWindow(channel), 4) {
+		c.writeAppJSON(r, 0, "验证码错误或已过期", nil)
+		return
+	}
+
+	userModel := db.Model(cfg.Database.Prefix + "user")
+	if channel == "email" {
+		userModel = userModel.Where("user_email", to)
+	} else {
+		userModel = userModel.Where("user_phone", to)
+	}
+	record, err := userModel.One()
+	if err != nil || record == nil {
+		c.writeAppJSON(r, 0, "用户不存在", nil)
+		return
+	}
+
+	passwordHash, err := utils.HashPassword(newPassword)
+	if err != nil {
+		c.writeAppJSON(r, 0, "密码加密失败", nil)
+		return
+	}
+	if _, err = db.Model(cfg.Database.Prefix+"user").Where("user_id", record["user_id"]).Data(g.Map{"user_pwd": passwordHash}).Update(); err != nil {
+		c.writeAppJSON(r, 0, "密码重置失败: "+err.Error(), nil)
+		return
+	}
+	c.writeAppJSON(r, 1, "密码重置成功", nil)
+}
+
 // UploadAvatar handles avatar upload
 // POST /api/v1/user/avatar
 func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
@@ -2651,6 +3160,28 @@ func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 	if avatarFile == nil {
 		c.writeAppJSON(r, 0, "请选择头像文件", nil)
 		return
+	}
+
+	// Check portrait size limit if configured
+	portraitSize := strings.TrimSpace(getStr(userConfig, "portrait_size"))
+	if portraitSize != "" {
+		f, err := avatarFile.Open()
+		if err == nil {
+			cfgImg, _, decErr := image.DecodeConfig(f)
+			_, _ = f.Seek(0, 0)
+			_ = f.Close()
+			if decErr == nil {
+				parts := regexp.MustCompile(`[xX*×]`).Split(portraitSize, 2)
+				if len(parts) == 2 {
+					mw, _ := strconv.Atoi(strings.TrimSpace(parts[0]))
+					mh, _ := strconv.Atoi(strings.TrimSpace(parts[1]))
+					if mw > 0 && mh > 0 && (cfgImg.Width > mw || cfgImg.Height > mh) {
+						c.writeAppJSON(r, 0, fmt.Sprintf("头像尺寸不能超过%dx%d", mw, mh), nil)
+						return
+					}
+				}
+			}
+		}
 	}
 
 	// Save avatar file
@@ -2724,12 +3255,18 @@ func (c *AppApiController) loadHistoryList(db gdb.DB, cfg *config.Config, userID
 			rid := gconv.Int(record["ulog_rid"])
 			info := meta[rid]
 			item := g.Map{
-				"ulog_id":     record["ulog_id"],
-				"vod_id":      rid,
-				"mid":         mid,
-				"ulog_time":   gconv.Int64(record["ulog_time"]),
-				"create_time": gconv.Int64(record["ulog_time"]),
-				"update_time": gconv.Int64(record["ulog_time"]),
+				"ulog_id":       record["ulog_id"],
+				"vod_id":        rid,
+				"mid":           mid,
+				"ulog_time":     gconv.Int64(record["ulog_time"]),
+				"create_time":   gconv.Int64(record["ulog_time"]),
+				"update_time":   gconv.Int64(record["ulog_time"]),
+				"episode_index": gconv.Int(record["ulog_nid"]),
+				"ulog_nid":      gconv.Int(record["ulog_nid"]),
+				"play_progress": gconv.Int(record["ulog_point"]),
+				"play_duration": gconv.Int(record["ulog_duration"]),
+				"ulog_point":    gconv.Int(record["ulog_point"]),
+				"ulog_duration": gconv.Int(record["ulog_duration"]),
 			}
 			for key, value := range info {
 				if key != "_play_from" {
@@ -3428,6 +3965,10 @@ func parseLiveURLList(raw string) []g.Map {
 
 // GetLiveCategories GET /v1/live/category
 func (c *AppApiController) GetLiveCategories(r *ghttp.Request) {
+	if !appModuleEnabled("system_live_status") {
+		c.writeAppList(r, make([]g.Map, 0), 0, 1, 20)
+		return
+	}
 	list := make([]g.Map, 0)
 	db, err := service.GetDB()
 	if err == nil && db != nil {
@@ -3453,6 +3994,17 @@ func (c *AppApiController) GetLiveCategories(r *ghttp.Request) {
 // GetLiveList GET /v1/live/list
 func (c *AppApiController) GetLiveList(r *ghttp.Request) {
 	page := r.Get("page").Int()
+	if !appModuleEnabled("system_live_status") {
+		if page < 1 {
+			page = 1
+		}
+		limit := r.Get("limit").Int()
+		if limit <= 0 || limit > 100 {
+			limit = 20
+		}
+		c.writeAppList(r, make([]g.Map, 0), 0, page, limit)
+		return
+	}
 	limit := r.Get("limit").Int()
 	if page <= 0 {
 		page = 1
@@ -3499,6 +4051,10 @@ func (c *AppApiController) GetLiveList(r *ghttp.Request) {
 
 // GetLiveDetail GET /v1/live/detail
 func (c *AppApiController) GetLiveDetail(r *ghttp.Request) {
+	if !appModuleEnabled("system_live_status") {
+		c.writeAppJSON(r, 0, "模块已关闭", nil)
+		return
+	}
 	liveID := r.Get("live_id").Int()
 	info := g.Map{}
 	if liveID > 0 {
@@ -3868,15 +4424,15 @@ func (c *AppApiController) GetVodExtends(r *ghttp.Request) {
 		})
 		return
 	}
-	cfg := config.GetInstance()
 
+	mid := appContentMid(r)
 	typeID := r.Get("type_id").Int()
 	if typeID <= 0 {
 		typeID = 1
 	}
 
 	// 从 type 表读取 type_extend 字段
-	typeRecord, err := db.Model(cfg.Database.Prefix+"type").Where("type_id", typeID).One()
+	typeRecord, err := db.Model(typeTableByMid(mid)).Where("type_id", typeID).One()
 	if err != nil || typeRecord == nil || typeRecord.IsEmpty() {
 		r.Response.WriteJson(g.Map{
 			"code":  1,
@@ -3934,6 +4490,7 @@ func (c *AppApiController) GetVodExtends(r *ghttp.Request) {
 
 // GetVodExtendList GET /v1/vod_extend_list - 获取扩展筛选视频列表
 func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
+	mid := appContentMid(r)
 	typeID := r.Get("type_id").Int()
 	page := r.Get("page").Int()
 	limit := r.Get("limit").Int()
@@ -3946,15 +4503,7 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 
 	db, err := service.GetDB()
 	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{
-			"code":  1,
-			"msg":   "success",
-			"list":  []interface{}{},
-			"total": 0,
-			"page":  page,
-			"limit": limit,
-			"pages": 0,
-		})
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "success", "list": []interface{}{}, "total": 0, "page": page, "limit": limit, "pages": 0})
 		return
 	}
 	cfg := config.GetInstance()
@@ -3971,85 +4520,101 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 		sort = r.Get("by").String()
 	}
 
-	vodTable := cfg.Database.Prefix + "vod"
-	commentTable := cfg.Database.Prefix + "comment"
-	query := db.Model(vodTable).Where("vod_status", 1)
+	type tableCfg struct {
+		table   string
+		prefix  string
+		id      string
+		name    string
+		pic     string
+		remarks string
+		hits    string
+		score   string
+		time    string
+		status  string
+		recycle string
+		area    string
+		year    string
+		lang    string
+		class   string
+	}
+	var tc tableCfg
+	switch mid {
+	case 13:
+		tc = tableCfg{table: cfg.Database.Prefix + "drama", prefix: "vod_", id: "vod_id", name: "vod_name", pic: "vod_pic", remarks: "vod_remarks", hits: "vod_hits", score: "vod_score", time: "vod_time", status: "vod_status", recycle: "vod_recycle_time", area: "vod_area", year: "vod_year", lang: "vod_lang", class: "vod_class"}
+	case 2:
+		tc = tableCfg{table: cfg.Database.Prefix + "art", prefix: "art_", id: "art_id", name: "art_name", pic: "art_pic", remarks: "art_remarks", hits: "art_hits", score: "art_score", time: "art_time", status: "art_status", recycle: "art_recycle_time", area: "art_area", year: "art_year", lang: "art_lang", class: "art_class"}
+	case 12:
+		tc = tableCfg{table: cfg.Database.Prefix + "manga", prefix: "manga_", id: "manga_id", name: "manga_name", pic: "manga_pic", remarks: "manga_remarks", hits: "manga_hits", score: "manga_score", time: "manga_time", status: "manga_status", recycle: "manga_recycle_time", area: "manga_area", year: "manga_year", lang: "manga_lang", class: "manga_class"}
+	default:
+		mid = 1
+		tc = tableCfg{table: cfg.Database.Prefix + "vod", prefix: "vod_", id: "vod_id", name: "vod_name", pic: "vod_pic", remarks: "vod_remarks", hits: "vod_hits", score: "vod_score", time: "vod_time", status: "vod_status", recycle: "vod_recycle_time", area: "vod_area", year: "vod_year", lang: "vod_lang", class: "vod_class"}
+	}
+
+	query := db.Model(tc.table).Where(tc.status, 1)
+	if tc.recycle != "" {
+		query = query.Where(tc.recycle, 0)
+	}
 
 	if typeID > 0 {
 		typeIDs := []int{typeID}
-		subRecords, _ := db.Model(cfg.Database.Prefix+"type").Where("type_pid", typeID).All()
+		subRecords, _ := db.Model(typeTableByMid(mid)).Where("type_pid", typeID).All()
 		for _, sr := range subRecords {
 			typeIDs = append(typeIDs, gconv.Int(sr["type_id"]))
 		}
 		query = query.WhereIn("type_id", typeIDs)
 	}
 
-	if area != "" && area != "全部" {
-		query = query.Where("vod_area", area)
+	if area != "" && area != "全部" && tc.area != "" {
+		query = query.Where(tc.area, area)
 	}
-	if year != "" && year != "全部" {
-		query = query.Where("vod_year", year)
+	if year != "" && year != "全部" && tc.year != "" {
+		query = query.Where(tc.year, year)
 	}
-	if lang != "" && lang != "全部" {
-		query = query.Where("vod_lang", lang)
+	if lang != "" && lang != "全部" && tc.lang != "" {
+		query = query.Where(tc.lang, lang)
 	}
-	if className != "" && className != "全部" {
-		query = query.Where("FIND_IN_SET(?, vod_class) > 0", className)
+	if className != "" && className != "全部" && tc.class != "" {
+		query = query.Where(fmt.Sprintf("FIND_IN_SET(?, %s) > 0", tc.class), className)
 	}
 
 	total, _ := query.Count()
 	offset := (page - 1) * limit
 
-	fields := []any{
-		"vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time",
-		"vod_hits", "vod_score", "vod_score_all", "vod_score_num", "type_id", "vod_isend", "vod_serial",
-		"vod_area", "vod_year", "vod_lang",
-	}
+	fields := []any{tc.id, tc.name, tc.pic, tc.remarks, tc.hits, tc.score, tc.time, "type_id"}
 	switch sort {
 	case "hot":
-		query = query.OrderDesc("vod_hits")
+		query = query.OrderDesc(tc.hits)
 	case "score":
-		query = query.OrderDesc("vod_score")
-	case "comments":
-		mid := appContentMid(r)
-		commentCountExpr := fmt.Sprintf(
-			"(SELECT COUNT(*) FROM %s WHERE %s.comment_rid = %s.vod_id AND %s.comment_mid = %d AND %s.comment_pid = 0 AND %s.comment_status = 1)",
-			commentTable, commentTable, vodTable, commentTable, mid, commentTable, commentTable,
-		)
-		fields = append(fields, gdb.Raw(commentCountExpr+" AS comment_count"))
-		query = query.Order(gdb.Raw("comment_count DESC"))
+		query = query.OrderDesc(tc.score)
 	default:
-		query = query.OrderDesc("vod_time")
+		query = query.OrderDesc(tc.time)
 	}
 
-	records, err := query.Fields(fields...).
-		Limit(limit).Offset(offset).
-		All()
+	records, err := query.Fields(fields...).Limit(limit).Offset(offset).All()
 
-	var list []interface{}
+	list := make([]interface{}, 0)
 	if err == nil {
 		for _, record := range records {
-			list = append(list, g.Map{
-				"vod_id":        record["vod_id"],
-				"vod_name":      record["vod_name"],
-				"vod_pic":       record["vod_pic"],
-				"vod_remarks":   record["vod_remarks"],
-				"vod_level":     gconv.Int(record["vod_level"]),
-				"type_id":       gconv.Int(record["type_id"]),
-				"vod_isend":     gconv.Int(record["vod_isend"]),
-				"vod_serial":    gconv.Int(record["vod_serial"]),
-				"vod_area":      record["vod_area"],
-				"vod_year":      record["vod_year"],
-				"vod_lang":      record["vod_lang"],
-				"vod_score":     gconv.Float64(record["vod_score"]),
-				"vod_score_all": gconv.Int(record["vod_score_all"]),
-				"vod_score_num": gconv.Int(record["vod_score_num"]),
-				"comment_count": gconv.Int(record["comment_count"]),
-			})
+			item := g.Map{
+				tc.id:      record[tc.id],
+				tc.name:    record[tc.name],
+				tc.pic:     record[tc.pic],
+				tc.remarks: record[tc.remarks],
+				tc.hits:    gconv.Int(record[tc.hits]),
+				tc.score:   gconv.Float64(record[tc.score]),
+				tc.time:    record[tc.time],
+				"type_id":  gconv.Int(record["type_id"]),
+			}
+			// normalize for vod-like consumers
+			item["vod_id"] = record[tc.id]
+			item["vod_name"] = record[tc.name]
+			item["vod_pic"] = record[tc.pic]
+			item["vod_remarks"] = record[tc.remarks]
+			item["vod_hits"] = gconv.Int(record[tc.hits])
+			item["vod_score"] = gconv.Float64(record[tc.score])
+			item["vod_time"] = record[tc.time]
+			list = append(list, item)
 		}
-	}
-	if list == nil {
-		list = []interface{}{}
 	}
 
 	r.Response.WriteJson(g.Map{
@@ -4291,7 +4856,7 @@ func (c *AppApiController) ImageProxy(r *ghttp.Request) {
 // Usage:  GET /api/v1/parse?url=<episode URL>
 func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	startAt := time.Now()
-	writeResp := func(code int, msg, realURL string) {
+	writeResp := func(code int, msg, realURL string, content ...string) {
 		resp := g.Map{
 			"code": code,
 			"msg":  msg,
@@ -4299,6 +4864,9 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 		if realURL != "" {
 			resp["url"] = realURL
+		}
+		if len(content) > 0 && content[0] != "" {
+			resp["content"] = content[0]
 		}
 		r.Response.WriteJson(resp)
 	}
@@ -4369,8 +4937,8 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	// Resolve using the parser configured for the selected novel/comic source.
 	if playerCode != "" && !strings.EqualFold(playerCode, "direct") {
 		if parseURL := resolveReaderParseURL(playerCode, gconv.Int(r.Get("mid").String())); parseURL != "" {
-			if resolved, err := proxyToJiexi(parseURL, urlStr); err == nil && resolved != "" {
-				writeResp(200, "解析成功", resolved)
+			if resolved, content, err := proxyToJiexi(parseURL, urlStr); err == nil && (resolved != "" || content != "") {
+				writeResp(200, "解析成功", resolved, content)
 				return
 			}
 		}
@@ -4378,9 +4946,18 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 
 	// Proxy to external jiexi.php when configured for video players.
 	if external := resolveExternalJiexiURL(playerCode); external != "" {
-		if resolved, err := proxyToJiexi(external, urlStr); err == nil && resolved != "" {
-			writeResp(200, "解析成功", resolved)
+		if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
+			writeResp(200, "解析成功", resolved, content)
 			return
+		}
+	}
+	// fallback: wildcard jiexi config
+	if playerCode != "*" {
+		if external := resolveExternalJiexiURL("*"); external != "" {
+			if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
+				writeResp(200, "解析成功", resolved, content)
+				return
+			}
 		}
 	}
 
@@ -4476,7 +5053,7 @@ func resolveExternalJiexiURL(playerCode string) string {
 
 // proxyToJiexi forwards the URL to a jiexi.php endpoint (same wire format as
 // the PHP jiexi.php we ship) and returns the resolved media URL or error.
-func proxyToJiexi(jiexiBase, targetURL string) (string, error) {
+func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 	if !strings.Contains(jiexiBase, "?") {
 		jiexiBase += "?url="
 	} else if !strings.HasSuffix(jiexiBase, "url=") && !strings.HasSuffix(jiexiBase, "&") {
@@ -4489,28 +5066,29 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, error) {
 	client := &http.Client{Timeout: 25 * time.Second}
 	req, err := http.NewRequest(http.MethodGet, full, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36")
 	req.Header.Set("Accept", "application/json, */*")
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var out struct {
-		Code int    `json:"code"`
-		URL  string `json:"url"`
+		Code    int    `json:"code"`
+		URL     string `json:"url"`
+		Content string `json:"content"`
 	}
 	_ = json.Unmarshal(b, &out)
-	if out.Code == 200 && out.URL != "" {
-		return out.URL, nil
+	if out.Code == 200 && (out.URL != "" || out.Content != "") {
+		return out.URL, out.Content, nil
 	}
-	return "", fmt.Errorf("jiexi code=%d body=%s", out.Code, string(b))
+	return "", "", fmt.Errorf("jiexi code=%d body=%s", out.Code, string(b))
 }
 
 // resolveCycaniSectionURL 调用次元城的 play-url 接口，把 cycani_section:<sid> 解析成真实媒体直链。
@@ -4606,4 +5184,134 @@ func resolveCycaniSectionURL(sectionID string) (string, error) {
 		return "", fmt.Errorf("cycani play-url 返回的 url 为空")
 	}
 	return apiResp.Data.URL, nil
+}
+
+// ModuleConfig GET /v1/module_config returns APP module visibility switches.
+func (c *AppApiController) ModuleConfig(r *ghttp.Request) {
+	modules := g.Map{
+		"vod":   appModuleEnabled("system_vod_status"),
+		"drama": appModuleEnabled("system_drama_status"),
+		"live":  appModuleEnabled("system_live_status"),
+		"novel": appModuleEnabled("system_novel_status"),
+		"manga": appModuleEnabled("system_manga_status"),
+	}
+	c.writeAppJSON(r, 1, "success", g.Map{"modules": modules, "data": modules})
+}
+
+// CheckUpdate GET /v1/check_update connects APP version management to idsapp_update.
+func (c *AppApiController) CheckUpdate(r *ghttp.Request) {
+	platform := strings.ToLower(strings.TrimSpace(r.Get("platform").String()))
+	currentVersion := strings.TrimSpace(r.Get("version").String())
+	if currentVersion == "" {
+		currentVersion = strings.TrimSpace(r.Get("version_name").String())
+	}
+	updatePlatform := 1
+	if strings.Contains(platform, "ios") || strings.Contains(platform, "apple") {
+		updatePlatform = 2
+	}
+
+	result := g.Map{
+		"has_update":     false,
+		"force_update":   false,
+		"is_update":      0,
+		"version":        "",
+		"version_name":   "",
+		"version_code":   0,
+		"update_url":     "",
+		"download_url":   "",
+		"update_content": "",
+		"description":    "",
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 1, "ok", result)
+		return
+	}
+	cfg := config.GetInstance()
+	table := cfg.Database.Prefix + "idsapp_update"
+	record, err := db.Model(table).
+		Where("(update_platform = ? OR update_platform = ?)", updatePlatform, 0).
+		OrderDesc("version_code").OrderDesc("create_time").OrderDesc("id").
+		One()
+	if err != nil || record == nil {
+		// retry with prefixed table already attempted above; keep nil to return no-update
+	}
+	if record == nil {
+		c.writeAppJSON(r, 1, "ok", result)
+		return
+	}
+	versionName := strings.TrimSpace(gconv.String(record["version_name"]))
+	downloadURL := strings.TrimSpace(gconv.String(record["download_url"]))
+	if downloadURL == "" {
+		downloadURL = strings.TrimSpace(gconv.String(record["browser_download_url"]))
+	}
+	description := strings.TrimSpace(gconv.String(record["description"]))
+	forceUpdate := gconv.Int(record["is_force"]) == 1
+	hasUpdate := appVersionNewer(versionName, currentVersion)
+	result["has_update"] = hasUpdate
+	result["force_update"] = forceUpdate && hasUpdate
+	result["is_update"] = gconv.Bool(hasUpdate)
+	result["version"] = versionName
+	result["version_name"] = versionName
+	result["version_code"] = gconv.Int(record["version_code"])
+	result["update_url"] = downloadURL
+	result["download_url"] = downloadURL
+	result["update_content"] = description
+	result["description"] = description
+	result["app_size"] = gconv.Float64(record["app_size"])
+	result["create_time"] = gconv.Int64(record["create_time"])
+	c.writeAppJSON(r, 1, "ok", result)
+}
+
+func appVersionNewer(candidate, current string) bool {
+	candidateParts := appVersionParts(candidate)
+	currentParts := appVersionParts(current)
+	for i := 0; i < 3; i++ {
+		if candidateParts[i] != currentParts[i] {
+			return candidateParts[i] > currentParts[i]
+		}
+	}
+	return false
+}
+
+func appVersionParts(value string) []int {
+	value = strings.TrimSpace(strings.TrimPrefix(value, "v"))
+	if idx := strings.IndexAny(value, "-+"); idx >= 0 {
+		value = value[:idx]
+	}
+	parts := []int{0, 0, 0}
+	for i, part := range strings.Split(value, ".") {
+		if i >= 3 {
+			break
+		}
+		parts[i] = gconv.Int(part)
+	}
+	return parts
+}
+
+
+// CustomMenus GET /v1/custom_menus
+func (c *AppApiController) CustomMenus(r *ghttp.Request) {
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 1, "ok", []interface{}{})
+		return
+	}
+	prefix := config.GetInstance().Database.Prefix
+	records, err := db.Model(prefix + "idsapp_custom_menu").Where("status", 1).OrderAsc("sort").OrderAsc("id").All()
+	if err != nil {
+		c.writeAppJSON(r, 1, "ok", []interface{}{})
+		return
+	}
+	list := make([]g.Map, 0, len(records))
+	for _, rec := range records {
+		list = append(list, g.Map{
+			"id":   rec["id"].Int(),
+			"name": strings.TrimSpace(rec["name"].String()),
+			"icon": strings.TrimSpace(rec["icon"].String()),
+			"url":  strings.TrimSpace(rec["url"].String()),
+			"sort": rec["sort"].Int(),
+		})
+	}
+	c.writeAppJSON(r, 1, "ok", list)
 }

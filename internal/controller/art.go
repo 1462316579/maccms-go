@@ -31,7 +31,7 @@ func artFilterWhere(r *ghttp.Request, model *gdb.Model, cfg *config.Config, forB
 		if forBatch {
 			model = model.Where("type_id", typeID)
 		} else {
-			model = model.Where("type_id", typeID).WhereOr("type_id_1", typeID)
+			model = model.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 		}
 	}
 	if level := r.Get("level").String(); level != "" {
@@ -56,11 +56,13 @@ func artFilterWhere(r *ghttp.Request, model *gdb.Model, cfg *config.Config, forB
 	}
 	if r.Get("recycle").String() != "" {
 		model = model.Where("art_recycle_time >", 0)
+	} else {
+		model = model.Where("art_recycle_time", 0)
 	}
 	// 无地址小说 / 需积分小说 仅在列表筛选（批量不含）
 	if !forBatch {
 		if r.Get("url").String() == "1" {
-			model = model.Where("(art_chapter_url = '' OR art_chapter_url IS NULL)")
+			model = applyNoAddressFilter(model, "art_chapter_from", "art_chapter_url")
 		}
 		if r.Get("points").String() == "1" {
 			model = model.Where("art_points >", 0)
@@ -112,12 +114,19 @@ func (c *ArtController) Index(r *ghttp.Request) {
 		}
 		records, _ := model.Order(order).Limit(limit).Offset(offset).All()
 
-		// 分类名映射
-		typeTable := cfg.Database.Prefix + "type"
-		typeRecords, _ := db.Model(typeTable).Where("type_status", 1).All()
+		// 分类名映射（小说/文章 mid=2），兼容旧表
 		typeNameMap := map[string]string{}
-		for _, tr := range typeRecords {
-			typeNameMap[tr["type_id"].String()] = tr["type_name"].String()
+		for _, tbl := range []string{typeTableByMid(2)} {
+			typeRecords, _ := db.Model(tbl).All()
+			for _, tr := range typeRecords {
+				id := tr["type_id"].String()
+				name := tr["type_name"].String()
+				if id != "" && name != "" {
+					if _, exists := typeNameMap[id]; !exists {
+						typeNameMap[id] = name
+					}
+				}
+			}
 		}
 
 		for _, record := range records {
@@ -163,7 +172,7 @@ func (c *ArtController) Index(r *ghttp.Request) {
 		"limit":     limit,
 		"page":      page,
 		"param":     param,
-		"type_tree": GetTypeTree(),
+		"type_tree": GetTypeTreeByMid(2),
 	})
 }
 
@@ -275,31 +284,59 @@ func (c *ArtController) Save(r *ghttp.Request) {
 	_, playURL, playServer, playNote := SerializeSourceFields(playFroms, playURLs, playServers, playNotes)
 
 	data := g.Map{
-		"art_name":         artName,
-		"art_sub":          r.Get("art_sub").String(),
-		"art_en":           r.Get("art_en").String(),
-		"art_tag":          r.Get("art_tag").String(),
-		"art_remarks":      r.Get("art_remarks").String(),
-		"art_pic":          r.Get("art_pic").String(),
-		"art_hits":         r.Get("art_hits").Int(),
-		"type_id":          r.Get("type_id").Int(),
-		"art_level":        r.Get("art_level").Int(),
-		"art_status":       r.Get("art_status").Int(),
-		"art_lock":         r.Get("art_lock").Int(),
-		"art_author":       r.Get("art_author").String(),
-		"art_chapter_from": playListJSON,
-		"art_chapter_url":  playURL,
-		"art_chapter_note": playNote,
-		"art_play_from":    playListJSON,
-		"art_play_url":     playURL,
-		"art_play_server":  playServer,
-		"art_play_note":    playNote,
-		"art_blurb":        r.Get("art_blurb").String(),
+		"art_name":           artName,
+		"art_sub":            r.Get("art_sub").String(),
+		"art_en":             r.Get("art_en").String(),
+		"art_letter":         r.Get("art_letter").String(),
+		"art_color":          r.Get("art_color").String(),
+		"art_from":           r.Get("art_from").String(),
+		"art_tag":            r.Get("art_tag").String(),
+		"art_class":          r.Get("art_class").String(),
+		"art_remarks":        r.Get("art_remarks").String(),
+		"art_pic":            r.Get("art_pic").String(),
+		"art_pic_thumb":      r.Get("art_pic_thumb").String(),
+		"art_pic_slide":      r.Get("art_pic_slide").String(),
+		"art_pic_screenshot": r.Get("art_pic_screenshot").String(),
+		"art_blurb":          r.Get("art_blurb").String(),
+		"art_content":        r.Get("art_content").String(),
+		"art_title":          r.Get("art_title").String(),
+		"art_note":           r.Get("art_note").String(),
+		"art_hits":           r.Get("art_hits").Int(),
+		"art_hits_day":       r.Get("art_hits_day").Int(),
+		"art_hits_week":      r.Get("art_hits_week").Int(),
+		"art_hits_month":     r.Get("art_hits_month").Int(),
+		"art_up":             r.Get("art_up").Int(),
+		"art_down":           r.Get("art_down").Int(),
+		"art_score":          r.Get("art_score").Float64(),
+		"art_score_all":      r.Get("art_score_all").Int(),
+		"art_score_num":      r.Get("art_score_num").Int(),
+		"type_id":            r.Get("type_id").Int(),
+		"art_level":          r.Get("art_level").Int(),
+		"art_status":         r.Get("art_status").Int(),
+		"art_lock":           r.Get("art_lock").Int(),
+		"art_jumpurl":        r.Get("art_jumpurl").String(),
+		"art_tpl":            r.Get("art_tpl").String(),
+		"art_author":         r.Get("art_author").String(),
+		"art_rel_vod":        r.Get("art_rel_vod").String(),
+		"art_rel_art":        r.Get("art_rel_art").String(),
+		"art_pwd":            r.Get("art_pwd").String(),
+		"art_pwd_url":        r.Get("art_pwd_url").String(),
+		"art_points":         r.Get("art_points").Int(),
+		"art_points_detail":  r.Get("art_points_detail").Int(),
+		"art_douban_id":      r.Get("art_douban_id").Int(),
+		"art_douban_score":   r.Get("art_douban_score").Float64(),
+		"art_chapter_from":   playListJSON,
+		"art_chapter_url":    playURL,
+		"art_chapter_note":   playNote,
+		"art_play_from":      playListJSON,
+		"art_play_url":       playURL,
+		"art_play_server":    playServer,
+		"art_play_note":      playNote,
 	}
 
 	// 同步 type_id_1（父分类）
 	if tid := gconv.Int(data["type_id"]); tid > 0 {
-		typeTable := cfg.Database.Prefix + "type"
+		typeTable := typeTableByMid(2)
 		tr, _ := db.Model(typeTable).Where("type_id", tid).One()
 		pid := 0
 		if tr != nil {
@@ -345,14 +382,8 @@ func (c *ArtController) Del(r *ghttp.Request) {
 	}
 
 	if ids != "" {
-		purge := r.Get("purge").Int()
 		idList := strings.Split(ids, ",")
-		if purge == 1 {
-			_, _ = db.Model(tableName).WhereIn("art_id", idList).Delete()
-		} else {
-			// 回收站: 标记 art_recycle_time
-			_, _ = db.Model(tableName).WhereIn("art_id", idList).Data(g.Map{"art_recycle_time": time.Now().Unix()}).Update()
-		}
+		_, _ = db.Model(tableName).WhereIn("art_id", idList).Delete()
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作成功"})
 		return
 	}
@@ -406,8 +437,8 @@ func (c *ArtController) Field(r *ghttp.Request) {
 	typePid := 0
 	if col == "type_id" {
 		tid := gconv.Int(val)
-		tr, _ := db.Model(cfg.Database.Prefix+"type").Where("type_id", tid).One()
-		if tid < 1 || tr == nil || tr["type_mid"].Int() != 2 {
+		tr, _ := db.Model(typeTableByMid(2)).Where("type_id", tid).One()
+		if tid < 1 || tr == nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择小说分类"})
 			return
 		}
@@ -446,7 +477,7 @@ func (c *ArtController) Field(r *ghttp.Request) {
 // BatchPage 渲染批量操作表单页（镜像 PHP Art::batch GET）。
 func (c *ArtController) BatchPage(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/art/batch.html", g.Map{
-		"type_tree": GetTypeTree(),
+		"type_tree": GetTypeTreeByMid(2),
 		"param":     artParamMap(r),
 	})
 }
@@ -472,14 +503,8 @@ func (c *ArtController) Batch(r *ghttp.Request) {
 	}
 	tableName := cfg.Database.Prefix + "art"
 
-	// 批量删除
-	if r.Get("ck_del").String() == "1" {
-		model := artFilterWhere(r, db.Model(tableName), cfg, true)
-		_, _ = model.Data(g.Map{"art_recycle_time": time.Now().Unix()}).Update()
-		c.batchRedirect(r, "回收成功")
-		return
-	}
-	if r.Get("ck_del").String() == "4" {
+	// 批量删除（无回收站，统一硬删除）
+	if r.Get("ck_del").String() == "1" || r.Get("ck_del").String() == "4" {
 		model := artFilterWhere(r, db.Model(tableName), cfg, true)
 		_, _ = model.Delete()
 		c.batchRedirect(r, "删除成功")
@@ -491,8 +516,8 @@ func (c *ArtController) Batch(r *ghttp.Request) {
 	batchTypePid := 0
 	if r.Get("ck_type").String() != "" && r.Get("val_type").String() != "" {
 		batchTypeID = gconv.Int(r.Get("val_type").String())
-		tr, _ := db.Model(cfg.Database.Prefix+"type").Where("type_id", batchTypeID).One()
-		if batchTypeID < 1 || tr == nil || tr["type_mid"].Int() != 2 {
+		tr, _ := db.Model(typeTableByMid(2)).Where("type_id", batchTypeID).One()
+		if batchTypeID < 1 || tr == nil {
 			r.Response.Write(`<p style="color:red">请选择小说分类</p>`)
 			return
 		}
@@ -598,4 +623,10 @@ func buildBatchNextQuery(r *ghttp.Request, page, limit int) string {
 		}
 	}
 	return strings.Join(params, "&")
+}
+
+
+// AiSeoGenerate AI生成SEO标题/关键词/描述
+func (c *ArtController) AiSeoGenerate(r *ghttp.Request) {
+	handleAiSeoGenerate(r, "art")
 }

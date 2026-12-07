@@ -1,0 +1,12 @@
+{{template "public/head" .}}
+<div class="module-heading"><h1>搜索：{{.wd}}</h1><p>共 {{.total}} 条</p></div>
+{{ads "ads-search"}}
+<div class="module-list">
+  {{range .list}}
+  <div class="vod-card">
+    <a class="vod-pic" href="/vod/detail/{{index . "vod_id"}}"><img src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy"></a>
+    <div class="vod-title"><a href="/vod/detail/{{index . "vod_id"}}">{{index . "vod_name"}}</a></div>
+  </div>
+  {{end}}
+</div>
+{{template "public/foot" .}}

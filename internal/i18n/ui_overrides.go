@@ -60,6 +60,8 @@ var uiOverrides = map[string]map[string]string{
 		"admin/index/welcome/register_chart":   "注册量趋势",
 		"admin/index/welcome/visit_chart":      "访问量趋势",
 		"admin/index/welcome/spider_chart":     "爬虫访问趋势",
+		"admin/system/config/param":            "参数",
+		"admin/vod/cover":                      "封面",
 		"admin/system/configuser/title":        "会员参数配置",
 		"admin/system/configuser/tip":          "会员系统配置，影响注册、登录、积分、等级等功能。",
 		"admin/system/configuser/model":        "会员模式",
@@ -101,6 +103,8 @@ var uiOverrides = map[string]map[string]string{
 	},
 	"zh-tw": {
 		"admin/system/configinterface/pass_reset": "重設密碼",
+		"admin/system/config/param":               "參數",
+		"admin/vod/cover":                         "封面",
 		"admin/index/index/update_available":   "有新版本可用",
 		"admin/index/index/update_btn":         "更新",
 		"admin/index/index/main_module":        "主模組",

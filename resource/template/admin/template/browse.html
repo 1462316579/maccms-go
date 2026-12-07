@@ -1,0 +1,13 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <a class="layui-btn layui-btn-primary" href="{{url "template/index"}}">返回</a>
+    <table class="layui-table"><thead><tr><th>名称</th><th>类型</th><th>大小</th><th>时间</th><th>操作</th></tr></thead><tbody>
+    {{range .files}}
+    <tr><td>{{index . "Name"}}</td><td>{{if index . "IsFile"}}文件{{else}}目录{{end}}</td><td>{{index . "Size"}}</td><td>{{index . "ModTime"}}</td><td>
+        <a href="{{url "template/info"}}?fpath={{$.curpath}}&fname={{index . "Name"}}">编辑</a>
+    </td></tr>
+    {{end}}
+    </tbody></table>
+</div>
+{{template "admin/public/foot.html" .}}
+</body></html>

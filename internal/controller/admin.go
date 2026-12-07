@@ -330,31 +330,42 @@ func (c *AdminController) Select(r *ghttp.Request) {
 		refresh = "yes"
 	}
 
-	// Determine mid from tab. Numeric tab values are used by custom collect
+	// Determine mid from tab/request. Numeric tab values are used by custom collect
 	// pages so that non-video resources bind to their own categories.
-	mid := "1"
-	if n := gconv.Int(tab); n > 0 {
-		mid = gconv.String(n)
-	} else {
-		switch tab {
-		case "art":
-			mid = "2"
-		case "actor":
-			mid = "8"
-		case "role":
-			mid = "9"
-		case "website":
-			mid = "11"
-		case "manga":
-			mid = "12"
-		case "drama":
-			mid = "13"
+	mid := strings.TrimSpace(r.Get("mid").String())
+	if mid == "" {
+		mid = "1"
+		if n := gconv.Int(tab); n > 0 {
+			mid = gconv.String(n)
+		} else {
+			switch tab {
+			case "art":
+				mid = "2"
+			case "actor":
+				mid = "8"
+			case "role":
+				mid = "9"
+			case "website":
+				mid = "11"
+			case "manga":
+				mid = "12"
+			case "drama":
+				mid = "13"
+			}
+		}
+	}
+	targetURL := config.GetInstance().GetAdminPath() + "/" + urlParam
+	if mid != "" && !strings.Contains(targetURL, "mid=") {
+		if strings.Contains(targetURL, "?") {
+			targetURL += "&mid=" + mid
+		} else {
+			targetURL += "?mid=" + mid
 		}
 	}
 
 	tplData := g.Map{
 		"refresh": refresh,
-		"url":     config.GetInstance().GetAdminPath() + "/" + urlParam,
+		"url":     targetURL,
 		"tab":     tab,
 		"col":     col,
 		"ids":     ids,
@@ -463,6 +474,7 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 
 		// Update site config from form
 		siteKeys := []string{"site_name", "site_url", "site_wapurl", "site_keywords", "site_description",
+			"search_hot",
 			"site_icp", "site_qq", "site_email", "install_dir", "site_logo", "site_waplogo",
 			"template_dir", "mob_template_dir", "html_dir", "mob_html_dir", "site_tj",
 			"site_status", "site_close_tip", "ads_dir", "mob_ads_dir"}
@@ -472,7 +484,17 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			siteMap = map[string]interface{}{}
 		}
 		for _, k := range siteKeys {
-			if v := systemConfigFormValue(r, "site", k); v != "" && k != "admin_path" {
+			if k == "admin_path" {
+				continue
+			}
+			if k == "search_hot" {
+				// 允许清空搜索热词
+				if v := r.Get("search_hot"); v != nil {
+					siteMap[k] = strings.TrimSpace(v.String())
+				}
+				continue
+			}
+			if v := systemConfigFormValue(r, "site", k); v != "" {
 				siteMap[k] = v
 			}
 		}
@@ -486,7 +508,7 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		appKeys := []string{"pathinfo_depr", "suffix", "cache_type", "cache_time", "cache_flag",
 			"cache_core", "cache_page", "cache_time_page", "show", "show_verify",
 			"search", "search_verify", "search_timespan", "copyright_status", "copyright_notice",
-			"page_404", "input_type", "ajax_page"}
+			"page_404", "input_type", "ajax_page", "admin_login_verify"}
 		appMap, _ := cfgData["app"].(map[string]interface{})
 		if appMap == nil {
 			appMap = map[string]interface{}{}
@@ -557,6 +579,9 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			systemConfigFormValue(r, "app", "cache_page"),
 			cacheTimePage,
 		)
+		if v := systemConfigFormValue(r, "app", "admin_login_verify"); v != "" {
+			_ = config.GetInstance().UpdateAdminLoginVerify(v == "1")
+		}
 		msg := "保存成功"
 		if adminPathChanged && oldAdminPath != config.GetInstance().GetAdminPath() {
 			msg += "；后台访问前缀已更改，请从新地址重新登录"
@@ -576,6 +601,15 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 	appSection, _ := cfgData["app"].(map[string]interface{})
 	if appSection == nil {
 		appSection = map[string]interface{}{}
+	}
+	// 后台登录验证码：优先 maccms_config.json，缺失时回退到运行时配置（安装向导写入 config.yaml）。
+	if _, ok := appSection["admin_login_verify"]; !ok || strings.TrimSpace(gconv.String(appSection["admin_login_verify"])) == "" {
+		v := strings.TrimSpace(config.GetInstance().App.AdminLoginVerify)
+		if v == "" {
+			v = "1"
+		}
+		appSection["admin_login_verify"] = v
+		cfgData["app"] = appSection
 	}
 	cfgData["App"] = appSection
 	if cfgData["AppName"] == nil {
@@ -608,6 +642,8 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		"ext_html": "",
 	}
 
+	aiSeo := gconv.Map(cfgData["ai_seo"])
+	aiKey := strings.TrimSpace(gconv.String(aiSeo["api_key"]))
 	RenderAdminTpl(r, "admin/system/config.html", g.Map{
 		"title":        "网站参数",
 		"config":       cfgData,
@@ -618,6 +654,12 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		"templates":    templates,
 		"langs":        langs,
 		"editors":      editors,
+		"tab":          r.Get("tab").String(),
+		"form_action_configseo": config.GetInstance().GetAdminPath()+"/system/configseo",
+		"form_action_configaiseo": config.GetInstance().GetAdminPath()+"/system/configaiseo",
+		"form_action_configaicover": config.GetInstance().GetAdminPath()+"/system/configaicover",
+		"ai_seo_key_saved": func() int { if aiKey != "" { return 1 }; return 0 }(),
+		"ai_seo_key_tail": func() string { if len(aiKey) > 6 { return aiKey[len(aiKey)-6:] }; if aiKey != "" { return aiKey }; return "" }(),
 	})
 }
 
@@ -923,25 +965,62 @@ func loadBindConfig() map[string]string {
 
 // loadTypeList loads the cached type list (id => {type_id, type_name, ...})
 // from the database. Returns a map[string]map[string]interface{}.
-func loadTypeList() map[string]map[string]interface{} {
+func loadTypeList(mids ...string) map[string]map[string]interface{} {
 	typeList := map[string]map[string]interface{}{}
-	cfg := config.GetInstance()
 	db, err := service.GetDB()
 	if err != nil || db == nil {
 		return typeList
 	}
-	tableName := cfg.Database.Prefix + "type"
-	records, err := db.Model(tableName).OrderAsc("type_sort").OrderAsc("type_id").All()
-	if err != nil {
-		return typeList
-	}
-	for _, record := range records {
-		id := record["type_id"].String()
-		item := map[string]interface{}{}
-		for k, v := range record {
-			item[k] = v.Val()
+
+	midSet := map[string]bool{}
+	for _, m := range mids {
+		m = strings.TrimSpace(m)
+		if m != "" {
+			midSet[m] = true
 		}
-		typeList[id] = item
+	}
+
+	loadMid := func(mid int) {
+		midStr := fmt.Sprintf("%d", mid)
+		if len(midSet) > 0 && !midSet[midStr] {
+			return
+		}
+		tableName := typeTableByMid(mid)
+		records, err := db.Model(tableName).OrderAsc("type_sort").OrderAsc("type_id").All()
+		if err != nil || len(records) == 0 {
+			return
+		}
+		for _, record := range records {
+			id := record["type_id"].String()
+			key := id
+			if _, exists := typeList[key]; exists {
+				// per-module split can have same type_id in different modules; disambiguate
+				key = midStr + ":" + id
+			}
+			item := map[string]interface{}{}
+			for k, v := range record {
+				item[k] = v.Val()
+			}
+			if _, ok := item["type_mid"]; !ok || gconv.Int(item["type_mid"]) == 0 {
+				item["type_mid"] = mid
+			}
+			typeList[key] = item
+			// also keep plain id lookup if not conflicting
+			if _, exists := typeList[id]; !exists {
+				typeList[id] = item
+			}
+		}
+	}
+
+	if len(midSet) > 0 {
+		for m := range midSet {
+			loadMid(gconv.Int(m))
+		}
+	} else {
+		for _, mid := range []int{1, 2, 8, 9, 11, 12, 13} {
+			loadMid(mid)
+		}
+
 	}
 	return typeList
 }
@@ -950,68 +1029,65 @@ func loadTypeList() map[string]map[string]interface{} {
 // Mirrors model('Type')->getCache('type_tree') in PHP.
 // Returns a slice of top-level types, each with a "child" key containing sub-types.
 func loadTypeTree(mid string) []interface{} {
-	cfg := config.GetInstance()
 	db, err := service.GetDB()
 	if err != nil || db == nil {
 		return []interface{}{}
 	}
-	tableName := cfg.Database.Prefix + "type"
-	records, err := db.Model(tableName).OrderAsc("type_sort").OrderAsc("type_id").All()
-	if err != nil {
-		return []interface{}{}
+
+	mids := []int{}
+	if strings.TrimSpace(mid) != "" {
+		if m := gconv.Int(mid); m > 0 {
+			mids = []int{m}
+		}
+	}
+	if len(mids) == 0 {
+		mids = []int{1, 2, 8, 9, 11, 12, 13}
 	}
 
-	// Build a map of all types and a map of children
 	allTypes := map[string]map[string]interface{}{}
 	var topOrder []string
 	childMap := map[string][]map[string]interface{}{}
 
-	for _, record := range records {
-		id := record["type_id"].String()
-		parentId := record["type_pid"].String()
-		item := map[string]interface{}{}
-		for k, v := range record {
-			item[k] = v.Val()
+	for _, m := range mids {
+		tableName := typeTableByMid(m)
+		records, err := db.Model(tableName).OrderAsc("type_sort").OrderAsc("type_id").All()
+		if err != nil {
+			continue
 		}
-		item["type_id"] = id
-		item["type_name"] = record["type_name"].String()
-		item["type_mid"] = record["type_mid"].String()
-		item["type_pid"] = parentId
+		for _, record := range records {
+			id := record["type_id"].String()
+			parentId := record["type_pid"].String()
+			item := map[string]interface{}{}
+			for k, v := range record {
+				item[k] = v.Val()
+			}
+			item["type_id"] = id
+			item["type_name"] = record["type_name"].String()
+			if _, ok := item["type_mid"]; !ok || gconv.Int(item["type_mid"]) <= 0 {
+				item["type_mid"] = m
+			}
+			item["type_pid"] = parentId
 
-		allTypes[id] = item
-
-		if parentId == "0" || parentId == "" {
-			topOrder = append(topOrder, id)
-		} else {
-			childMap[parentId] = append(childMap[parentId], item)
+			key := fmt.Sprintf("%d:%s", m, id)
+			allTypes[key] = item
+			if parentId == "0" || parentId == "" {
+				topOrder = append(topOrder, key)
+			} else {
+				childMap[fmt.Sprintf("%d:%s", m, parentId)] = append(childMap[fmt.Sprintf("%d:%s", m, parentId)], item)
+			}
 		}
 	}
 
-	// Build tree: only include top-level types matching the mid
 	var tree []interface{}
-	for _, id := range topOrder {
-		if t, ok := allTypes[id]; ok {
-			// Filter by mid
-			if mid != "" {
-				if tMid, ok := t["type_mid"]; ok {
-					if fmt.Sprintf("%v", tMid) != mid {
-						continue
-					}
-				}
-			}
-			// Convert children to []interface{} and keep them in the same module.
-			children := []interface{}{}
-			for _, child := range childMap[id] {
-				if mid != "" && fmt.Sprintf("%v", child["type_mid"]) != mid {
-					continue
-				}
-				children = append(children, child)
-			}
-			t["child"] = children
-			tree = append(tree, t)
+	for _, key := range topOrder {
+		t := allTypes[key]
+		children := []interface{}{}
+		for _, child := range childMap[key] {
+			children = append(children, child)
 		}
+		t["child"] = children
+		tree = append(tree, t)
 	}
-
 	if tree == nil {
 		tree = []interface{}{}
 	}
@@ -1030,7 +1106,13 @@ func saveMaccmsConfig(data g.Map) error {
 	if err != nil {
 		return err
 	}
-	return gfile.PutBytes(configPath, jsonBytes)
+	if err := gfile.PutBytes(configPath, jsonBytes); err != nil {
+		return err
+	}
+	// Readers cache by modification time; clearing here guarantees the next
+	// load sees the values that were just written (player configs included).
+	ResetMaccmsConfigCache()
+	return nil
 }
 
 // ensureConfigSections 确保 cfgData 中指定的段为非 nil map，避免模板链式 index 报 untyped nil
@@ -1230,7 +1312,10 @@ func buildDashboardPage() string {
 			stats["小说"] = artCount
 			userCount, _ := db.Model(cfg.Database.Prefix + "user").Count()
 			stats["用户"] = userCount
-			typeCount, _ := db.Model(cfg.Database.Prefix + "type").Count()
+			typeCount := 0
+			for _, mid := range []int{1,2,8,9,11,12,13} {
+				c,_ := db.Model(typeTableByMid(mid)).Count(); typeCount += c
+			}
 			stats["分类"] = typeCount
 
 			labels := []string{"视频", "小说", "用户", "分类"}
@@ -1561,23 +1646,7 @@ func (c *AdminController) ConfigCollect(r *ghttp.Request) {
 			cfgData = g.Map{}
 		}
 
-		collectCfg := g.Map{}
-		collectSections := []string{"vod", "art", "actor", "role", "website", "comment", "manga", "words"}
-		for _, section := range collectSections {
-			collectCfg[section] = g.Map{
-				"status":       getPostStr(r, "collect["+section+"][status]"),
-				"hits_rnd":     getPostStr(r, "collect["+section+"][hits_rnd]"),
-				"updown_rnd":   getPostStr(r, "collect["+section+"][updown_rnd]"),
-				"score_rnd":    getPostStr(r, "collect["+section+"][score_rnd]"),
-				"auto_tag":     getPostStr(r, "collect["+section+"][auto_tag]"),
-				"class_filter": getPostStr(r, "collect["+section+"][class_filter]"),
-				"psename":      getPostStr(r, "collect["+section+"][psename]"),
-			}
-			if section == "vod" {
-				collectCfg[section].(g.Map)["sync_pic"] = getPostStr(r, "collect["+section+"][sync_pic]")
-			}
-		}
-		cfgData["collect"] = collectCfg
+		cfgData["collect"] = mergeCollectPostConfig(r, gconv.Map(cfgData["collect"]))
 
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
@@ -1759,6 +1828,7 @@ func (c *AdminController) ConfigInterface(r *ghttp.Request) {
 
 		// 文本替换处理：保存时将 \r 替换为 #，清除 \n，对齐 PHP mac_replace_text($text, 2)
 		interfaceCfg["vodtype"] = utils.MacReplaceText(interfaceCfg["vodtype"].(string), 2)
+		interfaceCfg["dramatype"] = utils.MacReplaceText(interfaceCfg["dramatype"].(string), 2)
 		interfaceCfg["arttype"] = utils.MacReplaceText(interfaceCfg["arttype"].(string), 2)
 		interfaceCfg["actortype"] = utils.MacReplaceText(interfaceCfg["actortype"].(string), 2)
 		interfaceCfg["websitetype"] = utils.MacReplaceText(interfaceCfg["websitetype"].(string), 2)
@@ -1807,6 +1877,7 @@ func refreshInterfaceTypeCache(cfgData g.Map) {
 	// 解析类型映射
 	typeMap := g.Map{
 		"vodtype":     parseInterfaceTypes(getStr(ifaceCfg, "vodtype")),
+		"dramatype":   parseInterfaceTypes(getStr(ifaceCfg, "dramatype")),
 		"arttype":     parseInterfaceTypes(getStr(ifaceCfg, "arttype")),
 		"actortype":   parseInterfaceTypes(getStr(ifaceCfg, "actortype")),
 		"websitetype": parseInterfaceTypes(getStr(ifaceCfg, "websitetype")),
@@ -1936,7 +2007,9 @@ var (
 		"updown_rnd", "updown_start", "updown_end",
 		"score_rnd", "score_start", "score_end", "score",
 		"auto_tag", "tag", "class_filter", "psename", "psernd",
-		"psesyn", "pseplayer", "pic", "sync_pic", "url"}
+		"psesyn", "pseplayer", "psearea", "pselang", "pic", "sync_pic", "url",
+		"inrule", "uprule", "urlrole", "filter", "namewords", "thesaurus",
+		"playerwords", "areawords", "langwords", "words"}
 	apiSections = []string{"vod", "art", "actor", "role", "website", "manga", "publicapi"}
 	apiDefaults = []string{"status", "charge", "pagesize", "imgurl", "typefilter",
 		"datafilter", "cachetime", "auth", "detail_inc_hits", "from"}
@@ -2117,13 +2190,16 @@ func getAdminDashboardData() g.Map {
 		"total_user":              0,
 		"audit_user":              0,
 		"today_income":            "0.00",
+		"today_money_get":         "0.00",
 		"today_visit":             0,
+		"today_visit_count":       0,
 		"visit_dates":             []string{},
 		"visit_counts":            []int{},
 		"reg_dates":               []string{},
 		"reg_counts":              []int{},
 		"reg_change":              "0.00%",
 		"analytics_table_missing": 0,
+		"analytics_enabled":       0,
 	}
 
 	db, err := service.GetDB()
@@ -2148,7 +2224,9 @@ func getAdminDashboardData() g.Map {
 	todayStart := time.Now().Truncate(24 * time.Hour).Unix()
 	if row, e := db.Model(prefix+"order").Where("order_pay_time>=?", todayStart).Where("order_status", 1).Fields("SUM(order_price) as total").One(); e == nil && row != nil {
 		if v := row["total"]; v != nil {
-			data["today_income"] = fmt.Sprintf("%.2f", toFloat(v))
+			val := fmt.Sprintf("%.2f", toFloat(v))
+			data["today_income"] = val
+			data["today_money_get"] = val
 		}
 	}
 
@@ -2158,6 +2236,7 @@ func getAdminDashboardData() g.Map {
 	data["visit_counts"] = counts
 	if len(counts) > 0 {
 		data["today_visit"] = counts[len(counts)-1]
+		data["today_visit_count"] = counts[len(counts)-1]
 	}
 
 	// 近 7 日注册量
@@ -2245,6 +2324,27 @@ func dailyRegistrations(db gdb.DB, ctx context.Context, n int) ([]string, []int,
 }
 
 // buildWelcomeSystemStatus collects the operating system and Go runtime data for the welcome page.
+func readMemInfoMB() (used, total int) {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, 0
+	}
+	var memTotal, memAvailable int
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "MemTotal:") {
+			fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(line, "MemTotal:")), "%d", &memTotal)
+		}
+		if strings.HasPrefix(line, "MemAvailable:") {
+			fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(line, "MemAvailable:")), "%d", &memAvailable)
+		}
+	}
+	if memTotal > 0 {
+		total = memTotal / 1024
+		used = (memTotal - memAvailable) / 1024
+	}
+	return
+}
+
 func buildWelcomeSystemStatus() g.Map {
 	hostname, _ := os.Hostname()
 	disks := []g.Map{}
@@ -2254,16 +2354,27 @@ func buildWelcomeSystemStatus() g.Map {
 			disks = append(disks, g.Map{"name": mount, "total": "", "free": "", "used": int(pct), "color": "#1E9FFF"})
 		}
 	}
+	memUsed, memTotal := readMemInfoMB()
+	memUsage := 0
+	if memTotal > 0 {
+		memUsage = memUsed * 100 / memTotal
+	}
 	return g.Map{
 		"os_name":             hostOSName() + " (" + runtime.GOARCH + ")",
 		"hostname":            hostname,
 		"os_date":             time.Now().Format("2006-01-02 15:04:05"),
 		"upload_max_filesize": "不限",
 		"cpu":                 0,
-		"memory":              0,
+		"cpu_usage":           0,
+		"memory":              memUsage,
+		"mem_usage":           memUsage,
+		"mem_used":            memUsed,
+		"mem_total":           memTotal,
 		"disk":                disks,
 		"go_version":          runtime.Version(),
 		"server":              "Go " + runtime.Version(),
+		"curl_status":         "开启",
+		"gd_status":           "开启",
 	}
 }
 
@@ -2467,6 +2578,87 @@ func (c *AdminController) ConfigPlay(r *ghttp.Request) {
 }
 
 // ConfigUrl URL 规则配置（POST 保存 url 段）
+func (c *AdminController) ConfigSeo(r *ghttp.Request) {
+	if r.Method == "POST" {
+		cfgData := loadMaccmsConfig()
+		if cfgData == nil { cfgData = g.Map{} }
+		seoPost := gconv.Map(r.Get("seo").Map())
+		if len(seoPost) == 0 {
+			// fallback: flat
+			seoPost = gconv.Map(r.Get("seo"))
+		}
+		// normalize nested maps
+		seo := g.Map{}
+		for k, v := range seoPost {
+			seo[k] = gconv.Map(v)
+		}
+		// also accept direct keys
+		for _, k := range []string{"site_name","site_keywords","site_description"} {
+			if seo[k] == nil {
+				if v := r.Get("seo["+k+"]").String(); v != "" { seo[k] = v }
+			}
+		}
+		cfgData["seo"] = seo
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
+		ResetMaccmsConfigCache()
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+		return
+	}
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath()+"/system/config?tab=seo")
+}
+
+func (c *AdminController) ConfigAiSeo(r *ghttp.Request) {
+	if r.Method == "POST" {
+		cfgData := loadMaccmsConfig()
+		if cfgData == nil { cfgData = g.Map{} }
+		old, _ := cfgData["ai_seo"].(map[string]interface{})
+		if old == nil { old = map[string]interface{}{} }
+		post := gconv.Map(r.Get("ai_seo").Map())
+		row := g.Map{}
+		for k, v := range post { row[k] = gconv.String(v) }
+		// keep existing key if not submitted
+		if strings.TrimSpace(gconv.String(row["api_key"])) == "" {
+			if v, ok := old["api_key"].(string); ok { row["api_key"] = v } else { row["api_key"] = "" }
+		}
+		cfgData["ai_seo"] = row
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
+		ResetMaccmsConfigCache()
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+		return
+	}
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath()+"/system/config?tab=aiseo")
+}
+
+func (c *AdminController) ConfigAiCover(r *ghttp.Request) {
+	if r.Method == "POST" {
+		cfgData := loadMaccmsConfig()
+		if cfgData == nil { cfgData = g.Map{} }
+		old, _ := cfgData["ai_cover"].(map[string]interface{})
+		if old == nil { old = map[string]interface{}{} }
+		post := gconv.Map(r.Get("ai_cover").Map())
+		row := g.Map{}
+		for k, v := range post { row[k] = gconv.String(v) }
+		if strings.TrimSpace(gconv.String(row["api_key"])) == "" {
+			if v, ok := old["api_key"].(string); ok { row["api_key"] = v } else { row["api_key"] = "" }
+		}
+		cfgData["ai_cover"] = row
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
+		ResetMaccmsConfigCache()
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
+		return
+	}
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath()+"/system/config?tab=aicover")
+}
+
 func (c *AdminController) ConfigUrl(r *ghttp.Request) {
 	if r.Method == "POST" {
 		cfgData := loadMaccmsConfig()
@@ -3436,4 +3628,122 @@ func toint(s string) int {
 	var n int
 	fmt.Sscanf(s, "%d", &n)
 	return n
+}
+
+// mergeCollectPostConfig mirrors maccms10's System::configcollect(): every
+// submitted collect[section][key] pair is kept (including collect[vod][inrule][]
+// and collect[vod][uprule][] arrays), untouched sections are preserved, and
+// submitted sections get PHP's empty-array defaults.
+func mergeCollectPostConfig(r *ghttp.Request, existing g.Map) g.Map {
+	result := g.Map{}
+	for key, value := range existing {
+		result[key] = value
+	}
+	if existing == nil {
+		result = g.Map{}
+	}
+
+	// Read the raw form fields; GoFrame would otherwise rebuild nested maps and
+	// collapse "collect[vod][inrule][]" array entries.
+	_ = r.Request.ParseForm()
+	form := r.Request.PostForm
+
+	submitted := map[string]map[string]interface{}{}
+	submittedSections := map[string]bool{}
+	textMergeFields := map[string]bool{
+		"namewords":   true,
+		"thesaurus":   true,
+		"playerwords": true,
+		"areawords":   true,
+		"langwords":   true,
+		"words":       true,
+	}
+
+	for rawKey, values := range form {
+		if !strings.HasPrefix(rawKey, "collect[") || !strings.HasSuffix(rawKey, "]") {
+			continue
+		}
+		inner := rawKey[len("collect[") : len(rawKey)-1]
+		parts := strings.Split(inner, "][")
+		if len(parts) < 2 {
+			// collect[words] / collect[section] style: treat as scalar payload.
+			section := parts[0]
+			submittedSections[section] = true
+			if submitted[section] == nil {
+				submitted[section] = map[string]interface{}{}
+			}
+			v := ""
+			if len(values) > 0 {
+				v = values[0]
+			}
+			submitted[section]["_scalar"] = v
+			continue
+		}
+		section := parts[0]
+		field := parts[1]
+		isArray := len(parts) >= 3 && parts[len(parts)-1] == ""
+		submittedSections[section] = true
+		if submitted[section] == nil {
+			submitted[section] = map[string]interface{}{}
+		}
+		if isArray {
+			items := make([]string, 0, len(values))
+			items = append(items, values...)
+			submitted[section][field] = items
+		} else {
+			v := ""
+			if len(values) > 0 {
+				v = values[0]
+			}
+			if textMergeFields[field] {
+				v = phpMacReplaceText(v, 2)
+			}
+			submitted[section][field] = v
+		}
+	}
+
+	for section := range submittedSections {
+		fields := submitted[section]
+		sectionMap := g.Map{}
+		for key, value := range fields {
+			if key == "_scalar" {
+				continue
+			}
+			switch typed := value.(type) {
+			case []string:
+				joined := "," + strings.Join(typed, ",")
+				if joined == "," && (key == "inrule" || key == "uprule") {
+					if key == "inrule" {
+						joined = ",a"
+					} else {
+						joined = ","
+					}
+				}
+				sectionMap[key] = joined
+			default:
+				sectionMap[key] = typed
+			}
+		}
+		// PHP turns an empty inrule checkbox list into ",a"; uprule into ",".
+		if _, ok := sectionMap["inrule"]; !ok {
+			sectionMap["inrule"] = ",a"
+		}
+		if _, ok := sectionMap["uprule"]; !ok {
+			sectionMap["uprule"] = ","
+		}
+		result[section] = sectionMap
+	}
+
+	return result
+}
+
+// phpMacReplaceText ports mac_replace_text($txt, 2): drop newlines then turn
+// carriage returns into '#' separators for namewords/thesaurus/words fields.
+func phpMacReplaceText(s string, mode int) string {
+	if mode == 1 {
+		return strings.ReplaceAll(s, "#", "\r")
+	}
+	s = strings.ReplaceAll(s, "\n", "")
+	s = strings.ReplaceAll(s, "\r", "#")
+	return s
 }

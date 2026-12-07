@@ -155,7 +155,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--Meilisearch一键初始化", "controller": "meilisearch", "action": "setup"},
 			{"show": 1, "name": "Meilisearch配置", "controller": "meilisearch", "action": "index"},
 			{"show": 1, "name": "后台助手配置", "controller": "system", "action": "configassistant"},
-			{"show": 1, "name": "主题AI", "controller": "system", "action": "configthemeai"},
 			{"show": 1, "name": "AI 标注设置", "controller": "system", "action": "configaicontent"},
 			{"show": 0, "name": "URL地址配置", "controller": "system", "action": "configurl"},
 			{"show": 0, "name": "播放器参数配置", "controller": "system", "action": "configplay"},
@@ -213,7 +212,7 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--小说分类批量修改", "controller": "type", "action": "batch", "param": "mid=2"},
 			{"show": 0, "name": "--小说分类删除", "controller": "type", "action": "del", "param": "mid=2"},
 			{"show": 0, "name": "--小说分类状态", "controller": "type", "action": "field", "param": "mid=2"},
-			{"show": 1, "name": "小说管理", "controller": "art", "action": "data"},
+			{"show": 1, "name": "小说数据", "controller": "art", "action": "data"},
 			{"show": 1, "name": "小说源", "controller": "artsource", "action": "index"},
 			{"show": 0, "name": "--小说源信息维护", "controller": "artsource", "action": "info"},
 			{"show": 0, "name": "--小说源删除", "controller": "artsource", "action": "del"},
@@ -239,7 +238,7 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--漫画分类批量修改", "controller": "type", "action": "batch", "param": "mid=12"},
 			{"show": 0, "name": "--漫画分类删除", "controller": "type", "action": "del", "param": "mid=12"},
 			{"show": 0, "name": "--漫画分类状态", "controller": "type", "action": "field", "param": "mid=12"},
-			{"show": 1, "name": "漫画管理", "controller": "manga", "action": "data"},
+			{"show": 1, "name": "漫画数据", "controller": "manga", "action": "data"},
 			{"show": 1, "name": "漫画源", "controller": "mangasource", "action": "index"},
 			{"show": 0, "name": "--漫画源信息维护", "controller": "mangasource", "action": "info"},
 			{"show": 0, "name": "--漫画源删除", "controller": "mangasource", "action": "del"},
@@ -501,6 +500,26 @@ var MenuItems = []map[string]interface{}{
 			{"show": 1, "name": "广告配置", "controller": "idsapp", "action": "view_advert_config_form"},
 			{"show": 1, "name": "自定义广告", "controller": "idsapp", "action": "view_advert_list_banner"},
 			{"show": 1, "name": "一起看", "controller": "idsapp", "action": "view_watch_room_list"},
+		},
+	},
+	{
+		// 模板菜单：复用 maccms10 原版模板分组风格。
+		// 可见项只保留模板管理 / 广告位管理 / 标签向导 / 主题配置，
+		// 已移除 AI 主题生成功能。
+		"name": "模版",
+		"icon": "xe72d",
+		"sub": []map[string]interface{}{
+			{"show": 1, "name": "模板管理", "controller": "template", "action": "index"},
+			{"show": 0, "name": "--模板信息维护", "controller": "template", "action": "info"},
+			{"show": 0, "name": "--模板删除", "controller": "template", "action": "del"},
+			{"show": 0, "name": "--模板启用停用", "controller": "template", "action": "enable"},
+			{"show": 0, "name": "--前端开关", "controller": "template", "action": "site_switch"},
+			{"show": 1, "name": "广告位管理", "controller": "template", "action": "ads"},
+			{"show": 0, "name": "--广告位信息维护", "controller": "template", "action": "ads_info"},
+			{"show": 0, "name": "--广告位保存", "controller": "template", "action": "ads_save"},
+			{"show": 0, "name": "--广告位删除", "controller": "template", "action": "ads_del"},
+			{"show": 1, "name": "标签向导", "controller": "template", "action": "wizard"},
+			{"show": 1, "name": "主题配置", "controller": "tpl_config", "action": "theme"},
 		},
 	},
 }

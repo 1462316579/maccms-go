@@ -51,10 +51,17 @@ var (
 		Func: func(ctx context.Context, parser *gcmd.Parser) (err error) {
 			fmt.Println("=== MacCMS Go starting ===")
 
-			// Change working directory to project root (where go.mod is)
+			// Change working directory to the executable directory when it
+			// actually contains runtime resources (production single-binary).
+			// `go run .` uses a temp exe dir; staying in the original working
+			// directory preserves access to `template/`, `resource/`, etc.
 			if exe, err := os.Executable(); err == nil {
 				exeDir := filepath.Dir(exe)
-				os.Chdir(exeDir)
+				if _, statErr := os.Stat(filepath.Join(exeDir, "resource", "template")); statErr == nil {
+					os.Chdir(exeDir)
+				} else if _, statErr := os.Stat(filepath.Join(exeDir, "template")); statErr == nil {
+					os.Chdir(exeDir)
+				}
 			}
 
 			// Extract embedded resources to disk if needed
@@ -122,6 +129,8 @@ var (
 			if err != nil {
 				g.Log().Fatalf(ctx, "[Bootstrap] failed to create reusable listener: %v", err)
 			}
+			// Multiplex: JSON-first-byte connections -> watch TCP; others -> HTTP
+			ln = controller.NewWatchMuxListener(ln)
 			_ = s.SetListener(ln)
 
 			s.SetDumpRouterMap(false)
@@ -130,7 +139,7 @@ var (
 			s.Group("/", func(group *ghttp.RouterGroup) {
 				// The site root has no admin or installer handler.
 				group.Middleware(middleware.CorsMiddleware)
-				group.ALL("/*", func(r *ghttp.Request) { r.Response.WriteStatus(http.StatusNotFound) })
+				group.ALL("/*", func(r *ghttp.Request) { controller.NewFrontendController().Dispatch(r) })
 
 				// Hot-update readiness probe. It reports the real PID so the old
 				// process cannot satisfy the new process's health check by itself.
@@ -440,6 +449,18 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl := controller.NewAdminController()
 							ctrl.ConfigUrl(r)
 						})
+						adminGroup.ALL("/system/configseo", func(r *ghttp.Request) {
+							ctrl := controller.NewAdminController()
+							ctrl.ConfigSeo(r)
+						})
+						adminGroup.ALL("/system/configaiseo", func(r *ghttp.Request) {
+							ctrl := controller.NewAdminController()
+							ctrl.ConfigAiSeo(r)
+						})
+						adminGroup.ALL("/system/configaicover", func(r *ghttp.Request) {
+							ctrl := controller.NewAdminController()
+							ctrl.ConfigAiCover(r)
+						})
 
 						// AI 搜索配置
 						adminGroup.ALL("/system/configaisearch", func(r *ghttp.Request) {
@@ -480,10 +501,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						})
 
 						// 主题AI
-						adminGroup.ALL("/system/configthemeai", func(r *ghttp.Request) {
-							ctrl := controller.NewAdminController()
-							ctrl.ConfigThemeAi(r)
-						})
 
 						// AI 内容
 						adminGroup.ALL("/system/configaicontent", func(r *ghttp.Request) {
@@ -1048,30 +1065,94 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							tableName := cfg.Database.Prefix + "group"
 							id := r.Get("group_id").Int()
 							data := g.Map{
-								"group_name":         r.Get("group_name").String(),
+								"group_name":         strings.TrimSpace(r.Get("group_name").String()),
 								"group_points_day":   r.Get("group_points_day").Int(),
 								"group_points_week":  r.Get("group_points_week").Int(),
 								"group_points_month": r.Get("group_points_month").Int(),
 								"group_points_year":  r.Get("group_points_year").Int(),
 								"group_status":       r.Get("group_status").Int(),
-								"group_type":         r.Get("group_type[]").Strings(),
-								"group_popedom":      r.Get("group_popedom").Map(),
 							}
-							// Serialize group_type[] array to comma-separated string
+							// 活动积分
+							data["group_activity_points_day"] = r.Get("group_activity_points_day").Int()
+							data["group_activity_points_week"] = r.Get("group_activity_points_week").Int()
+							data["group_activity_points_month"] = r.Get("group_activity_points_month").Int()
+							data["group_activity_points_year"] = r.Get("group_activity_points_year").Int()
+							// 活动时间（datetime-local -> unix）
+							parseDT := func(name string) int64 {
+								s := strings.TrimSpace(r.Get(name).String())
+								if s == "" {
+									return 0
+								}
+								t, err := time.ParseInLocation("2006-01-02T15:04", s, time.Local)
+								if err != nil {
+									return 0
+								}
+								return t.Unix()
+							}
+							data["group_activity_start_time_day"] = parseDT("group_activity_start_time_day_input")
+							data["group_activity_end_time_day"] = parseDT("group_activity_end_time_day_input")
+							data["group_activity_start_time_week"] = parseDT("group_activity_start_time_week_input")
+							data["group_activity_end_time_week"] = parseDT("group_activity_end_time_week_input")
+							data["group_activity_start_time_month"] = parseDT("group_activity_start_time_month_input")
+							data["group_activity_end_time_month"] = parseDT("group_activity_end_time_month_input")
+							data["group_activity_start_time_year"] = parseDT("group_activity_start_time_year_input")
+							data["group_activity_end_time_year"] = parseDT("group_activity_end_time_year_input")
+
+							// VIP/游客不需要套餐积分与活动价功能
+							if id <= 1 || strings.TrimSpace(r.Get("group_name").String()) == "VIP会员" {
+								data["group_points_day"] = 0
+								data["group_points_week"] = 0
+								data["group_points_month"] = 0
+								data["group_points_year"] = 0
+								data["group_activity_points_day"] = 0
+								data["group_activity_points_week"] = 0
+								data["group_activity_points_month"] = 0
+								data["group_activity_points_year"] = 0
+								data["group_activity_start_time_day"] = 0
+								data["group_activity_end_time_day"] = 0
+								data["group_activity_start_time_week"] = 0
+								data["group_activity_end_time_week"] = 0
+								data["group_activity_start_time_month"] = 0
+								data["group_activity_end_time_month"] = 0
+								data["group_activity_start_time_year"] = 0
+								data["group_activity_end_time_year"] = 0
+							}
+
+							// group_type[] -> comma-separated
 							typeIDs := r.Get("group_type[]").Strings()
-							data["group_type"] = strings.Join(typeIDs, ",")
-							// Serialize group_popedom to JSON
-							popedomMap := r.GetMap()
-							popedom := g.Map{}
-							for k, v := range popedomMap {
-								if strings.HasPrefix(k, "group_popedom[") {
-									popedom[k] = v
-								}
+							if len(typeIDs) == 0 {
+								// 兼容：有些表单可能不带 []
+								typeIDs = r.Get("group_type").Strings()
 							}
-							if len(popedom) > 0 {
-								if jsonBytes, err := json.Marshal(popedom); err == nil {
-									data["group_popedom"] = string(jsonBytes)
+							data["group_type"] = strings.Join(typeIDs, ",")
+
+							// group_popedom[typeId][perm] -> nested JSON {"typeId":{"perm":"perm"}}
+							popedom := g.Map{}
+							for k, v := range r.GetMap() {
+								if !strings.HasPrefix(k, "group_popedom[") {
+									continue
 								}
+								// format: group_popedom[1][2]
+								trimmed := strings.TrimPrefix(k, "group_popedom[")
+								trimmed = strings.TrimSuffix(trimmed, "]")
+								parts := strings.SplitN(trimmed, "][", 2)
+								if len(parts) != 2 {
+									continue
+								}
+								typeID := parts[0]
+								perm := parts[1]
+								if typeID == "" || perm == "" {
+									continue
+								}
+								inner, _ := popedom[typeID].(g.Map)
+								if inner == nil {
+									inner = g.Map{}
+								}
+								inner[perm] = fmt.Sprintf("%v", v)
+								popedom[typeID] = inner
+							}
+							if jsonBytes, err := json.Marshal(popedom); err == nil {
+								data["group_popedom"] = string(jsonBytes)
 							}
 
 							if id > 0 {
@@ -1248,37 +1329,62 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						adminGroup.ALL("/resource_check/disable", func(r *ghttp.Request) { controller.NewResourceCheckController().Disable(r) })
 
 						// 自定义规则 Cj
-						adminGroup.ALL("/cj/index", func(r *ghttp.Request) { controller.NewCjController().Index(r) })
-						adminGroup.ALL("/cj/info", func(r *ghttp.Request) { controller.NewCjController().Info(r) })
-						adminGroup.ALL("/cj/del", func(r *ghttp.Request) { controller.NewCjController().Del(r) })
-						adminGroup.ALL("/cj/export", func(r *ghttp.Request) { controller.NewCjController().Export(r) })
-						adminGroup.ALL("/cj/col_url", func(r *ghttp.Request) { controller.NewCjController().ColUrl(r) })
-						adminGroup.ALL("/cj/col_content", func(r *ghttp.Request) { controller.NewCjController().ColContent(r) })
+						cjCtrl := controller.NewCjController()
+						adminGroup.ALL("/cj/index", func(r *ghttp.Request) { cjCtrl.Index(r) })
+						adminGroup.ALL("/cj/info", func(r *ghttp.Request) { cjCtrl.Info(r) })
+						adminGroup.ALL("/cj/program", func(r *ghttp.Request) { cjCtrl.Program(r) })
+						adminGroup.ALL("/cj/publish", func(r *ghttp.Request) { cjCtrl.Publish(r) })
+						adminGroup.ALL("/cj/show", func(r *ghttp.Request) { cjCtrl.Show(r) })
+						adminGroup.ALL("/cj/show_url", func(r *ghttp.Request) { cjCtrl.ShowUrl(r) })
+						adminGroup.ALL("/cj/col_all", func(r *ghttp.Request) { cjCtrl.ColAll(r) })
+						adminGroup.ALL("/cj/col_url", func(r *ghttp.Request) { cjCtrl.ColUrl(r) })
+						adminGroup.ALL("/cj/col_url_list", func(r *ghttp.Request) { cjCtrl.ColUrl(r) })
+						adminGroup.ALL("/cj/col_content", func(r *ghttp.Request) { cjCtrl.ColContent(r) })
+						adminGroup.ALL("/cj/content_del", func(r *ghttp.Request) { cjCtrl.ContentDel(r) })
+						adminGroup.ALL("/cj/content_into", func(r *ghttp.Request) { cjCtrl.ContentInto(r) })
+						adminGroup.ALL("/cj/export", func(r *ghttp.Request) { cjCtrl.Export(r) })
+						adminGroup.ALL("/cj/import", func(r *ghttp.Request) { cjCtrl.Import(r) })
+						adminGroup.ALL("/cj/del", func(r *ghttp.Request) { cjCtrl.Del(r) })
 
 						// 资源中心 ResourceHub
-						adminGroup.ALL("/resource_hub/index", func(r *ghttp.Request) { controller.NewResourceHubController().Index(r) })
-						adminGroup.ALL("/resource_hub/check", func(r *ghttp.Request) { controller.NewResourceHubController().Check(r) })
-						adminGroup.ALL("/resource_hub/addToCollect", func(r *ghttp.Request) { controller.NewResourceHubController().AddToCollect(r) })
-						adminGroup.ALL("/resource_hub/addCustomSite", func(r *ghttp.Request) { controller.NewResourceHubController().AddCustomSite(r) })
-						adminGroup.ALL("/resource_hub/delCustomSite", func(r *ghttp.Request) { controller.NewResourceHubController().DelCustomSite(r) })
-						adminGroup.ALL("/resource_hub/getTypes", func(r *ghttp.Request) { controller.NewResourceHubController().GetTypes(r) })
-						adminGroup.ALL("/resource_hub/multi_collect", func(r *ghttp.Request) { controller.NewResourceHubController().MultiCollect(r) })
-						adminGroup.ALL("/resource_hub/poster", func(r *ghttp.Request) { controller.NewResourceHubController().Poster(r) })
+						rhCtrl := controller.NewResourceHubController()
+						adminGroup.ALL("/resource_hub/index", func(r *ghttp.Request) { rhCtrl.Index(r) })
+						adminGroup.ALL("/resource_hub/check", func(r *ghttp.Request) { rhCtrl.Check(r) })
+						adminGroup.ALL("/resource_hub/quickCollect", func(r *ghttp.Request) { rhCtrl.QuickCollect(r) })
+						adminGroup.ALL("/resource_hub/getTypes", func(r *ghttp.Request) { rhCtrl.GetTypes(r) })
+						adminGroup.ALL("/resource_hub/syncTypes", func(r *ghttp.Request) { rhCtrl.SyncTypes(r) })
+						adminGroup.ALL("/resource_hub/autoBind", func(r *ghttp.Request) { rhCtrl.AutoBind(r) })
+						adminGroup.ALL("/resource_hub/autoPlayer", func(r *ghttp.Request) { rhCtrl.AutoPlayer(r) })
+						adminGroup.ALL("/resource_hub/addToCollect", func(r *ghttp.Request) { rhCtrl.AddToCollect(r) })
+						adminGroup.ALL("/resource_hub/addTimming", func(r *ghttp.Request) { rhCtrl.AddTimming(r) })
+						adminGroup.ALL("/resource_hub/addCustomSite", func(r *ghttp.Request) { rhCtrl.AddCustomSite(r) })
+						adminGroup.ALL("/resource_hub/delCustomSite", func(r *ghttp.Request) { rhCtrl.DelCustomSite(r) })
+						adminGroup.ALL("/resource_hub/multiCollect", func(r *ghttp.Request) { rhCtrl.MultiCollect(r) })
+						adminGroup.ALL("/resource_hub/multi_collect", func(r *ghttp.Request) { rhCtrl.MultiCollect(r) })
+						adminGroup.ALL("/resource_hub/poster", func(r *ghttp.Request) { rhCtrl.Poster(r) })
+						adminGroup.ALL("/resource_hub/setRecommend", func(r *ghttp.Request) { rhCtrl.SetRecommend(r) })
+						adminGroup.ALL("/resource_hub/previewDuplicateTypes", func(r *ghttp.Request) { rhCtrl.PreviewDuplicateTypes(r) })
+						adminGroup.ALL("/resource_hub/cleanDuplicateTypes", func(r *ghttp.Request) { rhCtrl.CleanDuplicateTypes(r) })
 
-						// 主题设计 ThemeDesign
-						adminGroup.ALL("/theme_design/design", func(r *ghttp.Request) { controller.NewThemeDesignController().Design(r) })
-						adminGroup.ALL("/theme_design/load", func(r *ghttp.Request) { controller.NewThemeDesignController().Load(r) })
-						adminGroup.ALL("/theme_design/save_step", func(r *ghttp.Request) { controller.NewThemeDesignController().SaveStep(r) })
-						adminGroup.ALL("/theme_design/publish", func(r *ghttp.Request) { controller.NewThemeDesignController().Publish(r) })
-						adminGroup.ALL("/theme_design/history", func(r *ghttp.Request) { controller.NewThemeDesignController().History(r) })
-						adminGroup.ALL("/theme_design/rollback", func(r *ghttp.Request) { controller.NewThemeDesignController().Rollback(r) })
-						adminGroup.ALL("/theme_design/preview", func(r *ghttp.Request) { controller.NewThemeDesignController().Preview(r) })
-						adminGroup.ALL("/theme_design/upload", func(r *ghttp.Request) { controller.NewThemeDesignController().Upload(r) })
-						adminGroup.ALL("/theme_design/activate_site_theme", func(r *ghttp.Request) { controller.NewThemeDesignController().ActivateSiteTheme(r) })
-						adminGroup.ALL("/theme_design/generate", func(r *ghttp.Request) { controller.NewThemeDesignController().Generate(r) })
-						adminGroup.ALL("/theme_design/detect", func(r *ghttp.Request) { controller.NewThemeDesignController().Detect(r) })
-						adminGroup.ALL("/theme_design/generate_apply", func(r *ghttp.Request) { controller.NewThemeDesignController().GenerateApply(r) })
-						adminGroup.ALL("/theme_design/gen_image", func(r *ghttp.Request) { controller.NewThemeDesignController().GenImage(r) })
+						// 模板菜单：模板管理 / 广告位管理 / 标签向导 / 主题配置（无 AI 主题生成）
+						templateCtrl := controller.NewTemplateController()
+						adminGroup.ALL("/template/index", func(r *ghttp.Request) { templateCtrl.Index(r) })
+						adminGroup.ALL("/template/browse", func(r *ghttp.Request) { templateCtrl.Browse(r) })
+						adminGroup.ALL("/template/info", func(r *ghttp.Request) { templateCtrl.Info(r) })
+						adminGroup.ALL("/template/save", func(r *ghttp.Request) { templateCtrl.Save(r) })
+						adminGroup.ALL("/template/del", func(r *ghttp.Request) { templateCtrl.Del(r) })
+						adminGroup.ALL("/template/enable", func(r *ghttp.Request) { templateCtrl.Enable(r) })
+						adminGroup.ALL("/template/site_switch", func(r *ghttp.Request) { templateCtrl.SiteSwitch(r) })
+						adminGroup.ALL("/template/ads", func(r *ghttp.Request) { templateCtrl.Ads(r) })
+						adminGroup.ALL("/template/ads_info", func(r *ghttp.Request) { templateCtrl.AdsInfo(r) })
+						adminGroup.ALL("/template/ads_save", func(r *ghttp.Request) { templateCtrl.AdsSave(r) })
+						adminGroup.ALL("/template/ads_del", func(r *ghttp.Request) { templateCtrl.AdsDel(r) })
+						adminGroup.ALL("/template/wizard", func(r *ghttp.Request) { templateCtrl.Wizard(r) })
+						adminGroup.ALL("/template_market/index", func(r *ghttp.Request) { templateCtrl.Index(r) })
+						tplConfigCtrl := controller.NewTplConfigController()
+						adminGroup.ALL("/tpl_config/theme", func(r *ghttp.Request) { tplConfigCtrl.Theme(r) })
+						adminGroup.ALL("/tpl_config/save", func(r *ghttp.Request) { tplConfigCtrl.Theme(r) })
+
 
 						// API 文档：Swagger UI 页面
 						adminGroup.ALL("/api_doc/index", func(r *ghttp.Request) {
@@ -1324,6 +1430,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						adminGroup.ALL("/collect/api", func(r *ghttp.Request) {
 							collectCtrl.Api(r)
 						})
+						adminGroup.ALL("/collect/healthtoggle", func(r *ghttp.Request) { collectCtrl.HealthToggle(r) })
+						adminGroup.ALL("/collect/healthlog", func(r *ghttp.Request) { collectCtrl.HealthLog(r) })
 
 						// VodPlayer controller routes
 						vodPlayerCtrl := controller.NewVodPlayerController()
@@ -1435,7 +1543,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 								}
 							}
 							if len(parts) >= 2 {
-								if parts[0] == "monitor" || parts[0] == "template" || parts[0] == "template_market" || parts[0] == "addon" || parts[0] == "urlsend" || parts[0] == "tpl_config" || parts[0] == "idsapp" || parts[0] == "danmaku" {
+								if parts[0] == "monitor" || parts[0] == "template_market" || parts[0] == "addon" || parts[0] == "urlsend" || parts[0] == "tpl_config" || parts[0] == "idsapp" || parts[0] == "danmaku" {
 									r.Response.WriteStatus(http.StatusNotFound)
 									return
 								}
@@ -1910,6 +2018,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 
 			s.Group(consts.ApiPath, func(group *ghttp.RouterGroup) {
 				group.Middleware(ghttp.MiddlewareHandlerResponse)
+				group.Middleware(middleware.VPNBlockMiddleware)
 
 				// /api index - returns API metadata
 				group.ALL("/index", func(r *ghttp.Request) {
@@ -2056,12 +2165,19 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 
 				// Banner & home
 				group.ALL("/v1/banners", appApi.GetBanners)
+				group.ALL("/v1/advert/config", appApi.GetAdvertConfig)
+				group.ALL("/v1/advert/reward_callback", appApi.AdvertRewardCallback)
 				group.ALL("/v1/hotvedios", appApi.GetHotvedios)
 				group.ALL("/v1/top_day", appApi.GetTopDay)
 				group.ALL("/v1/caicai", appApi.GetCaicai)
 
 				// Search
 				group.ALL("/v1/search", appApi.Search)
+				group.ALL("/v1/search_hot", appApi.SearchHot)
+				group.ALL("/v1/tv/qrsearch/create", controller.TvQrSearchCreate)
+				group.ALL("/v1/tv/qrsearch/poll", controller.TvQrSearchPoll)
+				group.ALL("/v1/tv/qrsearch/push", controller.TvQrSearchPush)
+				group.ALL("/tvsearch", controller.TvQrSearchPage)
 
 				// Categories
 				group.ALL("/v1/types", appApi.GetTypes)
@@ -2097,6 +2213,16 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/user/send_code", appApi.SendRegisterCode)
 				group.ALL("/v1/user/register", appApi.Register)
 				group.ALL("/v1/user/profile", appApi.UpdateProfile)
+				group.ALL("/v1/user/password", appApi.ChangePassword)
+				group.ALL("/v1/user/reset_password", appApi.ResetPassword)
+				group.ALL("/v1/user/devices", func(r *ghttp.Request) {
+					if r.Method == http.MethodGet {
+						appApi.ListDevices(r)
+						return
+					}
+					appApi.DeleteDevice(r)
+				})
+				group.ALL("/v1/user/devices/{id}", appApi.DeleteDevice)
 				group.ALL("/v1/user/avatar", appApi.UploadAvatar)
 				group.ALL("/v1/user/history", func(r *ghttp.Request) {
 					if r.Method == http.MethodGet {
@@ -2163,8 +2289,15 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 
 				// User login returns a signed token used by all user-scoped APIs.
 				group.ALL("/v1/user/login", appApi.Login)
+				// Frontend-app analytics feeds admin welcome statistics.
+				group.ALL("/v1/analytics/track", appApi.AppAnalyticsTrack)
+				group.ALL("/v1/analytics/pageview", appApi.AppAnalyticsTrack)
+				group.ALL("/v1/play/report_fail", appApi.AppPlayFailReport)
+				group.ALL("/v1/play/fail", appApi.AppPlayFailReport)
 				group.ALL("/v1/user/info", appApi.GetUserInfo)
 				group.ALL("/v1/user/member", appApi.GetMemberInfo)
+				group.ALL("/v1/user/card_redeem", appApi.RedeemCard)
+				group.ALL("/v1/mall/buy", appApi.MallBuy)
 
 				// TV 扫码登录：TV 创建票据并轮询，手机登录态扫码确认。
 				tvLoginApi := controller.NewTvLoginController()
@@ -2189,6 +2322,10 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				// ---- Watch room (一起看) API routes ----
 				watchApi := controller.NewWatchRoomApiController()
 				group.ALL("/v1/watch/create", watchApi.CreateRoom)
+				group.ALL("/v1/watch/time", watchApi.ServerTime)
+				group.ALL("/v1/watch/resolve_cache", watchApi.GetResolvedPlayCache)
+				group.POST("/v1/watch/resolve_cache", watchApi.SetResolvedPlayCache)
+				group.ALL("/v1/watch/ws", watchApi.WatchWS)
 				// 支付：仅返回配置状态、下单和订单查询，不返回密钥。
 				payApi := controller.NewPaymentController()
 				group.ALL("/v1/payment/config", payApi.PaymentConfig)
@@ -2197,6 +2334,9 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/payment/orders", payApi.PaymentOrders)
 				group.ALL("/v1/payment/order_status", payApi.PaymentOrderStatus)
 				oauthApi := controller.NewAppOAuthController()
+				group.ALL("/v1/module_config", appApi.ModuleConfig)
+				group.ALL("/v1/custom_menus", appApi.CustomMenus)
+				group.ALL("/v1/check_update", appApi.CheckUpdate)
 				group.ALL("/v1/user/oauth/config", oauthApi.Config)
 				group.ALL("/v1/user/oauth/poll", oauthApi.Poll)
 				group.ALL("/v1/user/oauth/:provider", oauthApi.Start)
@@ -2205,26 +2345,9 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/watch/list", watchApi.RoomList)
 				group.ALL("/v1/watch/detail", watchApi.RoomDetail)
 				group.ALL("/v1/watch/join", watchApi.JoinRoom)
+				group.ALL("/v1/watch/room/:room_id/join", watchApi.JoinRoom)
+				group.ALL("/v1/watch/room/:room_id", watchApi.RoomDetail)
 				group.ALL("/v1/watch/close", watchApi.CloseRoom)
-				group.ALL("/v1/watch/ws", controller.HandleWatchRoomWS)
-			})
-
-			// ---- api.php 兼容路由 (支持 PHP 版本爬虫) ----
-			s.Group("/api.php", func(group *ghttp.RouterGroup) {
-				group.Middleware(ghttp.MiddlewareHandlerResponse)
-
-				// Receive routes (站外入库)
-				group.ALL("/receive/vod", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveVod(r) })
-				group.ALL("/receive/art", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveArt(r) })
-				group.ALL("/receive/actor", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveActor(r) })
-				group.ALL("/receive/role", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveRole(r) })
-				group.ALL("/receive/manga", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveManga(r) })
-				group.ALL("/receive/website", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveWebsite(r) })
-				group.ALL("/receive/drama", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveDrama(r) })
-
-				// Provide routes (采集)
-				group.ALL("/provide/vod", func(r *ghttp.Request) { controller.NewApiController().ApiProvideVod(r) })
-				group.ALL("/provide/art", func(r *ghttp.Request) { controller.NewApiController().ApiProvideArt(r) })
 			})
 
 			// Serve static files from embedded filesystem
@@ -2324,6 +2447,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 			fmt.Printf("  后台地址示例: https://域名/%s\n", strings.TrimPrefix(consts.GetAdminPath(), "/"))
 			fmt.Printf("  Go Version: %s\n", runtime.Version())
 			fmt.Printf("  Hot Update: enabled (%s)\n", huMgr.GetStatus().WatcherStatus)
+			fmt.Printf("  Watch TCP: same port (multiplexed)\n")
 			fmt.Printf("========================================\n")
 
 			// With SO_REUSEADDR on the listener the new process can bind to the

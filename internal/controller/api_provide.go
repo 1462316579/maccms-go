@@ -135,7 +135,7 @@ func provideList(r *ghttp.Request, pc provideConfig) {
 		if db, err := service.GetDB(); err == nil && db != nil {
 			cfg := config.GetInstance()
 			tableName := cfg.Database.Prefix + pc.table
-			typeTable := cfg.Database.Prefix + "type"
+			typeTable := typeTableByMid(pc.typeMid)
 			prefix := pc.fieldPrefix
 
 			if pc.typeMid > 0 {
@@ -215,7 +215,7 @@ func buildProvideItem(record gdb.Record, prefix string, full bool) g.Map {
 		prefix + "actor":    record[prefix+"actor"].Val(),
 		prefix + "director": record[prefix+"director"].Val(),
 		prefix + "des":      record[prefix+"des"].Val(),
-		timeField:          utils.FormatTime(record[timeField].Int64()),
+		timeField:           utils.FormatTime(record[timeField].Int64()),
 		"type_id":           record["type_id"].Val(),
 	}
 	// Always include play_from and play_url for video sources

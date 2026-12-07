@@ -92,34 +92,37 @@ func idsappConfigValue(name string) string {
 	if err != nil || db == nil {
 		return ""
 	}
-	record, _ := db.Model(config.GetInstance().Database.Prefix+"idsapp_config").Where("param_name", name).One()
+	record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Where("param_name", name).One()
 	if record == nil {
 		return ""
 	}
 	return record["value"].String()
 }
 
-// setappConfigValue 设置单个配置值（不存在则插入）
-func setappConfigValue(name, value string) {
+// setappConfigValue 设置单个配置值（不存在则插入）。
+func setappConfigValue(name, value string) error {
 	db, err := idsappDB()
-	if err != nil || db == nil {
-		return
+	if err != nil {
+		return err
 	}
-	// 先尝试更新
-	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_config")
-	result, err := model.Where("param_name", name).Update(g.Map{"value": value})
-	if err == nil && result != nil {
-		if n, _ := result.RowsAffected(); n > 0 {
-			return // 更新成功
-		}
+	if db == nil {
+		return fmt.Errorf("数据库连接失败")
 	}
-	// 更新失败或记录不存在，尝试插入
-	db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Insert(g.Map{
+	record, err := db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Where("param_name", name).One()
+	if err != nil {
+		return err
+	}
+	if len(record) > 0 {
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Where("id", record["id"].Int()).Update(g.Map{"value": value})
+		return err
+	}
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Data(g.Map{
 		"name":       name,
 		"desc":       "",
 		"param_name": name,
 		"value":      value,
-	})
+	}).Insert()
+	return err
 }
 
 // ─── 视图页面方法 ──────────────────────────────────────────────
@@ -154,7 +157,7 @@ func (c *IdsappController) ViewPlayerParseForm(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			rec, _ := db.Model("idsapp_player_parse").Where("id", id).One()
+			rec, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_player_parse").Where("id", id).One()
 			if rec != nil {
 				for k, v := range rec {
 					info[k] = v
@@ -181,7 +184,7 @@ func (c *IdsappController) ViewDanmuListJson(r *ghttp.Request) {
 	out := g.Map{"code": 0, "msg": "", "count": 0, "data": g.Slice{}}
 	db, err := idsappDB()
 	if err == nil && db != nil {
-		m := db.Model("idsapp_danmu")
+		m := db.Model(config.GetInstance().Database.Prefix + "idsapp_danmu")
 		total, _ := m.Count()
 		rows, _ := m.OrderDesc("id").Page(page, limit).All()
 		out["count"] = total
@@ -203,7 +206,7 @@ func (c *IdsappController) ViewPlayerParseListJson(r *ghttp.Request) {
 	out := g.Map{"code": 0, "msg": "", "count": 0, "data": g.Slice{}}
 	db, err := idsappDB()
 	if err == nil && db != nil {
-		m := db.Model("idsapp_player_parse")
+		m := db.Model(config.GetInstance().Database.Prefix + "idsapp_player_parse")
 		total, _ := m.Count()
 		rows, _ := m.Page(page, limit).All()
 		out["count"] = total
@@ -249,9 +252,9 @@ func (c *IdsappController) PlayerParseFormSave(r *ghttp.Request) {
 	}
 	id := r.Get("id").Int()
 	if id > 0 {
-		_, err = db.Model("idsapp_player_parse").Where("id", id).Data(data).Update()
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_player_parse").Where("id", id).Data(data).Update()
 	} else {
-		_, err = db.Model("idsapp_player_parse").Data(data).Insert()
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_player_parse").Data(data).Insert()
 	}
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
@@ -269,7 +272,7 @@ func (c *IdsappController) PlayerParseFormDelete(r *ghttp.Request) {
 	}
 	db, err := idsappDB()
 	if err == nil && db != nil {
-		_, _ = db.Model("idsapp_player_parse").Where("id IN (?)", strings.Split(ids, ",")).Delete()
+		_, _ = db.Model(config.GetInstance().Database.Prefix + "idsapp_player_parse").Where("id IN (?)", strings.Split(ids, ",")).Delete()
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
 }
@@ -283,7 +286,7 @@ func (c *IdsappController) PlayerParseFormStatus(r *ghttp.Request) {
 	}
 	db, err := idsappDB()
 	if err == nil && db != nil {
-		_, _ = db.Model("idsapp_player_parse").Where("id IN (?)", strings.Split(ids, ",")).
+		_, _ = db.Model(config.GetInstance().Database.Prefix + "idsapp_player_parse").Where("id IN (?)", strings.Split(ids, ",")).
 			Data(g.Map{"status": r.Get("status").Int()}).Update()
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "操作成功"})
@@ -339,7 +342,7 @@ func (c *IdsappController) DanmuFormDelete(r *ghttp.Request) {
 	db, err := idsappDB()
 	if err == nil && db != nil {
 		idList := strings.Split(strings.Trim(ids, ","), ",")
-		_, _ = db.Model("idsapp_danmu").Where("id IN (?)", idList).Delete()
+		_, _ = db.Model(config.GetInstance().Database.Prefix + "idsapp_danmu").Where("id IN (?)", idList).Delete()
 	}
 	r.Response.WriteJson(out)
 }
@@ -358,7 +361,7 @@ func (c *IdsappController) DanmuFormStatus(r *ghttp.Request) {
 	db, err := idsappDB()
 	if err == nil && db != nil {
 		idList := strings.Split(strings.Trim(ids, ","), ",")
-		_, _ = db.Model("idsapp_danmu").Where("id IN (?)", idList).Update(g.Map{"status": status})
+		_, _ = db.Model(config.GetInstance().Database.Prefix + "idsapp_danmu").Where("id IN (?)", idList).Update(g.Map{"status": status})
 	}
 	r.Response.WriteJson(out)
 }
@@ -387,7 +390,7 @@ func (c *IdsappController) ViewVersionForm(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_update").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_update").Where("id", id).One()
 			if record != nil {
 				versionName := record["version_name"].String()
 				parts := strings.Split(versionName, ".")
@@ -414,7 +417,11 @@ func (c *IdsappController) ViewVersionForm(r *ghttp.Request) {
 // ViewSystemForm 系统配置
 func (c *IdsappController) ViewSystemForm(r *ghttp.Request) {
 	cfg := idsappConfigMap()
-	// 确保模块状态有默认值（非视频模块默认关闭）
+	userConfig := loadMaccmsConfig()
+	if userConfig == nil {
+		userConfig = g.Map{}
+	}
+	// 模块状态优先读 idsapp_config，兼容旧版 maccms_config.json 顶层/app_modules。
 	moduleDefaults := map[string]string{
 		"system_vod_status":   "1",
 		"system_drama_status": "0",
@@ -422,12 +429,26 @@ func (c *IdsappController) ViewSystemForm(r *ghttp.Request) {
 		"system_novel_status": "0",
 		"system_manga_status": "0",
 	}
+	appModules, _ := userConfig["app_modules"].(map[string]interface{})
 	for k, defaultVal := range moduleDefaults {
-		if cfg[k] == "" {
-			cfg[k] = defaultVal
+		if strings.TrimSpace(cfg[k]) != "" {
+			continue
 		}
+		if v := strings.TrimSpace(gconv.String(userConfig[k])); v != "" {
+			cfg[k] = v
+			continue
+		}
+		if appModules != nil {
+			if v := strings.TrimSpace(gconv.String(appModules[k])); v != "" {
+				cfg[k] = v
+				continue
+			}
+		}
+		cfg[k] = defaultVal
 	}
-	userConfig := loadMaccmsConfig()
+	if strings.TrimSpace(cfg["system_disclaimer"]) == "" {
+		cfg["system_disclaimer"] = gconv.String(userConfig["system_disclaimer"])
+	}
 	userSection, _ := userConfig["user"].(map[string]interface{})
 	if userSection == nil {
 		userSection = map[string]interface{}{}
@@ -436,8 +457,9 @@ func (c *IdsappController) ViewSystemForm(r *ghttp.Request) {
 		cfg["user_"+key] = gconv.String(userSection[key])
 	}
 	for _, provider := range []string{"github", "gitee", "google"} {
-		if cfg["oauth_"+provider+"_register"] == "" {
-			cfg["oauth_"+provider+"_register"] = "0"
+		key := "oauth_" + provider + "_register"
+		if strings.TrimSpace(cfg[key]) == "" {
+			cfg[key] = "0"
 		}
 	}
 	RenderAdminTpl(r, "admin/idsapp/system_form.html", g.Map{
@@ -454,7 +476,7 @@ func (c *IdsappController) ViewAdvertConfigForm(r *ghttp.Request) {
 	db, err := idsappDB()
 	sdkCfg := map[string]string{}
 	if err == nil && db != nil {
-		records, _ := db.Model("idsapp_config").Where("param_name LIKE ?", "advert_third_%").All()
+		records, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Where("param_name LIKE ?", "advert_third_%").All()
 		for _, r := range records {
 			sdkCfg[r["param_name"].String()] = r["value"].String()
 		}
@@ -496,7 +518,7 @@ func (c *IdsappController) ViewNoticeForm(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_notice").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
 				info["title"] = record["title"].String()
@@ -504,6 +526,9 @@ func (c *IdsappController) ViewNoticeForm(r *ghttp.Request) {
 				info["content"] = record["content"].String()
 				info["is_top"] = record["is_top"].Int()
 				info["sort"] = record["sort"].Int()
+				pf := strings.TrimSpace(record["platform"].String())
+				if pf == "" { pf = "mobile,pc,tv" }
+				info["platform"] = pf
 				info["status"] = record["status"].Int()
 				info["is_force"] = record["is_force"].Int()
 			}
@@ -556,6 +581,7 @@ func (c *IdsappController) ViewAdvertForm(r *ghttp.Request) {
 		"id":          0,
 		"status":      1,
 		"ui_mode":     0,
+		"platform":    "mobile,pc,tv",
 		"position":    0,
 		"name":        "",
 		"content":     "",
@@ -568,7 +594,7 @@ func (c *IdsappController) ViewAdvertForm(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_advert").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
 				info["status"] = record["status"].Int()
@@ -600,7 +626,7 @@ func (c *IdsappController) ViewAdvertFormSort(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_advert").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
 				info["sort"] = record["sort"].Int()
@@ -625,7 +651,7 @@ func (c *IdsappController) ViewAdvertThird(r *ghttp.Request) {
 	db, err := idsappDB()
 	saved := map[string]string{}
 	if err == nil && db != nil {
-		records, _ := db.Model("idsapp_config").Where("param_name LIKE ?", "advert_third_%").All()
+		records, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_config").Where("param_name LIKE ?", "advert_third_%").All()
 		for _, r := range records {
 			saved[r["param_name"].String()] = r["value"].String()
 		}
@@ -633,16 +659,19 @@ func (c *IdsappController) ViewAdvertThird(r *ghttp.Request) {
 	adList := []interface{}{
 		g.Map{"sdkId": "1", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
 			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
 		g.Map{"sdkId": "2", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
 			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
 		g.Map{"sdkId": "3", "adOpen": "1", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
 			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
 		g.Map{"sdkId": "4", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
 			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": "", "readRewardId": ""},
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
+		g.Map{"sdkId": "5", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
+			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
+			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
 	}
 	for i, ad := range adList {
 		m := ad.(g.Map)
@@ -683,12 +712,12 @@ func (c *IdsappController) ViewFeedbackForm(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_user_suggest").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user_suggest").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
 				info["content"] = record["content"].String()
 				if record["user_id"].Int() > 0 {
-					user, _ := db.Model("idsapp_user").Where("id", record["user_id"].Int()).One()
+					user, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user").Where("id", record["user_id"].Int()).One()
 					if user != nil {
 						info["user_name"] = user["user_name"].String()
 					}
@@ -890,13 +919,13 @@ func (c *IdsappController) ViewPieceForm(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_user_find").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user_find").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
 				info["name"] = record["name"].String()
 				info["remark"] = record["remark"].String()
 				if record["user_id"].Int() > 0 {
-					user, _ := db.Model("idsapp_user").Where("id", record["user_id"].Int()).One()
+					user, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user").Where("id", record["user_id"].Int()).One()
 					if user != nil {
 						info["user_name"] = user["user_name"].String()
 					}
@@ -915,8 +944,7 @@ func (c *IdsappController) ViewRankForm(r *ghttp.Request) {
 	var typeList []interface{}
 	db, err := idsappDB()
 	if err == nil && db != nil {
-		cfg := config.GetInstance()
-		typeTable := cfg.Database.Prefix + "type"
+		typeTable := typeTableByMid(1)
 		records, _ := db.Model(typeTable).OrderAsc("type_sort").All()
 		for _, record := range records {
 			typeList = append(typeList, g.Map{
@@ -1047,7 +1075,7 @@ func (c *IdsappController) ViewVersionListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_update")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_update")
 	total, _ := model.Count()
 	offset := (page - 1) * limit
 	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
@@ -1089,7 +1117,7 @@ func (c *IdsappController) ViewNoticeListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_notice")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_notice")
 	title := r.Get("title").String()
 	isTop := r.Get("is_top").String()
 	status := r.Get("status").String()
@@ -1144,7 +1172,7 @@ func (c *IdsappController) ViewAdvertListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_advert")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_advert")
 	if name := r.Get("name").String(); name != "" {
 		model = model.WhereLike("name", "%"+name+"%")
 	}
@@ -1310,7 +1338,7 @@ func (c *IdsappController) ViewUpdateListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_request_update")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_request_update")
 	total, _ := model.Count()
 	offset := (page - 1) * limit
 	records, _ := model.OrderDesc("id").Limit(limit).Offset(offset).All()
@@ -1349,7 +1377,7 @@ func (c *IdsappController) ViewUserListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_user")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_user")
 	wd := r.Get("wd").String()
 	if wd != "" {
 		model = model.WhereLike("user_name", "%"+wd+"%")
@@ -1396,7 +1424,7 @@ func (c *IdsappController) ViewCommentListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_vod_comment")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_vod_comment")
 	status := r.Get("status").String()
 	if status != "" {
 		model = model.Where("status", status)
@@ -1449,14 +1477,23 @@ func (c *IdsappController) SaveSystemForm(r *ghttp.Request) {
 			userSection[strings.TrimPrefix(k, "user_")] = value
 			continue
 		}
-		setappConfigValue(k, value)
+		if err := setappConfigValue(k, value); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
+		// 兼容旧版：模块状态/免责声明/第三方注册开关同时写入 maccms_config.json，
+		// 避免其他读取路径或旧数据导致前端显示未开启。
+		if k == "system_disclaimer" || strings.HasPrefix(k, "system_") && strings.HasSuffix(k, "_status") || strings.HasPrefix(k, "oauth_") && strings.HasSuffix(k, "_register") {
+			configData[k] = value
+		}
 	}
 	configData["user"] = userSection
 	if err := saveMaccmsConfig(configData); err != nil {
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败: " + err.Error()})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 		return
 	}
-	r.Response.WriteJson(g.Map{"code": 0, "msg": "保存成功"})
+	ResetMaccmsConfigCache()
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 }
 
 // SaveAdvertConfigForm 保存广告配置
@@ -1470,7 +1507,10 @@ func (c *IdsappController) SaveAdvertConfigForm(r *ghttp.Request) {
 		if k == "__token__" {
 			continue
 		}
-		setappConfigValue(k, gconv.String(v))
+		if err := setappConfigValue(k, gconv.String(v)); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+			return
+		}
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 }
@@ -1505,9 +1545,9 @@ func (c *IdsappController) SaveVersionForm(r *ghttp.Request) {
 	}
 
 	if id > 0 {
-		_, err = db.Model("idsapp_update").Where("id", id).Update(data)
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_update").Where("id", id).Update(data)
 	} else {
-		_, err = db.Model("idsapp_update").Insert(data)
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_update").Insert(data)
 	}
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败: " + err.Error()})
@@ -1541,9 +1581,9 @@ func (c *IdsappController) SaveNoticeForm(r *ghttp.Request) {
 	}
 
 	if id > 0 {
-		_, err = db.Model("idsapp_notice").Where("id", id).Update(data)
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").Where("id", id).Update(data)
 	} else {
-		_, err = db.Model("idsapp_notice").Insert(data)
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").Insert(data)
 	}
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败: " + err.Error()})
@@ -1571,7 +1611,7 @@ func (c *IdsappController) VersionFormDelete(r *ghttp.Request) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_update").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_update").WhereIn("id", gconv.SliceAny(idArr)).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
 		return
@@ -1596,7 +1636,7 @@ func (c *IdsappController) NoticeFormDelete(r *ghttp.Request) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_notice").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").WhereIn("id", gconv.SliceAny(idArr)).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
 		return
@@ -1630,7 +1670,7 @@ func (c *IdsappController) noticeFormStatus(r *ghttp.Request, status int) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_notice").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
 		return
@@ -1662,7 +1702,7 @@ func (c *IdsappController) ViewCustomMenuListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_custom_menu")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_custom_menu")
 	total, _ := model.Count()
 	offset := (page - 1) * limit
 	records, _ := model.OrderAsc("sort").OrderDesc("id").Limit(limit).Offset(offset).All()
@@ -1693,7 +1733,7 @@ func (c *IdsappController) ViewCustomMenuForm(r *ghttp.Request) {
 	if id > 0 {
 		db, _ := idsappDB()
 		if db != nil {
-			record, _ := db.Model("idsapp_custom_menu").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_custom_menu").Where("id", id).One()
 			if record != nil {
 				info = g.Map{
 					"id":     record["id"].Int(),
@@ -1716,7 +1756,7 @@ func (c *IdsappController) ViewCustomMenuForm(r *ghttp.Request) {
 // SaveCustomMenuForm 保存自定义菜单表单
 func (c *IdsappController) SaveCustomMenuForm(r *ghttp.Request) {
 	if r.Method != "POST" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "参数错误"})
 		return
 	}
 
@@ -1728,13 +1768,13 @@ func (c *IdsappController) SaveCustomMenuForm(r *ghttp.Request) {
 	status := r.Get("status").Int()
 
 	if name == "" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "菜单名称不能为空"})
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "菜单名称不能为空"})
 		return
 	}
 
 	db, err := idsappDB()
 	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
 		return
 	}
 
@@ -1747,14 +1787,14 @@ func (c *IdsappController) SaveCustomMenuForm(r *ghttp.Request) {
 	}
 
 	if id > 0 {
-		_, err = db.Model("idsapp_custom_menu").Where("id", id).Data(data).Update()
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_custom_menu").Where("id", id).Data(data).Update()
 	} else {
 		data["create_time"] = time.Now().Unix()
-		_, err = db.Model("idsapp_custom_menu").Data(data).Insert()
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_custom_menu").Data(data).Insert()
 	}
 
 	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败: " + err.Error()})
 		return
 	}
 
@@ -1776,7 +1816,7 @@ func (c *IdsappController) CustomMenuDelete(r *ghttp.Request) {
 	}
 
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_custom_menu").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_custom_menu").WhereIn("id", gconv.SliceAny(idArr)).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败"})
 		return
@@ -1802,7 +1842,7 @@ func (c *IdsappController) CustomMenuStatus(r *ghttp.Request) {
 	}
 
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_custom_menu").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_custom_menu").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "操作失败"})
 		return
@@ -1828,7 +1868,7 @@ func (c *IdsappController) UpdateFormDelete(r *ghttp.Request) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_request_update").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_request_update").WhereIn("id", gconv.SliceAny(idArr)).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
 		return
@@ -1865,7 +1905,7 @@ func (c *IdsappController) ViewNoticeSort(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_notice").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
 				info["sort"] = record["sort"].Int()
@@ -1885,7 +1925,7 @@ func (c *IdsappController) ViewNoticeTop(r *ghttp.Request) {
 	if id > 0 {
 		db, err := idsappDB()
 		if err == nil && db != nil {
-			record, _ := db.Model("idsapp_notice").Where("id", id).One()
+			record, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").Where("id", id).One()
 			if record != nil {
 				info["id"] = record["id"].Int()
 				info["is_top"] = record["is_top"].Int()
@@ -1914,7 +1954,7 @@ func (c *IdsappController) NoticeFormSaveSort(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
 		return
 	}
-	_, err = db.Model("idsapp_notice").Where("id", id).Update(g.Map{"sort": r.Get("sort").Int()})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").Where("id", id).Update(g.Map{"sort": r.Get("sort").Int()})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
 		return
@@ -1938,7 +1978,7 @@ func (c *IdsappController) NoticeFormSaveTop(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
 		return
 	}
-	_, err = db.Model("idsapp_notice").Where("id", id).Update(g.Map{"is_top": r.Get("is_top").Int()})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_notice").Where("id", id).Update(g.Map{"is_top": r.Get("is_top").Int()})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
 		return
@@ -1955,8 +1995,16 @@ func (c *IdsappController) AdvertFormSave(r *ghttp.Request) {
 		return
 	}
 	id := r.Get("id").Int()
+	platform := strings.TrimSpace(r.Get("platform").String())
+	if platform == "" {
+		// 兼容：从数组/多值获取
+		plats := r.Get("platform[]").Strings()
+		if len(plats) > 0 { platform = strings.Join(plats, ",") }
+	}
+	if platform == "" { platform = "mobile,pc,tv" }
 	data := g.Map{
 		"name":        r.Get("name").String(),
+		"platform":    platform,
 		"position":    r.Get("position").Int(),
 		"ui_mode":     r.Get("ui_mode").Int(),
 		"content":     r.Get("content").String(),
@@ -1973,9 +2021,9 @@ func (c *IdsappController) AdvertFormSave(r *ghttp.Request) {
 		return
 	}
 	if id > 0 {
-		_, err = db.Model("idsapp_advert").Where("id", id).Update(data)
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").Where("id", id).Update(data)
 	} else {
-		_, err = db.Model("idsapp_advert").Insert(data)
+		_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").Insert(data)
 	}
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
@@ -2000,7 +2048,7 @@ func (c *IdsappController) AdvertFormSaveSort(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
 		return
 	}
-	_, err = db.Model("idsapp_advert").Where("id", id).Update(g.Map{"sort": r.Get("sort").Int()})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").Where("id", id).Update(g.Map{"sort": r.Get("sort").Int()})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存失败"})
 		return
@@ -2025,7 +2073,7 @@ func (c *IdsappController) AdvertFormDelete(r *ghttp.Request) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_advert").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").WhereIn("id", gconv.SliceAny(idArr)).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
 		return
@@ -2059,7 +2107,7 @@ func (c *IdsappController) advertFormStatus(r *ghttp.Request, status int) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_advert").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
 		return
@@ -2086,7 +2134,7 @@ func (c *IdsappController) CommentFormDelete(r *ghttp.Request) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_vod_comment").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_vod_comment").WhereIn("id", gconv.SliceAny(idArr)).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
 		return
@@ -2120,7 +2168,7 @@ func (c *IdsappController) commentFormStatus(r *ghttp.Request, status int) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_vod_comment").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_vod_comment").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
 		return
@@ -2147,7 +2195,7 @@ func (c *IdsappController) UserFormDelete(r *ghttp.Request) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_user").WhereIn("id", gconv.SliceAny(idArr)).Delete()
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_user").WhereIn("id", gconv.SliceAny(idArr)).Delete()
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "删除失败"})
 		return
@@ -2181,7 +2229,7 @@ func (c *IdsappController) userFormStatus(r *ghttp.Request, status int) {
 		return
 	}
 	idArr := strings.Split(ids, ",")
-	_, err = db.Model("idsapp_user").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
+	_, err = db.Model(config.GetInstance().Database.Prefix + "idsapp_user").WhereIn("id", gconv.SliceAny(idArr)).Update(g.Map{"status": status})
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作失败"})
 		return
@@ -2210,8 +2258,8 @@ func (c *IdsappController) PieceFormDelete(r *ghttp.Request) {
 	idArr := strings.Split(ids, ",")
 	for _, idStr := range idArr {
 		idVal := gconv.Int64(idStr)
-		db.Model("idsapp_user_find").Where("id", idVal).Delete()
-		db.Model("idsapp_user_notice").Where("from_id", idVal).Where("from_type", 2).Delete()
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_find").Where("id", idVal).Delete()
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Where("from_id", idVal).Where("from_type", 2).Delete()
 	}
 	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
 }
@@ -2233,23 +2281,23 @@ func (c *IdsappController) PieceFormSave(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
 		return
 	}
-	findRecord, _ := db.Model("idsapp_user_find").Where("id", id).One()
+	findRecord, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user_find").Where("id", id).One()
 	if findRecord == nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "记录不存在"})
 		return
 	}
 	userID := findRecord["user_id"].Int()
-	noticeRecord, _ := db.Model("idsapp_user_notice").Where("from_id", id).Where("from_type", 2).One()
+	noticeRecord, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Where("from_id", id).Where("from_type", 2).One()
 	replyLink := r.Get("reply_link").String()
 	if noticeRecord != nil {
-		db.Model("idsapp_user_notice").Where("id", noticeRecord["id"]).Update(g.Map{
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Where("id", noticeRecord["id"]).Update(g.Map{
 			"reply_content": replyContent,
 			"reply_link":    replyLink,
 			"is_read":       0,
 			"create_time":   time.Now().Unix(),
 		})
 	} else {
-		db.Model("idsapp_user_notice").Insert(g.Map{
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Insert(g.Map{
 			"user_id":       userID,
 			"from_id":       id,
 			"from_type":     2,
@@ -2280,8 +2328,8 @@ func (c *IdsappController) FeedbackFormDelete(r *ghttp.Request) {
 	idArr := strings.Split(ids, ",")
 	for _, idStr := range idArr {
 		idVal := gconv.Int64(idStr)
-		db.Model("idsapp_user_suggest").Where("id", idVal).Delete()
-		db.Model("idsapp_user_notice").Where("from_id", idVal).Where("from_type", 1).Delete()
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_suggest").Where("id", idVal).Delete()
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Where("from_id", idVal).Where("from_type", 1).Delete()
 	}
 	r.Response.WriteJson(g.Map{"code": 0, "msg": ""})
 }
@@ -2303,23 +2351,23 @@ func (c *IdsappController) FeedbackFormSave(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "数据库连接失败"})
 		return
 	}
-	suggestRecord, _ := db.Model("idsapp_user_suggest").Where("id", id).One()
+	suggestRecord, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user_suggest").Where("id", id).One()
 	if suggestRecord == nil {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "记录不存在"})
 		return
 	}
 	userID := suggestRecord["user_id"].Int()
-	noticeRecord, _ := db.Model("idsapp_user_notice").Where("from_id", id).Where("from_type", 1).One()
+	noticeRecord, _ := db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Where("from_id", id).Where("from_type", 1).One()
 	replyLink := r.Get("reply_link").String()
 	if noticeRecord != nil {
-		db.Model("idsapp_user_notice").Where("id", noticeRecord["id"]).Update(g.Map{
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Where("id", noticeRecord["id"]).Update(g.Map{
 			"reply_content": replyContent,
 			"reply_link":    replyLink,
 			"is_read":       0,
 			"create_time":   time.Now().Unix(),
 		})
 	} else {
-		db.Model("idsapp_user_notice").Insert(g.Map{
+		db.Model(config.GetInstance().Database.Prefix + "idsapp_user_notice").Insert(g.Map{
 			"user_id":       userID,
 			"from_id":       id,
 			"from_type":     1,
@@ -2425,7 +2473,7 @@ func (c *IdsappController) ViewWatchRoomListJson(r *ghttp.Request) {
 		return
 	}
 
-	model := db.Model("idsapp_watch_room")
+	model := db.Model(config.GetInstance().Database.Prefix + "idsapp_watch_room")
 	if wd != "" {
 		model = model.WhereLike("room_name", "%"+wd+"%")
 	}
@@ -2488,7 +2536,7 @@ func (c *IdsappController) WatchRoomDelete(r *ghttp.Request) {
 		}
 		id := gconv.Int(idStr)
 		if id > 0 {
-			db.Model("idsapp_watch_room").Where("id", id).Delete()
+			db.Model(config.GetInstance().Database.Prefix + "idsapp_watch_room").Where("id", id).Delete()
 		}
 	}
 
@@ -2517,7 +2565,7 @@ func (c *IdsappController) WatchRoomStatus(r *ghttp.Request) {
 		}
 		id := gconv.Int(idStr)
 		if id > 0 {
-			db.Model("idsapp_watch_room").Where("id", id).Update(g.Map{"status": status})
+			db.Model(config.GetInstance().Database.Prefix + "idsapp_watch_room").Where("id", id).Update(g.Map{"status": status})
 		}
 	}
 

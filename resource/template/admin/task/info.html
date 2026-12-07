@@ -1,6 +1,6 @@
 {{template "admin/public/head.html" .}}
 <div class="page-container p10">
-    <form class="layui-form" method="post" action="{{url "info"}}">
+    <form class="layui-form" method="post" action="{{url "save"}}">
         <input type="hidden" name="task_id" value="{{.info.task_id}}">
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "task/task_name"}}</label>

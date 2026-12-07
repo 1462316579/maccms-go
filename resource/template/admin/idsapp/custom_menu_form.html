@@ -46,9 +46,23 @@ layui.use(['form', 'layer'], function () {
     var form = layui.form, $ = layui.$, layer = layui.layer;
     form.on('submit(layuiadmin-app-form-submit)', function (data) {
         $.ajax({ url: "save_custom_menu_form", type: 'post', data: data.field,
-            success: function (res) { layer.msg(res.msg); },
+            success: function (res) {
+                layer.msg(res.msg);
+                if (res.code == 0) {
+                    setTimeout(function () {
+                        var index = parent.layer.getFrameIndex(window.name);
+                        if (index) { parent.layer.close(index); }
+                        if (parent.layui && parent.layui.table) {
+                            parent.layui.table.reload('LAY-custom-menu-list');
+                        } else {
+                            parent.location.reload();
+                        }
+                    }, 600);
+                }
+            },
             error: function (e) { layer.msg("失败"); }
         });
+        return false;
     });
 });
 </script>

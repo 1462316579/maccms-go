@@ -1,0 +1,64 @@
+{{template "admin/public/head.html" .}}
+<style>.tagCategory .layui-btn+.layui-btn{margin:0}.layui-form-label{width:fit-content}</style>
+<div class="page-container">
+<form class="layui-form" id="movementTable">
+    <blockquote class="layui-elem-quote layui-quote-nm">标签向导：选择标签类别与参数，自动生成代码。提示信息：部分标签参数可能不全面。</blockquote>
+    <div class="layui-form-item tagCategory">
+        <label class="layui-form-label">标签类别：</label>
+        <div class="flex gap-2 flex-wrap">
+            <input type="button" class="layui-btn layui-btn-primary" value="link" onclick="showex('link')">
+            <input type="button" class="layui-btn layui-btn-primary" value="type" onclick="showex('type')">
+            <input type="button" class="layui-btn layui-btn-primary" value="topic" onclick="showex('topic')">
+            <input type="button" class="layui-btn layui-btn-primary" value="art" onclick="showex('art')">
+            <input type="button" class="layui-btn layui-btn-primary" value="vod" onclick="showex('vod')">
+            <input type="button" class="layui-btn layui-btn-primary" value="area" onclick="showex('area')">
+            <input type="button" class="layui-btn layui-btn-primary" value="lang" onclick="showex('lang')">
+            <input type="button" class="layui-btn layui-btn-primary" value="year" onclick="showex('year')">
+            <input type="button" class="layui-btn layui-btn-primary" value="letter" onclick="showex('letter')">
+            <input type="button" class="layui-btn layui-btn-primary" value="tag" onclick="showex('tag')">
+            <input type="button" class="layui-btn layui-btn-primary" value="gbook" onclick="showex('gbook')">
+            <input type="button" class="layui-btn layui-btn-primary" value="comment" onclick="showex('comment')">
+        </div>
+    </div>
+    <div class="layui-form-item vs v_link"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_link"><option value="desc">倒序</option><option value="asc">正序</option></select></div><label class="layui-form-label">排序字段：</label><div class="layui-input-inline w100"><select id="by_link"><option value="sort">sort</option><option value="id">id</option></select></div><label class="layui-form-label">类型：</label><div class="layui-input-inline w100"><select id="type_link"><option value="all">全部</option><option value="font">文字</option><option value="pic">图片</option></select></div></div>
+    <div class="layui-form-item vs v_tag" style="display:none"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_tag"><option value="asc">正序</option><option value="desc">倒序</option></select></div><label class="layui-form-label">tag：</label><div class="layui-input-inline w200"><input id="tag_tag" type="text" class="layui-input" value="aa,bb,cc,dd"></div></div>
+    <div class="layui-form-item vs v_area" style="display:none"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_area"><option value="asc">正序</option><option value="desc">倒序</option></select></div></div>
+    <div class="layui-form-item vs v_lang" style="display:none"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_lang"><option value="asc">正序</option><option value="desc">倒序</option></select></div></div>
+    <div class="layui-form-item vs v_year" style="display:none"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_year"><option value="desc">倒序</option><option value="asc">正序</option></select></div><label class="layui-form-label">起始：</label><div class="layui-input-inline w80"><input id="start_year" type="text" class="layui-input" value="2000"></div><label class="layui-form-label">结束：</label><div class="layui-input-inline w80"><input id="end_year" type="text" class="layui-input" value="{{.now_year}}"></div></div>
+    <div class="layui-form-item vs v_letter" style="display:none"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_letter"><option value="asc">正序</option><option value="desc">倒序</option></select></div></div>
+    <div class="layui-form-item vs v_type" style="display:none"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_type"><option value="asc">正序</option><option value="desc">倒序</option></select></div><label class="layui-form-label">排序字段：</label><div class="layui-input-inline w100"><select id="by_type"><option value="sort">sort</option><option value="id">id</option></select></div><label class="layui-form-label">模型：</label><div class="layui-input-inline w100"><select id="mid_type"><option value="">全部</option><option value="1">视频</option><option value="2">文章</option></select></div><label class="layui-form-label">数据：</label><div class="layui-input-inline w100"><select id="ids_type"><option value="all">全部</option><option value="parent">一级分类</option><option value="child">二级分类</option><option value="1,2,3">自定义ID</option></select></div></div>
+    <div class="layui-form-item vs v_topic" style="display:none"><label class="layui-form-label">排序：</label><div class="layui-input-inline w100"><select id="order_topic"><option value="asc">正序</option><option value="desc">倒序</option></select></div><label class="layui-form-label">排序字段：</label><div class="layui-input-inline w100"><select id="by_topic"><option value="time">time</option><option value="id">id</option></select></div></div>
+
+    <div class="layui-form-item" id="numWrap"><label class="layui-form-label">数量：</label><div class="layui-input-inline w80"><input id="num" type="text" class="layui-input" value="10"></div></div>
+
+    <div class="layui-form-item"><label class="layui-form-label">生成代码：</label><div class="layui-input-block"><textarea id="genOut" class="layui-textarea" style="height:200px;font-family:monospace"></textarea></div></div>
+    <div class="layui-form-item"><div class="layui-input-block"><button type="button" class="layui-btn" onclick="genCode()">生成</button> <button type="button" class="layui-btn layui-btn-primary" onclick="copyOut()">复制</button></div></div>
+</form>
+</div>
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+var cur='link';
+function showex(name){
+    cur=name;
+    document.querySelectorAll('.vs').forEach(function(el){el.style.display='none';});
+    var el=document.querySelector('.v_'+name); if(el) el.style.display='';
+    genCode();
+}
+function val(id){var el=document.getElementById(id); return el?el.value:'';}
+function genCode(){
+    var num=val('num')||'10';
+    var order=(val('order_'+cur)||'desc');
+    var code='';
+    if(cur=='vod' || cur=='art' || cur=='topic' || cur=='link' || cur=='gbook' || cur=='comment' || cur=='type' || cur=='tag' || cur=='area' || cur=='lang' || cur=='year' || cur=='letter'){
+        var name = cur=='vod' ? 'vod' : cur;
+        code = '{maccms:'+name+' num="'+num+'" order="'+order+'"'+ (cur=='tag' ? ' tag="'+val('tag_tag')+'"' : '') +'}\n';
+        code += '  <!-- 在这里使用 {$vo.字段} -->\n';
+        code += '{/maccms:'+name+'}\n\n';
+        code += '<!-- maccms-go Go模板输出示例：\n{{range .list}}\n  {{index . "vod_name"}}\n{{end}}\n-->';
+    }
+    document.getElementById('genOut').value=code;
+}
+function copyOut(){var el=document.getElementById('genOut'); el.select(); document.execCommand('copy');}
+layui.use(['form'],function(){layui.form.render();});
+</script>
+</body></html>

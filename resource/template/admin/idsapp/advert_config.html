@@ -86,7 +86,30 @@
         <div class="layui-form-mid layui-word-aux">每天签到可观看激励视频领取积分的次数，0为关闭</div>
     </div>
     <hr style="margin: 30px 0; border: 1px solid #e6e6e6;">
-    <h3 style="margin-bottom: 20px;">御风SDK广告位配置</h3>
+    <h3 style="margin-bottom: 20px;">激励视频云端回调</h3>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">开启云端回调</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="ad_reward_callback_status" type="radio" value="0" title="关闭" {{if ne .config.ad_reward_callback_status "1"}}checked{{end}}>
+            <input name="ad_reward_callback_status" type="radio" value="1" title="开启" {{if eq .config.ad_reward_callback_status "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">广告平台完成激励视频后，通过服务器回调发放积分</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">回调Token/密钥</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" name="ad_reward_callback_token" value="{{.config.ad_reward_callback_token}}" autocomplete="off" class="layui-input" placeholder="用于校验回调请求，建议随机字符串">
+        </div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">回调地址</label>
+        <div class="layui-input-block" style="width:auto">
+            <input style="width:500px" type="text" id="ad_reward_callback_url" readonly class="layui-input" value="">
+        </div>
+        <div class="layui-form-mid layui-word-aux">将此地址配置到广告平台的服务器回调/云端回调地址。支持参数：user_id,uid,trans_id,trade_no,sign,token,amount,extra</div>
+    </div>
+    <hr style="margin: 30px 0; border: 1px solid #e6e6e6;">
+    <h3 style="margin-bottom: 20px;">SDK广告位配置</h3>
     <div class="layui-form-item">
         <label class="layui-form-label" style="width:180px">开启SDK广告</label>
         <div class="layui-input-inline" style="width:auto;display:inline-flex">
@@ -119,13 +142,13 @@
         </div>
     </div>
     <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">插屏广告ID</label>
+        <label class="layui-form-label" style="width:180px">全屏广告ID</label>
         <div class="layui-input-block" style="width:auto">
             <input style="width:500px" type="text" name="advert_third_interstitialId4" value="{{.sdk_cfg.advert_third_interstitialId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
         </div>
     </div>
     <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">插屏广告ID2</label>
+        <label class="layui-form-label" style="width:180px">半屏广告ID</label>
         <div class="layui-input-block" style="width:auto">
             <input style="width:500px" type="text" name="advert_third_interstitialId24" value="{{.sdk_cfg.advert_third_interstitialId24}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
         </div>
@@ -154,12 +177,7 @@
             <input style="width:500px" type="text" name="advert_third_ksContentId4" value="{{.sdk_cfg.advert_third_ksContentId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
         </div>
     </div>
-    <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">阅读激励广告ID</label>
-        <div class="layui-input-block" style="width:auto">
-            <input style="width:500px" type="text" name="advert_third_readRewardId4" value="{{.sdk_cfg.advert_third_readRewardId4}}" autocomplete="off" class="layui-input" placeholder="留空则不开启">
-        </div>
-    </div>
+
     <div class="layui-form-item center">
         <div class="layui-input-block" style="margin-left:0;text-align:center;margin-top:50px">
             <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>
@@ -171,11 +189,16 @@
 <script>
 layui.use(['form', 'layer'], function () {
     var form = layui.form, $ = layui.$, layer = layui.layer;
+    var cb = document.getElementById('ad_reward_callback_url');
+    if (cb && !cb.value) { cb.value = window.location.origin + '/api/v1/advert/reward_callback'; }
     form.on('submit(layuiadmin-app-form-submit)', function (data) {
-        $.ajax({ url: "save_advert_config_form", type: 'post', data: data.field,
-            success: function (res) { layer.msg(res.msg || "保存成功"); },
-            error: function (e) { layer.msg("失败"); }
+        $.ajax({ url: "save_advert_config_form", type: 'post', data: data.field, dataType: 'json',
+            success: function (res) {
+                layer.msg(res.msg || (res.code === 1 ? "保存成功" : "保存失败"));
+            },
+            error: function () { layer.msg("保存请求失败"); }
         });
+        return false;
     });
 });
 </script>

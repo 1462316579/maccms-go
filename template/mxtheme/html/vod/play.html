@@ -1,0 +1,28 @@
+{{template "public/head" .}}
+<div class="container">
+  <section class="module player-box">
+    <div class="player-area">
+      {{if .player_url}}
+      <iframe class="player-iframe" src="{{.player_url}}" frameborder="0" allowfullscreen="true" scrolling="no"></iframe>
+      {{else}}
+      <div class="player-empty">暂无播放地址</div>
+      {{end}}
+    </div>
+    <div class="player-info">
+      <h1 class="detail-title">{{index .info "vod_name"}} - {{.ep_name}}</h1>
+      <p class="detail-line"><span class="label">状态：</span>{{index .info "vod_remarks"}}</p>
+      <p class="detail-line"><span class="label">分类：</span>{{index .info "type_name"}}</p>
+      <p class="detail-line"><span class="label">演员：</span>{{index .info "vod_actor"}}</p>
+    </div>
+  </section>
+
+  <section class="module">
+    <div class="module-heading"><h2 class="module-title"><span class="title-text">选集列表</span></h2></div>
+    <div class="play-list">
+      {{range .play_urls}}
+      <a class="play-item {{if eq (printf "%v" (index . "sid")) (printf "%v" $.sid)}}active{{end}}" href="{{index . "url"}}">{{index . "name"}}</a>
+      {{end}}
+    </div>
+  </section>
+</div>
+{{template "public/foot" .}}

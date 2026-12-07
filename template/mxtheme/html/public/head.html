@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="renderer" content="webkit">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
+<title>{{.title}} - {{.site.site_name}}</title>
+<meta name="keywords" content="{{.site.site_keywords}}">
+<meta name="description" content="{{.site.site_description}}">
+<link rel="shortcut icon" href="{{if .theme.ico}}{{.theme.ico}}{{else}}{{themeAsset "images/favicon.png"}}{{end}}" type="image/x-icon">
+<link rel="stylesheet" href="{{themeAsset "css/style.css"}}">
+<link rel="stylesheet" href="{{themeAsset "css/white.css"}}" id="colorCss">
+<link rel="stylesheet" href="{{themeAsset "css/swiper-bundle.min.css"}}">
+<script>var maccms={"path":"","mid":"1","url":"{{.site.site_url}}","wapurl":"{{.site.site_wapurl}}","mob_status":"{{.site.mob_status}}"};</script>
+<script src="{{themeAsset "js/jquery.min.js"}}"></script>
+<script src="{{themeAsset "js/jquery.lazyload.js"}}"></script>
+<script src="{{themeAsset "js/swiper-bundle.min.js"}}"></script>
+<script src="{{themeAsset "js/layer.min.js"}}"></script>
+<link rel="stylesheet" href="{{themeAsset "js/theme/default/layer.css"}}">
+<script src="{{themeAsset "js/script.js"}}"></script>
+{{if .theme.head_text}}{{.theme.head_text}}{{end}}
+</head>
+<body>
+<header class="header">
+  <div class="header-container">
+    <div class="header-left">
+      <a class="logo" href="/" title="{{.site.site_name}}">
+        {{if .theme.logo1}}<img class="logo-img logo-light" src="{{.theme.logo1}}" alt="{{.site.site_name}}">
+        {{else}}<span class="logo-text">{{.site.site_name}}</span>{{end}}
+        {{if .theme.logo2}}<img class="logo-img logo-dark" src="{{.theme.logo2}}" alt="{{.site.site_name}}">{{end}}
+      </a>
+    </div>
+    <div class="header-center">
+      <form class="search-form" name="search" method="get" action="/vod/search">
+        <input class="search-input" type="text" name="wd" value="{{.wd}}" placeholder="搜索电影、电视剧、综艺、动漫..." autocomplete="off">
+        <button class="search-btn" type="submit"><i class="iconfont icon-sousuo"></i><span>搜索</span></button>
+      </form>
+    </div>
+    <div class="header-right">
+      <a class="header-link" href="/user/index"><i class="iconfont icon-yonghu"></i><span>我的</span></a>
+      <a class="header-link" href="javascript:;" id="theme-switch"><i class="iconfont icon-zhuti"></i><span>主题</span></a>
+    </div>
+  </div>
+  <nav class="navbar">
+    <div class="navbar-container">
+      <ul class="navbar-nav">
+        <li class="nav-item"><a class="nav-link" href="/">首页</a></li>
+        {{range .types}}
+        <li class="nav-item"><a class="nav-link" href="/vod/type/{{index . "type_id"}}">{{index . "type_name"}}</a></li>
+        {{end}}
+      </ul>
+    </div>
+  </nav>
+</header>
+<main class="main">

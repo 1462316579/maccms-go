@@ -130,6 +130,17 @@ func ensureThemeDefaults(tplconfig g.Map) {
 		}
 	}
 
+	// 主题配置扁平字段默认值（Go 模板直接读取，避免 missing key）
+	for _, k := range []string{
+		"logo1", "logo2", "ico", "style", "lazy", "head_text", "foot_text", "contact_url",
+		"indexhot", "indexlist", "slide", "search_hot", "nav_ids", "week", "gbook", "ads_enable",
+		"cover_ratio", "list_limit", "seo_title", "seo_keywords", "seo_description",
+	} {
+		if _, ok := theme[k]; !ok {
+			theme[k] = ""
+		}
+	}
+
 	// 三级嵌套：theme.ads.<sub> 必须为 map（其下还有 btn/pic/title/content 等）
 	adsMap, _ := theme["ads"].(map[string]interface{})
 	for _, sub := range []string{"all", "artlist", "art_r", "art_w", "double", "play", "search_v", "vod_r", "vod_w"} {

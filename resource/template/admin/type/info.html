@@ -88,13 +88,13 @@
             </div>
         </div>
 
-        <div class="layui-form-item vod-list">
+        <div class="layui-form-item vod-list" {{if ne .info.type_mid "1"}} style="display:none" {{end}}>
             <label class="layui-form-label">{{lang "admin/type/play_tpl"}}：</label>
             <div class="layui-input-block">
                 <input type="text" class="layui-input" value="{{.info.type_tpl_play}}" placeholder="" id="type_tpl_play" name="type_tpl_play">
             </div>
         </div>
-        <div class="layui-form-item vod-list">
+        <div class="layui-form-item vod-list" {{if ne .info.type_mid "1"}} style="display:none" {{end}}>
             <label class="layui-form-label">{{lang "admin/type/down_tpl"}}：</label>
             <div class="layui-input-block">
                 <input type="text" class="layui-input" value="{{.info.type_tpl_down}}" placeholder="" id="type_tpl_down" name="type_tpl_down">
@@ -223,7 +223,8 @@
         else{
             $(".vod-list").show();
         }
-        if($('input[name="type_id"]').val() ==''){
+        var tid = $('input[name="type_id"]').val();
+        if(tid =='' || tid =='0'){
             $('input[name="type_tpl"]').val(type_tpl);
             $('input[name="type_tpl_list"]').val(type_tpl_list);
             $('input[name="type_tpl_detail"]').val(type_tpl_detail);
@@ -296,7 +297,7 @@
         });
 
 
-        selectOnChange({{.info.type_mid}});
+        selectOnChange('{{if gt (toint .mid) 0}}{{.mid}}{{else}}{{.info.type_mid}}{{end}}');
     });
 </script>
 

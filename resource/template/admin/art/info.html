@@ -23,10 +23,10 @@
                             <select name="type_id" lay-filter="type_id">
                                 <option value="">{{lang "select_type"}}</option>
                                 {{range $vo := .type_tree}}
-                                    {{if eq (toint $vo.type_mid) 2}}
-                                    {{if eq (toint $vo.type_mid) 2}}<option value="{{$vo.type_id}}" {{if eq $.info.type_id $vo.type_id}}selected{{end}}>{{$vo.type_name}}</option>
+                                    {{if or (eq (toint $vo.type_mid) 2) (eq (toint $vo.type_mid) 0)}}
+                                    {{if or (eq (toint $vo.type_mid) 2) (eq (toint $vo.type_mid) 0)}}<option value="{{$vo.type_id}}" {{if eq $.info.type_id $vo.type_id}}selected{{end}}>{{$vo.type_name}}</option>
                                     {{range $ch := $vo.child}}
-                                    {{if eq (toint $ch.type_mid) 2}}<option value="{{$ch.type_id}}" {{if eq $.info.type_id $ch.type_id}}selected{{end}}>&nbsp;|&nbsp;&nbsp;&nbsp;|—{{$ch.type_name}}</option>{{end}}
+                                    {{if or (eq (toint $ch.type_mid) 2) (eq (toint $ch.type_mid) 0)}}<option value="{{$ch.type_id}}" {{if eq $.info.type_id $ch.type_id}}selected{{end}}>&nbsp;|&nbsp;&nbsp;&nbsp;|—{{$ch.type_name}}</option>{{end}}
                                     {{end}}
                                     {{end}}
                                     {{end}}
@@ -51,7 +51,6 @@
                     <div class="layui-input-inline w150">
                             <select name="art_status">
                                 <option value="1" >{{lang "reviewed"}}</option>
-                                <option value="0" {{if eq (toint .info.art_status) 0}}selected{{end}}>{{lang "reviewed_not"}}</option>
                             </select>
                     </div>
                     <div class="layui-input-inline w150">
@@ -396,7 +395,7 @@
                 url: "{{url "art/aiSeoGenerate"}}",
                 mid: "art",
                 idFieldName: "art_id",
-                initialStatus: {{.seo_ai_status}},
+                initialStatus: {{toint .seo_ai_status}},
                 lang: AI_SEO_LANG,
                 fallbackFields: { nameField: "art_name", tagField: "art_tag", blurbField: "art_blurb" }
             });

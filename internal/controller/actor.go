@@ -37,8 +37,8 @@ func (c *ActorController) Data(r *ghttp.Request) {
 	if err != nil || db == nil {
 		RenderAdminTpl(r, "admin/actor/index.html", g.Map{
 			"list": []interface{}{}, "total": 0, "page": page, "limit": limit,
-			"param": baseParamMap(r, "select", "input", "type", "status", "level", "pic", "order", "wd"),
-			"type_tree": GetTypeTree(),
+			"param":     baseParamMap(r, "select", "input", "type", "status", "level", "pic", "order", "wd"),
+			"type_tree": GetTypeTreeByMid(8),
 		})
 		return
 	}
@@ -47,7 +47,7 @@ func (c *ActorController) Data(r *ghttp.Request) {
 	model := db.Model(table)
 
 	if typeID := r.Get("type").String(); typeID != "" {
-		model = model.Where("type_id", typeID).WhereOr("type_id_1", typeID)
+		model = model.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 	}
 	if level := r.Get("level").String(); level != "" {
 		model = model.Where("actor_level", level)
@@ -77,7 +77,7 @@ func (c *ActorController) Data(r *ghttp.Request) {
 	records, _ := model.Order(order).Limit(limit).Offset(offset).All()
 
 	// Load type name map for nesting
-	typeTable := cfg.Database.Prefix + "type"
+	typeTable := typeTableByMid(8)
 	typeRecords, _ := db.Model(typeTable).All()
 	typeNameMap := map[string]string{}
 	for _, tr := range typeRecords {
@@ -88,19 +88,19 @@ func (c *ActorController) Data(r *ghttp.Request) {
 	for _, rec := range records {
 		tid := rec["type_id"].String()
 		list = append(list, g.Map{
-			"actor_id":      rec["actor_id"].String(),
-			"type_id":       tid,
-			"type":          g.Map{"type_id": tid, "type_name": typeNameMap[tid]},
-			"actor_name":    rec["actor_name"].String(),
-			"actor_area":    rec["actor_area"].String(),
-			"actor_sex":     rec["actor_sex"].String(),
-			"actor_level":   rec["actor_level"].String(),
-			"actor_height":  rec["actor_height"].String(),
-			"actor_weight":  rec["actor_weight"].String(),
-			"actor_status":  rec["actor_status"].String(),
-			"actor_lock":    rec["actor_lock"].String(),
-			"actor_pic":     rec["actor_pic"].String(),
-			"actor_time":    utils.FormatTime(rec["actor_time"].Int64()),
+			"actor_id":     rec["actor_id"].String(),
+			"type_id":      tid,
+			"type":         g.Map{"type_id": tid, "type_name": typeNameMap[tid]},
+			"actor_name":   rec["actor_name"].String(),
+			"actor_area":   rec["actor_area"].String(),
+			"actor_sex":    rec["actor_sex"].String(),
+			"actor_level":  rec["actor_level"].String(),
+			"actor_height": rec["actor_height"].String(),
+			"actor_weight": rec["actor_weight"].String(),
+			"actor_status": rec["actor_status"].String(),
+			"actor_lock":   rec["actor_lock"].String(),
+			"actor_pic":    rec["actor_pic"].String(),
+			"actor_time":   utils.FormatTime(rec["actor_time"].Int64()),
 		})
 	}
 
@@ -114,7 +114,7 @@ func (c *ActorController) Data(r *ghttp.Request) {
 		"page":      page,
 		"limit":     limit,
 		"param":     param,
-		"type_tree": GetTypeTree(),
+		"type_tree": GetTypeTreeByMid(8),
 	})
 }
 
@@ -136,7 +136,7 @@ func (c *ActorController) Info(r *ghttp.Request) {
 
 	RenderAdminTpl(r, "admin/actor/info.html", g.Map{
 		"info":      info,
-		"type_tree": GetTypeTree(),
+		"type_tree": GetTypeTreeByMid(8),
 	})
 }
 
@@ -168,7 +168,7 @@ func (c *ActorController) save(r *ghttp.Request) {
 	if tid, ok := data["type_id"]; ok {
 		parentID := 0
 		if db != nil {
-			tr, _ := db.Model(cfg.Database.Prefix+"type").Where("type_id", gconv.String(tid)).One()
+			tr, _ := db.Model(typeTableByMid(8)).Where("type_id", gconv.String(tid)).One()
 			if tr != nil {
 				parentID = tr["type_pid"].Int()
 			}
@@ -229,7 +229,7 @@ func (c *ActorController) Field(r *ghttp.Request) {
 	if start == "" {
 		update := g.Map{col: val}
 		if col == "type_id" {
-			tr, _ := db.Model(cfg.Database.Prefix+"type").Where("type_id", val).One()
+			tr, _ := db.Model(typeTableByMid(8)).Where("type_id", val).One()
 			pid := 0
 			if tr != nil {
 				pid = tr["type_pid"].Int()

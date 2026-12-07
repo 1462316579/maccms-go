@@ -11,21 +11,23 @@
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "mall/goods_type"}}：</label>
             <div class="layui-input-block">
-                <input type="radio" name="mall_goods_type" value="vip" title="{{lang "mall/type_vip"}}" {{if eq .info.mall_goods_type "vip"}}checked{{end}} lay-filter="goodsType">
-                <input type="radio" name="mall_goods_type" value="card" title="{{lang "mall/type_card"}}" {{if eq .info.mall_goods_type "card"}}checked{{end}} lay-filter="goodsType">
-                <input type="radio" name="mall_goods_type" value="download_quota" title="{{lang "mall/type_download_quota"}}" {{if eq .info.mall_goods_type "download_quota"}}checked{{end}} lay-filter="goodsType">
+                <input type="radio" name="mall_goods_type" value="vip" title="VIP套餐" {{if or (eq .info.mall_goods_type "vip") (eq .info.mall_goods_type "")}}checked{{end}} lay-filter="goodsType">
+                <input type="radio" name="mall_goods_type" value="points" title="积分商品" {{if eq .info.mall_goods_type "points"}}checked{{end}} lay-filter="goodsType">
+                <input type="radio" name="mall_goods_type" value="money" title="金额商品" {{if eq .info.mall_goods_type "money"}}checked{{end}} lay-filter="goodsType">
             </div>
         </div>
         <div class="layui-form-item">
-            <label class="layui-form-label">{{lang "points"}}：</label>
+            <label class="layui-form-label">积分价格：</label>
             <div class="layui-input-block">
-                <input type="number" min="1" class="layui-input" value="{{.info.mall_goods_points}}" name="mall_goods_points" lay-verify="required|number">
+                <input type="number" min="0" class="layui-input" value="{{.info.mall_goods_points}}" name="mall_goods_points">
+                <div class="layui-form-mid layui-word-aux">支持积分购买时填写（0 表示不支持积分）</div>
             </div>
         </div>
         <div class="layui-form-item">
-            <label class="layui-form-label">{{lang "mall/stock"}}：</label>
+            <label class="layui-form-label">金额价格：</label>
             <div class="layui-input-block">
-                <input type="number" min="0" class="layui-input" value="{{.info.mall_goods_stock}}" name="mall_goods_stock" lay-verify="required|number">
+                <input type="number" min="0" step="0.01" class="layui-input" value="{{.info.mall_goods_ext_arr.price}}" name="price">
+                <div class="layui-form-mid layui-word-aux">支持金额购买时填写（0 表示不支持金额）</div>
             </div>
         </div>
         <div class="layui-form-item">
@@ -64,52 +66,7 @@
             </div>
         </div>
 
-        <div class="type-box type-card">
-            <div class="layui-form-item">
-                <label class="layui-form-label">{{lang "mall/card_mode"}}：</label>
-                <div class="layui-input-block">
-                    <input type="radio" name="card_mode" value="generate" title="{{lang "mall/card_mode_generate"}}" {{if ne (index (index .info "mall_goods_ext_arr") "card_mode") "assign"}}checked{{end}}>
-                    <input type="radio" name="card_mode" value="assign" title="{{lang "mall/card_mode_assign"}}" {{if eq (index (index .info "mall_goods_ext_arr") "card_mode") "assign"}}checked{{end}}>
-                </div>
-            </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label">{{lang "money"}}：</label>
-                <div class="layui-input-block">
-                    <input type="number" min="0" class="layui-input" value="{{.info.mall_goods_ext_arr.card_money}}" name="card_money">
-                </div>
-            </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label">{{lang "mall/card_points"}}：</label>
-                <div class="layui-input-block">
-                    <input type="number" min="1" class="layui-input" value="{{.info.mall_goods_ext_arr.card_points}}" name="card_points">
-                </div>
-            </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label">{{lang "card_no"}}{{lang "rule"}}：</label>
-                <div class="layui-input-block">
-                    <input type="radio" name="role_no" value="" title="{{lang "mixing"}}" {{if empty (index (index .info "mall_goods_ext_arr") "role_no")}}checked{{end}}>
-                    <input type="radio" name="role_no" value="letter" title="{{lang "abc"}}" {{if eq (index (index .info "mall_goods_ext_arr") "role_no") "letter"}}checked{{end}}>
-                    <input type="radio" name="role_no" value="num" title="{{lang "number"}}" {{if eq (index (index .info "mall_goods_ext_arr") "role_no") "num"}}checked{{end}}>
-                </div>
-            </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label">{{lang "pass"}}{{lang "rule"}}：</label>
-                <div class="layui-input-block">
-                    <input type="radio" name="role_pwd" value="" title="{{lang "mixing"}}" {{if empty (index (index .info "mall_goods_ext_arr") "role_pwd")}}checked{{end}}>
-                    <input type="radio" name="role_pwd" value="letter" title="{{lang "abc"}}" {{if eq (index (index .info "mall_goods_ext_arr") "role_pwd") "letter"}}checked{{end}}>
-                    <input type="radio" name="role_pwd" value="num" title="{{lang "number"}}" {{if eq (index (index .info "mall_goods_ext_arr") "role_pwd") "num"}}checked{{end}}>
-                </div>
-            </div>
-        </div>
 
-        <div class="type-box type-download_quota">
-            <div class="layui-form-item">
-                <label class="layui-form-label">{{lang "mall/download_quota"}}：</label>
-                <div class="layui-input-block">
-                    <input type="number" min="1" class="layui-input" value="{{.info.mall_goods_ext_arr.quota}}" name="download_quota">
-                </div>
-            </div>
-        </div>
 
         <div class="layui-form-item center">
             <div class="layui-input-block">

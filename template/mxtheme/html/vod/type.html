@@ -1,0 +1,26 @@
+{{template "public/head" .}}
+<div class="container">
+  <section class="module">
+    <div class="module-heading">
+      <h2 class="module-title"><span class="title-text">{{if .type}}{{index .type "type_name"}}{{else}}视频列表{{end}}</span></h2>
+    </div>
+    <div class="module-list module-lines">
+      {{range .list}}
+      <div class="module-item">
+        <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
+          <div class="video-cover">
+            <img class="video-img lazyload" data-original="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
+            <span class="video-remarks">{{index . "vod_remarks"}}</span>
+          </div>
+          <div class="video-info">
+            <h3 class="video-name">{{index . "vod_name"}}</h3>
+            <div class="video-meta"><span>{{index . "vod_year"}}</span><span>{{index . "vod_area"}}</span></div>
+          </div>
+        </a>
+      </div>
+      {{end}}
+    </div>
+    {{if .pagination}}{{.pagination}}{{end}}
+  </section>
+</div>
+{{template "public/foot" .}}

@@ -65,14 +65,14 @@
 </div>
 {{template "admin/public/foot.html" .}}
 <script type="text/javascript">
-var curUrl="";
+var curUrl="{{url "log"}}?page={page}&limit={limit}&status={{index .param "status"}}&uid={{index .param "uid"}}&task_id={{index .param "task_id"}}";
 layui.use(['laypage','layer','form'], function(){
     var laypage=layui.laypage;
     laypage.render({
         elem:'pages', count:{{.total}}, limit:{{.limit}}, curr:{{.page}},
         layout:['count','prev','page','next','limit','skip'],
         jump:function(obj,first){
-            if(!first){ location.href=curUrl.replace('%7Bpage%7D',obj.curr).replace('%7Blimit%7D',obj.limit); }
+            if(!first){ location.href=curUrl.replace('{page}',obj.curr).replace('{limit}',obj.limit); }
         }
     });
 });

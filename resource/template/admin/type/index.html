@@ -3,11 +3,11 @@
 
     <div class="my-toolbar-box">
         <div class="flex gap-5 overflow-x-auto overflow-y-hidden no-scrollbar">
-            <a data-full="1" data-href="{{url "info"}}{{if gt (toint .mid) 0}}?mid={{.mid}}{{end}}" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
-            <a data-href="{{url "batch"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe642;</i>{{lang "edit"}}</a>
-            <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
-            <a data-href="{{url "index/select"}}?tab=type&col=type_status&tpl=select_status&url=type/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status"}}</a>
-            <a data-href="{{url "index/select"}}?tab=type&col=type_status&tpl=select_type&url=type/move" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "transfer"}}</a>
+            <a data-full="1" data-href="{{url "info"}}{{if gt (toint $.mid) 0}}?mid={{$.mid}}{{end}}" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
+            <a data-href="{{url "batch"}}{{if gt (toint $.mid) 0}}?mid={{$.mid}}{{end}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe642;</i>{{lang "edit"}}</a>
+            <a data-href="{{url "del"}}{{if gt (toint $.mid) 0}}?mid={{$.mid}}{{end}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+            <a data-href="{{url "index/select"}}?tab=type&col=type_status&tpl=select_status&url=type/field{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status"}}</a>
+            <a data-href="{{url "index/select"}}?tab=type&col=type_status&tpl=select_type&url=type/move{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "transfer"}}</a>
         </div>
     </div>
 
@@ -36,7 +36,7 @@
                     <span class="layui-badge">{{index $vo "cc"}}</span>
                 </td>
                 <td>
-                    <input type="checkbox" name="status" {{if eq (index $vo "type_status") "1"}}checked{{end}} value="{{index $vo "type_status"}}" lay-skin="switch" lay-filter="switchStatus" data-href="{{url "field"}}?col=type_status&ids={{index $vo "type_id"}}">
+                    <input type="checkbox" name="status" {{if eq (index $vo "type_status") "1"}}checked{{end}} value="{{index $vo "type_status"}}" lay-skin="switch" lay-filter="switchStatus" data-href="{{url "field"}}?col=type_status&ids={{index $vo "type_id"}}{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}">
                 </td>
                 <td>
                     <span class="label label-success radius">{{if eq (index $vo "type_mid") "1"}}{{lang "vod"}}{{else if eq (index $vo "type_mid") "2"}}{{lang "art"}}{{else if eq (index $vo "type_mid") "8"}}{{lang "actor"}}{{else if eq (index $vo "type_mid") "11"}}{{lang "website"}}{{else if eq (index $vo "type_mid") "12"}}{{lang "manga"}}{{else if eq (index $vo "type_mid") "13"}}短剧{{else}}{{lang "vod"}}{{end}}</span>
@@ -48,9 +48,9 @@
                 <td><input type="input" name="type_tpl_list_{{index $vo "type_id"}}" value="{{index $vo "type_tpl_list"}}" class="layui-input"></td>
                 <td><input type="input" name="type_tpl_detail_{{index $vo "type_id"}}" value="{{index $vo "type_tpl_detail"}}" class="layui-input"></td>
                 <td>
-                    <a class="layui-badge-rim layui-bg-green j-iframe" data-full="1" data-href="{{url "info"}}?id={{index $vo "type_id"}}{{if gt (toint .mid) 0}}&mid={{.mid}}{{end}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
-                    <a class="layui-badge-rim layui-bg-green j-tr-del" data-href="{{url "del"}}?ids={{index $vo "type_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
-                    <a class="layui-badge-rim layui-bg-green j-iframe" data-full="1" data-href="{{url "info"}}?pid={{index $vo "type_id"}}{{if gt (toint .mid) 0}}&mid={{.mid}}{{end}}" href="javascript:;" title="{{lang "add"}}">{{lang "add"}}</a>
+                    <a class="layui-badge-rim layui-bg-green j-iframe" data-full="1" data-href="{{url "info"}}?id={{index $vo "type_id"}}{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim layui-bg-green j-tr-del" data-href="{{url "del"}}?ids={{index $vo "type_id"}}{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                    <a class="layui-badge-rim layui-bg-green j-iframe" data-full="1" data-href="{{url "info"}}?pid={{index $vo "type_id"}}{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}" href="javascript:;" title="{{lang "add"}}">{{lang "add"}}</a>
                 </td>
             </tr>
             {{range $ch := (index $vo "child")}}
@@ -60,10 +60,10 @@
                     <span class="layui-badge">{{index $ch "cc"}}</span>
                 </td>
                 <td>
-                    <input type="checkbox" name="status" {{if eq (index $ch "type_status") "1"}}checked{{end}} value="{{index $ch "type_status"}}" lay-skin="switch" lay-filter="switchStatus" data-href="{{url "field"}}?col=type_status&ids={{index $ch "type_id"}}">
+                    <input type="checkbox" name="status" {{if eq (index $ch "type_status") "1"}}checked{{end}} value="{{index $ch "type_status"}}" lay-skin="switch" lay-filter="switchStatus" data-href="{{url "field"}}?col=type_status&ids={{index $ch "type_id"}}{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}">
                 </td>
                 <td>
-                    <span class="label label-success radius">{{if eq (index $ch "type_mid") "1"}}{{lang "vod"}}{{else if eq (index $ch "type_mid") "2"}}{{lang "art"}}{{else if eq (index $ch "type_mid") "8"}}{{lang "actor"}}{{else if eq (index $ch "type_mid") "11"}}{{lang "website"}}{{else if eq (index $ch "type_mid") "12"}}{{lang "manga"}}{{else}}{{lang "vod"}}{{end}}</span>
+                    <span class="label label-success radius">{{if eq (index $ch "type_mid") "1"}}{{lang "vod"}}{{else if eq (index $ch "type_mid") "2"}}{{lang "art"}}{{else if eq (index $ch "type_mid") "8"}}{{lang "actor"}}{{else if eq (index $ch "type_mid") "11"}}{{lang "website"}}{{else if eq (index $ch "type_mid") "12"}}{{lang "manga"}}{{else if eq (index $ch "type_mid") "13"}}短剧{{else}}{{lang "vod"}}{{end}}</span>
                 </td>
                 <td><input type="input" name="type_sort_{{index $ch "type_id"}}" value="{{index $ch "type_sort"}}" class="layui-input"></td>
                 <td><input type="input" name="type_name_{{index $ch "type_id"}}" value="{{index $ch "type_name"}}" class="layui-input"></td>
@@ -72,8 +72,8 @@
                 <td><input type="input" name="type_tpl_list_{{index $ch "type_id"}}" value="{{index $ch "type_tpl_list"}}" class="layui-input"></td>
                 <td><input type="input" name="type_tpl_detail_{{index $ch "type_id"}}" value="{{index $ch "type_tpl_detail"}}" class="layui-input"></td>
                 <td>
-                    <a class="layui-badge-rim layui-bg-green j-iframe" data-full="1" data-href="{{url "info"}}?id={{index $ch "type_id"}}{{if gt (toint .mid) 0}}&mid={{.mid}}{{end}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
-                    <a class="layui-badge-rim layui-bg-green j-tr-del" data-href="{{url "del"}}?ids={{index $ch "type_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                    <a class="layui-badge-rim layui-bg-green j-iframe" data-full="1" data-href="{{url "info"}}?id={{index $ch "type_id"}}{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim layui-bg-green j-tr-del" data-href="{{url "del"}}?ids={{index $ch "type_id"}}{{if gt (toint $.mid) 0}}&mid={{$.mid}}{{end}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
                 </td>
             </tr>
             {{end}}

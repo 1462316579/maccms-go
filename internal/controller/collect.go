@@ -10,9 +10,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -135,6 +139,7 @@ func (c *CollectController) Index(r *ghttp.Request) {
 		total, _ = model.Count()
 		offset := (page - 1) * limit
 		records, _ := model.OrderDesc("collect_id").Limit(limit).Offset(offset).All()
+		healthAll := collectHealthAll()
 		for _, record := range records {
 			item := g.Map{}
 			for k, v := range record {
@@ -159,6 +164,11 @@ func (c *CollectController) Index(r *ghttp.Request) {
 				item["collect_param_b64"] = base64.StdEncoding.EncodeToString([]byte(cp))
 			} else {
 				item["collect_param_b64"] = ""
+			}
+			hk := collectHealthKey(record["collect_url"].String())
+			item["health_key"] = hk
+			if h, ok := healthAll[hk]; ok {
+				item["health"] = h
 			}
 			list = append(list, item)
 		}
@@ -302,6 +312,158 @@ func (c *CollectController) Del(r *ghttp.Request) {
 }
 
 // ClearBind clears category bindings. Mirrors Collect::clearbind().
+
+func collectHealthFile() string { return "runtime/collect_health.json" }
+func collectHealthLogDir() string { return "runtime/collect_log" }
+
+func collectHealthDateRe(date string) bool {
+	if len(date)!=10 { return false }
+	for i,ch := range date {
+		if i==4 || i==7 { if ch!='-' { return false } } else if ch<'0' || ch>'9' { return false }
+	}
+	return true
+}
+
+func collectHealthKey(urlStr string) string {
+	return fmt.Sprintf("%x", md5.Sum([]byte(strings.TrimSpace(urlStr))))
+}
+
+func collectHealthAll() map[string]interface{} {
+	out := map[string]interface{}{}
+	b, err := os.ReadFile(collectHealthFile())
+	if err == nil { _ = json.Unmarshal(b, &out) }
+	return out
+}
+
+func collectHealthSave(all map[string]interface{}) error {
+	os.MkdirAll(filepath.Dir(collectHealthFile()), 0755)
+	b, _ := json.MarshalIndent(all, "", "  ")
+	return os.WriteFile(collectHealthFile(), b, 0644)
+}
+
+func collectHealthSetStatus(urlStr string, status bool, name, source, admin string) error {
+	all := collectHealthAll()
+	key := collectHealthKey(urlStr)
+	row, _ := all[key].(map[string]interface{})
+	if row == nil { row = map[string]interface{}{"url": urlStr, "fail_count": 0} }
+	if name != "" { row["name"] = name }
+	if source != "" { row["source"] = source }
+	if status {
+		row["status"] = "1"; row["disabled_by"] = ""; row["reason"] = ""; row["fail_count"] = 0
+	} else {
+		row["status"] = "0"; row["disabled_by"] = "admin"; row["reason"] = "管理员 " + admin + " 手动停用"
+	}
+	row["updated"] = time.Now().Unix()
+	all[key] = row
+	return collectHealthSave(all)
+}
+
+func collectHealthLogDates() []string {
+	entries, err := os.ReadDir(collectHealthLogDir())
+	if err != nil { return []string{} }
+	out := []string{}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasSuffix(name, ".log") { out = append(out, strings.TrimSuffix(name, ".log")) }
+	}
+	sort.Slice(out, func(i,j int) bool { return out[i] > out[j] })
+	return out
+}
+
+func collectHealthReadLogs(date string, filter g.Map, page, limit int) ([]interface{}, int) {
+	file := filepath.Join(collectHealthLogDir(), date+".log")
+	b, err := os.ReadFile(file)
+	if err != nil { return []interface{}{}, 0 }
+	lines := strings.Split(string(b), "\n")
+	items := []interface{}{}
+	key := strings.TrimSpace(fmt.Sprint(filter["key"]))
+	kind := strings.TrimSpace(fmt.Sprint(filter["kind"]))
+	result := strings.TrimSpace(fmt.Sprint(filter["result"]))
+	wd := strings.ToLower(strings.TrimSpace(fmt.Sprint(filter["wd"])))
+	for i := len(lines)-1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" { continue }
+		var m map[string]interface{}
+		if json.Unmarshal([]byte(line), &m) != nil { continue }
+		if key != "" && fmt.Sprint(m["key"]) != key { continue }
+		if kind != "" && fmt.Sprint(m["kind"]) != kind { continue }
+		if result != "" && fmt.Sprint(m["result"]) != result { continue }
+		if wd != "" {
+			hay := strings.ToLower(fmt.Sprint(m["name"]) + " " + fmt.Sprint(m["url"]) + " " + fmt.Sprint(m["msg"]))
+			if !strings.Contains(hay, wd) { continue }
+		}
+		items = append(items, m)
+	}
+	total := len(items)
+	start := (page-1)*limit
+	if start > total { start = total }
+	end := start + limit
+	if end > total { end = total }
+	return items[start:end], total
+}
+
+// HealthToggle toggles collect endpoint availability (mirrors Collect::healthtoggle).
+func (c *CollectController) HealthToggle(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "非法请求"})
+		return
+	}
+	urlStr := strings.TrimSpace(r.Get("url").String())
+	status := r.Get("status").String() == "1"
+	name := strings.TrimSpace(r.Get("name").String())
+	source := r.Get("source").String()
+	if source != "hub" { source = "custom" }
+	if urlStr == "" || (!strings.HasPrefix(urlStr, "http://") && !strings.HasPrefix(urlStr, "https://")) {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+	adminName := ""
+	if a := r.GetCtxVar("admin_name"); a != nil { adminName = fmt.Sprint(a.Val()) }
+	if err := collectHealthSetStatus(urlStr, status, name, source, adminName); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败"})
+		return
+	}
+	msg := "已启用"
+	if !status { msg = "已停用" }
+	r.Response.WriteJson(g.Map{"code": 1, "msg": msg})
+}
+
+// HealthLog shows collect health logs (mirrors Collect::healthlog).
+func (c *CollectController) HealthLog(r *ghttp.Request) {
+	param := r.GetMap()
+	if param == nil { param = g.Map{} }
+	page := gconv.Int(param["page"]); if page < 1 { page = 1 }
+	limit := gconv.Int(param["limit"]); if limit < 1 { limit = 50 }
+	date := fmt.Sprint(param["date"])
+	if !collectHealthDateRe(date) { date = time.Now().Format("2006-01-02") }
+	filterKey := strings.TrimSpace(fmt.Sprint(param["key"]))
+	filter := g.Map{
+		"key": filterKey,
+		"kind": fmt.Sprint(param["kind"]),
+		"result": fmt.Sprint(param["result"]),
+		"wd": strings.TrimSpace(fmt.Sprint(param["wd"])),
+	}
+	list, total := collectHealthReadLogs(date, filter, page, limit)
+	dates := collectHealthLogDates()
+	var endpoint g.Map
+	if filterKey != "" {
+		all := collectHealthAll()
+		if v, ok := all[filterKey]; ok {
+			if m, ok2 := v.(map[string]interface{}); ok2 { endpoint = g.Map(m) } else if m2, ok3 := v.(g.Map); ok3 { endpoint = m2 }
+		}
+	}
+	filter["date"] = date
+	p2 := g.Map{}
+	for k,v := range filter { p2[k]=v }
+	p2["page"] = "{page}"
+	p2["limit"] = "{limit}"
+	RenderAdminTpl(r, "admin/collect/healthlog.html", g.Map{
+		"list": list, "total": total, "page": page, "limit": limit,
+		"dates": dates, "endpoint": endpoint, "filter": filter, "param": p2,
+		"title": "采集接口日志",
+	})
+}
+
 func (c *CollectController) ClearBind(r *ghttp.Request) {
 	rawIDs := append(r.Get("ids").Strings(), r.Get("ids[]").Strings()...)
 	ids := make([]string, 0, len(rawIDs))
@@ -396,7 +558,14 @@ func (c *CollectController) Bind(r *ghttp.Request) {
 	if val != "" && val != "0" {
 		data["st"] = 1
 		typeList := loadTypeList()
-		if localType, ok := typeList[val]; ok {
+		// try all mids; prefer exact match
+		localType, ok := typeList[val]
+		if !ok {
+			for _, m := range []string{"1","2","8","9","11","12","13"} {
+				if lt, ok2 := typeList[m+":"+val]; ok2 { localType, ok = lt, true; break }
+			}
+		}
+		if ok {
 			if name, ok := localType["type_name"]; ok {
 				data["local_type_name"] = fmt.Sprintf("%v", name)
 			} else {
@@ -556,6 +725,14 @@ func (c *CollectController) buildCollectParam(r *ghttp.Request, cjurl, defaultTy
 		"type":   r.Get("type").String(),
 		"mid":    r.Get("mid").String(),
 		"limit":  limitStr,
+
+		// Collection filtering (mirrors PHP params built by admin/collect
+		// index and forwarded by vod_data()).
+		"filter":       r.Get("filter").String(),
+		"filter_from":  r.Get("filter_from").String(),
+		"filter_year":  r.Get("filter_year").String(),
+		"opt":          r.Get("opt").String(),
+		"sync_pic_opt": r.Get("sync_pic_opt").String(),
 	}
 	if param["type"] == "" {
 		param["type"] = defaultType
@@ -581,9 +758,9 @@ func filterTypeListByMid(typeList map[string]map[string]interface{}, mid string)
 // applyBindLogic applies the bind configuration to the type list, marking
 // isbind=1 for categories that have been bound, and setting local_type_id
 // and local_type_name. Mirrors the PHP logic in Collect::vod/art/etc.
-func (c *CollectController) applyBindLogic(typeList []interface{}, cjflag string) []interface{} {
+func (c *CollectController) applyBindLogic(typeList []interface{}, cjflag string, mid ...string) []interface{} {
 	bindList := loadBindConfig()
-	typeCache := loadTypeList()
+	typeCache := loadTypeList(mid...)
 
 	for i, v := range typeList {
 		item, ok := v.(map[string]interface{})
@@ -614,6 +791,23 @@ func (c *CollectController) applyBindLogic(typeList []interface{}, cjflag string
 		typeList[i] = item
 	}
 	return typeList
+}
+
+func matchLocalTypeIDByName(param g.Map, remoteTypeName string) int {
+	name := strings.TrimSpace(remoteTypeName)
+	if name == "" {
+		return 0
+	}
+	mid := strings.TrimSpace(gconv.String(param["mid"]))
+	if mid == "" {
+		mid = "1"
+	}
+	for _, lt := range loadTypeList(mid) {
+		if strings.TrimSpace(gconv.String(lt["type_name"])) == name {
+			return gconv.Int(lt["type_id"])
+		}
+	}
+	return 0
 }
 
 // apiVod handles the collection interface for vod (video) type.
@@ -731,7 +925,7 @@ func (c *CollectController) renderCollectResponse(r *ghttp.Request, param g.Map,
 		typeListRaw = t
 	}
 	// Apply bind logic to the type list (mirrors PHP behavior)
-	typeList := c.applyBindLogic(typeListRaw, gconv.String(param["cjflag"]))
+	typeList := c.applyBindLogic(typeListRaw, gconv.String(param["cjflag"]), gconv.String(param["mid"]))
 	if typeList == nil {
 		typeList = []interface{}{}
 	}
@@ -943,9 +1137,8 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 	r.Response.Flush()
 
 	// Load type list for type_id_1 lookup (mirrors PHP $type_list)
-	typeList := loadTypeList()
+	typeList := loadTypeList(mid)
 	if mid == "13" {
-		// Drama only resolves its own (type_mid=13) categories.
 		filterTypeListByMid(typeList, "13")
 	}
 
@@ -970,253 +1163,578 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 		dataList = d
 	}
 
+	// Load collection config and prepare filters (mirrors the head of
+	// Collect::vod_data()).
+	vodCfg := collectVodSettings()
+	filterArr := make([]string, 0)
+	for _, word := range strings.Split(gconv.String(vodCfg["filter"]), ",") {
+		if !phpEmpty(word) {
+			filterArr = append(filterArr, word)
+		}
+	}
+	filterYearList := collectUniqueIntList(gconv.String(param["filter_year"]))
+	filterFrom := gconv.String(param["filter_from"])
+	paramFilter := gconv.Int(param["filter"])
+	paramOpt := gconv.Int(param["opt"])
+	syncPicOpt := gconv.Int(param["sync_pic_opt"])
+	configSyncPic := gconv.Int(vodCfg["pic"])
+	if syncPicOpt > 0 {
+		configSyncPic = syncPicOpt
+	}
+	pseName := parseCollectPse(gconv.String(vodCfg["namewords"]), true)
+	pseSyn := parseCollectPse(gconv.String(vodCfg["thesaurus"]), true)
+	psePlayer := parseCollectPse(gconv.String(vodCfg["playerwords"]), true)
+	pseArea := parseCollectPse(gconv.String(vodCfg["areawords"]), true)
+	pseLang := parseCollectPse(gconv.String(vodCfg["langwords"]), true)
+	pseRnd := make([]string, 0)
+	for _, word := range strings.Split(gconv.String(vodCfg["words"]), "#") {
+		if word != "" {
+			pseRnd = append(pseRnd, word)
+		}
+	}
+	uprule := "," + gconv.String(vodCfg["uprule"])
+	upruleA := strings.Contains(uprule, "a")
+	upruleB := strings.Contains(uprule, "b")
+	upruleC := strings.Contains(uprule, "c")
+	upruleD := strings.Contains(uprule, "d")
+	upruleE := strings.Contains(uprule, "e")
+	upruleF := strings.Contains(uprule, "f")
+	upruleG := strings.Contains(uprule, "g")
+	upruleH := strings.Contains(uprule, "h")
+	upruleI := strings.Contains(uprule, "i")
+	upruleJ := strings.Contains(uprule, "j")
+	upruleK := strings.Contains(uprule, "k")
+	upruleL := strings.Contains(uprule, "l")
+	upruleM := strings.Contains(uprule, "m")
+	upruleN := strings.Contains(uprule, "n")
+	upruleO := strings.Contains(uprule, "o")
+	upruleP := strings.Contains(uprule, "p")
+	upruleQ := strings.Contains(uprule, "q")
+	upruleR := strings.Contains(uprule, "r")
+	upruleS := strings.Contains(uprule, "s")
+	upruleT := strings.Contains(uprule, "t")
+	upruleU := strings.Contains(uprule, "u")
+	upruleV := strings.Contains(uprule, "v")
+	upruleW := strings.Contains(uprule, "w")
+	urlroleMerge := gconv.Int(vodCfg["urlrole"]) == 1
+
+	// Process each video item (type_id already set by collectVodXML/JSON)
 	for idx, raw := range dataList {
 		v, ok := raw.(map[string]interface{})
 		if !ok {
 			continue
 		}
 
-		vodName := gconv.String(v["vod_name"])
-		// type_id is already the LOCAL bound id (or 0 if unbound), set by
-		// collectVodXML/collectVodJSON via bind config.
-		typeID := gconv.Int(v["type_id"])
+		// Work on a copy: PHP's vod_data() mutates $v for every record and
+		// the same field set is then used for insert or update.
+		item := g.Map{}
+		for key, value := range v {
+			item[key] = value
+		}
+		delete(item, "vod_id")
 
+		vodName := gconv.String(item["vod_name"])
+		typeID := gconv.Int(item["type_id"])
 		color := "red"
 		des := ""
 		skipMsg := ""
+		skipPlayFrom := make([]string, 0)
+		insertedOrUpdated := false
 
-		// Check type_id (must be bound) - mirrors PHP $v['type_id']==0 check
-		if typeID == 0 {
-			des = "未绑定分类"
-		} else if vodName == "" {
-			des = "名称为空"
-		} else {
-			// Prepare data for insert/update
-			now := time.Now().Unix()
+		switch {
+		case typeID == 0:
+			des = collectLang("model/collect/type_err")
+		case phpEmpty(item["vod_name"]):
+			des = collectLang("model/collect/name_err")
+		case macArrayFilter(filterArr, vodName):
+			des = collectLang("model/collect/name_in_filter_err")
+		case len(filterYearList) > 0 && !collectContainsInt(filterYearList, gconv.Int(item["vod_year"])):
+			color = "orange"
+			des = fmt.Sprintf("year [%d] not in: %s", gconv.Int(item["vod_year"]), joinIntList(filterYearList))
+		default:
+			// Strip tags from every field except long body/plot fields.
+			for key, value := range item {
+				if !strings.Contains(key, "_content") && key != "vod_plot_detail" {
+					item[key] = macStripTags(gconv.String(value))
+				}
+			}
+			vodName = gconv.String(item["vod_name"])
+
 			typeID1 := 0
 			if localType, ok := typeList[fmt.Sprintf("%d", typeID)]; ok {
 				typeID1 = gconv.Int(localType["type_pid"])
 			}
-
-			vodPic := gconv.String(v["vod_pic"])
-			vodRemarks := gconv.String(v["vod_remarks"])
-			vodLang := gconv.String(v["vod_lang"])
-			vodArea := gconv.String(v["vod_area"])
-			vodYear := gconv.Int(v["vod_year"])
-			vodActor := gconv.String(v["vod_actor"])
-			vodDirector := gconv.String(v["vod_director"])
-			vodContent := gconv.String(v["vod_content"])
-			vodPlayFrom := gconv.String(v["vod_play_from"])
-			vodPlayURL := gconv.String(v["vod_play_url"])
-			vodPlayServer := gconv.String(v["vod_play_server"])
-			vodPlayNote := gconv.String(v["vod_play_note"])
-			vodDownFrom := gconv.String(v["vod_down_from"])
-			vodDownURL := gconv.String(v["vod_down_url"])
-			vodDownServer := gconv.String(v["vod_down_server"])
-			vodDownNote := gconv.String(v["vod_down_note"])
-			vodSub := gconv.String(v["vod_sub"])
-			vodClass := gconv.String(v["vod_class"])
-			vodTag := gconv.String(v["vod_tag"])
-			vodState := gconv.String(v["vod_state"])
-			vodVersion := gconv.String(v["vod_version"])
-			vodWriter := gconv.String(v["vod_writer"])
-			vodTv := gconv.String(v["vod_tv"])
-			vodWeekday := gconv.Int(v["vod_weekday"])
-			// 采集接口可能直接下发推荐值：1-7 对应排期，9 对应轮播。
-			vodLevel := gconv.Int(v["vod_level"])
-			if vodLevel < 0 || vodLevel > 9 {
-				vodLevel = 0
+			item["type_id_1"] = typeID1
+			if phpEmpty(item["vod_en"]) {
+				item["vod_en"] = typeToPinyin(vodName)
 			}
-			vodTotal := gconv.Int(v["vod_total"])
-			vodIsend := gconv.Int(v["vod_isend"])
-			vodPlotName := gconv.String(v["vod_plot_name"])
-			vodPlotDetail := gconv.String(v["vod_plot_detail"])
-			// PHP: $v['vod_serial'] = intval($v['vod_serial']); (convert to int)
-			vodSerial := gconv.Int(v["vod_serial"])
-
-			// Filter play groups by configured player/downer codes. Unlike PHP,
-			// this deployment requires a playable source: when no source has a
-			// matching player, skip the whole record instead of inserting an
-			// empty/no-line video.
-			originalPlayFrom := vodPlayFrom
-			playerConfig := loadPlayerConfigMap()
-			if mid == "13" {
-				playerConfig = loadConfigMapByKey("dramaplayer")
-			}
-			filtered := filterCollectPlayDataWithConfig(
-				vodPlayFrom, vodPlayURL, vodPlayServer, vodPlayNote,
-				vodDownFrom, vodDownURL, vodDownServer, vodDownNote,
-				playerConfig,
-			)
-			vodPlayFrom = filtered.PlayFrom
-			vodPlayURL = filtered.PlayURL
-			vodPlayServer = filtered.PlayServer
-			vodPlayNote = filtered.PlayNote
-			vodDownFrom = filtered.DownFrom
-			vodDownURL = filtered.DownURL
-			vodDownServer = filtered.DownServer
-			vodDownNote = filtered.DownNote
-
-			if originalPlayFrom != "" && vodPlayFrom == "" {
-				r.Response.Write(fmt.Sprintf("%d、%s <font color='red'>播放器未配置，跳过</font><br>", idx+1, vodName))
-				r.Response.Flush()
-				continue
-			}
-
-			if len(filtered.Skipped) > 0 {
-				skipMsg = fmt.Sprintf(
-					" <font color='orange'>播放组(%s)未配置同编码的播放器，已跳过；请先在“播放器管理”添加后重新采集。</font>",
-					html.EscapeString(strings.Join(filtered.Skipped, ",")),
-				)
-			}
-
-			// Look up existing record by vod_name
-			record, _ := db.Model(vodTable).Where("vod_name", vodName).One()
-			if record == nil || record.IsEmpty() {
-				// INSERT new record
-				insertData := g.Map{
-					"type_id":         typeID,
-					"type_id_1":       typeID1,
-					"vod_name":        vodName,
-					"vod_sub":         vodSub,
-					"vod_en":          "",
-					"vod_letter":      "",
-					"vod_class":       vodClass,
-					"vod_tag":         vodTag,
-					"vod_state":       vodState,
-					"vod_version":     vodVersion,
-					"vod_writer":      vodWriter,
-					"vod_tv":          vodTv,
-					"vod_weekday":     vodWeekday,
-					"vod_remarks":     vodRemarks,
-					"vod_pic":         vodPic,
-					"vod_lang":        vodLang,
-					"vod_area":        vodArea,
-					"vod_year":        vodYear,
-					"vod_actor":       vodActor,
-					"vod_director":    vodDirector,
-					"vod_content":     vodContent,
-					"vod_blurb":       "",
-					"vod_play_from":   vodPlayFrom,
-					"vod_play_url":    vodPlayURL,
-					"vod_play_server": vodPlayServer,
-					"vod_play_note":   vodPlayNote,
-					"vod_down_from":   vodDownFrom,
-					"vod_down_url":    vodDownURL,
-					"vod_down_server": vodDownServer,
-					"vod_down_note":   vodDownNote,
-					"vod_plot":        0,
-					"vod_plot_name":   vodPlotName,
-					"vod_plot_detail": vodPlotDetail,
-					"vod_status":      1,
-					"vod_isend":       vodIsend,
-					"vod_serial":      vodSerial,
-					"vod_total":       vodTotal,
-					"vod_lock":        0,
-					"vod_level":       vodLevel,
-					"vod_up":          0,
-					"vod_down":        0,
-					"vod_score":       0,
-					"vod_score_all":   0,
-					"vod_score_num":   0,
-					"vod_hits":        0,
-					"vod_hits_day":    0,
-					"vod_hits_week":   0,
-					"vod_hits_month":  0,
-					"vod_stint_play":  0,
-					"vod_stint_down":  0,
-					"vod_points":      0,
-					"vod_points_play": 0,
-					"vod_points_down": 0,
-					"vod_time":        now,
-					"vod_time_add":    now,
-					"vod_time_update": now,
-				}
-				// If vod_isend is empty but vod_serial is non-zero, series is ongoing
-				// Mirrors PHP: if(empty($v['vod_isend']) && !empty($v['vod_serial'])){ $v['vod_isend'] = 0; }
-				if vodIsend == 0 && vodSerial > 0 {
-					insertData["vod_isend"] = 0
-				} else if vodIsend == 0 {
-					insertData["vod_isend"] = 1
-				}
-				if mid == "13" {
-					insertData = withDramaFields(insertData)
-				}
-				result, insertErr := db.Model(vodTable).Data(insertData).Insert()
-				err = insertErr
-				if err == nil {
-					if mid == "13" {
-						syncDramaVodID(db, vodTable, result)
-					}
-					color = "green"
-					des = "新增成功"
+			if phpEmpty(item["vod_letter"]) {
+				en := gconv.String(item["vod_en"])
+				if en != "" {
+					first, _ := utf8.DecodeRuneInString(en)
+					item["vod_letter"] = strings.ToUpper(string(first))
 				} else {
-					des = "新增失败: " + err.Error()
+					item["vod_letter"] = ""
+				}
+			}
+
+			now := time.Now().Unix()
+			timeAdd := gconv.String(item["vod_time_add"])
+			if timeAdd == "" || len(timeAdd) != 10 {
+				item["vod_time_add"] = now
+			} else {
+				item["vod_time_add"] = gconv.Int(timeAdd)
+			}
+			item["vod_time"] = now
+			if timeUpdate := gconv.String(item["vod_time_update"]); len(timeUpdate) == 10 {
+				item["vod_time"] = gconv.Int(timeUpdate)
+			}
+			// Collected content is published immediately; it must not default to
+			// "unreviewed". (PHP uses collect.vod.status, but a missing/empty
+			// value previously collapsed to 0.) Always mark collected rows as
+			// reviewed (vod_status/drama_status = 1).
+			item["vod_status"] = 1
+			item["vod_lock"] = gconv.Int(item["vod_lock"])
+			item["vod_year"] = gconv.Int(item["vod_year"])
+			item["vod_level"] = gconv.Int(item["vod_level"])
+			item["vod_hits"] = gconv.Int(item["vod_hits"])
+			item["vod_hits_day"] = gconv.Int(item["vod_hits_day"])
+			item["vod_hits_week"] = gconv.Int(item["vod_hits_week"])
+			item["vod_hits_month"] = gconv.Int(item["vod_hits_month"])
+			item["vod_stint_play"] = gconv.Int(item["vod_stint_play"])
+			item["vod_stint_down"] = gconv.Int(item["vod_stint_down"])
+			item["vod_total"] = gconv.Int(item["vod_total"])
+			item["vod_serial"] = gconv.Int(item["vod_serial"])
+			item["vod_isend"] = gconv.Int(item["vod_isend"])
+			item["vod_up"] = gconv.Int(item["vod_up"])
+			item["vod_down"] = gconv.Int(item["vod_down"])
+			item["vod_score_all"] = gconv.Int(item["vod_score_all"])
+			item["vod_score_num"] = gconv.Int(item["vod_score_num"])
+			item["vod_weekday"] = gconv.Int(item["vod_weekday"])
+			item["vod_douban_id"] = gconv.Int(item["vod_douban_id"])
+
+			item["vod_class"] = macTxtMerge(gconv.String(item["vod_class"]), gconv.String(item["type_name"]))
+			item["vod_actor"] = macFormatText(gconv.String(item["vod_actor"]), true)
+			item["vod_director"] = macFormatText(gconv.String(item["vod_director"]), true)
+			item["vod_class"] = macFormatText(gconv.String(item["vod_class"]), true)
+			item["vod_tag"] = macFormatText(gconv.String(item["vod_tag"]), true)
+
+			item["vod_plot_name"] = gconv.String(item["vod_plot_name"])
+			item["vod_plot_detail"] = gconv.String(item["vod_plot_detail"])
+			item["vod_content"] = gconv.String(item["vod_content"])
+			if !phpEmpty(item["vod_plot_name"]) {
+				item["vod_plot"] = 1
+				item["vod_plot_name"] = strings.Trim(gconv.String(item["vod_plot_name"]), "$")
+			}
+			if !phpEmpty(item["vod_plot_detail"]) {
+				item["vod_plot_detail"] = strings.Trim(gconv.String(item["vod_plot_detail"]), "$")
+			}
+
+			if phpEmpty(item["vod_isend"]) && !phpEmpty(item["vod_serial"]) {
+				item["vod_isend"] = 0
+			}
+
+			if hitsStart, hitsEnd := gconv.Int(vodCfg["hits_start"]), gconv.Int(vodCfg["hits_end"]); hitsStart > 0 && hitsEnd > 0 {
+				item["vod_hits"] = collectRandomInt(hitsStart, hitsEnd)
+				item["vod_hits_day"] = collectRandomInt(hitsStart, hitsEnd)
+				item["vod_hits_week"] = collectRandomInt(hitsStart, hitsEnd)
+				item["vod_hits_month"] = collectRandomInt(hitsStart, hitsEnd)
+			}
+			if upStart, upEnd := gconv.Int(vodCfg["updown_start"]), gconv.Int(vodCfg["updown_end"]); upStart > 0 && upEnd != 0 {
+				item["vod_up"] = collectRandomInt(upStart, upEnd)
+				item["vod_down"] = collectRandomInt(upStart, upEnd)
+			}
+			if gconv.Int(vodCfg["score"]) == 1 {
+				item["vod_score_num"] = collectRandomInt(1, 1000)
+				item["vod_score_all"] = gconv.Int(item["vod_score_num"]) * collectRandomInt(1, 10)
+				item["vod_score"] = collectRound1(float64(gconv.Int(item["vod_score_all"])) / float64(gconv.Int(item["vod_score_num"])))
+			} else {
+				item["vod_score"] = gconv.Float64(item["vod_score"])
+			}
+
+			if gconv.Int(vodCfg["psename"]) == 1 {
+				item["vod_name"] = pseName.apply(gconv.String(item["vod_name"]))
+				vodName = gconv.String(item["vod_name"])
+			}
+			if gconv.Int(vodCfg["psernd"]) == 1 && len(pseRnd) > 0 {
+				item["vod_content"] = applyRandomWords(pseRnd, gconv.String(item["vod_content"]))
+			}
+			if gconv.Int(vodCfg["psesyn"]) == 1 {
+				item["vod_content"] = pseSyn.apply(gconv.String(item["vod_content"]))
+			}
+			if gconv.Int(vodCfg["pseplayer"]) == 1 {
+				item["vod_play_from"] = psePlayer.apply(gconv.String(item["vod_play_from"]))
+			}
+			if gconv.Int(vodCfg["psearea"]) == 1 {
+				item["vod_area"] = pseArea.apply(gconv.String(item["vod_area"]))
+			}
+			if gconv.Int(vodCfg["pselang"]) == 1 {
+				item["vod_lang"] = pseLang.apply(gconv.String(item["vod_lang"]))
+			}
+			item["vod_blurb"] = cleanCollectBlurb(gconv.String(item["vod_blurb"]), gconv.String(item["vod_content"]))
+
+			// Filter play groups by configured players and download groups by
+			// configured downers. Missing groups are dropped but the record is
+			// still inserted/updated, exactly like PHP.
+			playGroups := collectSplitGroups(
+				gconv.String(item["vod_play_from"]), gconv.String(item["vod_play_url"]),
+				gconv.String(item["vod_play_server"]), gconv.String(item["vod_play_note"]),
+			)
+			downGroups := collectSplitGroups(
+				gconv.String(item["vod_down_from"]), gconv.String(item["vod_down_url"]),
+				gconv.String(item["vod_down_server"]), gconv.String(item["vod_down_note"]),
+			)
+			playConfig := loadPlayerConfigMap()
+			if mid == "13" {
+				playConfig = loadConfigMapByKey("dramaplayer")
+			}
+			playGroups, skipPlayFrom = collectGroupsByPlayer(playGroups, playConfig, true)
+			downGroups, _ = collectGroupsByPlayer(downGroups, loadDownerConfigMap(), false)
+
+			playFrom, playURL, playServer, playNote := collectJoinGroups(playGroups)
+			downFrom, downURL, downServer, downNote := collectJoinGroups(downGroups)
+			item["vod_play_from"] = playFrom
+			item["vod_play_url"] = playURL
+			item["vod_play_server"] = playServer
+			item["vod_play_note"] = playNote
+			item["vod_down_from"] = downFrom
+			item["vod_down_url"] = downURL
+			item["vod_down_server"] = downServer
+			item["vod_down_note"] = downNote
+
+			filterPlayGroups := collectGroupsByCodes(playGroups, filterFrom)
+			filterDownGroups := collectGroupsByCodes(downGroups, filterFrom)
+
+			record, findErr := findCollectVodRecord(db, vodTable, item, vodCfg)
+			if findErr == nil && gconv.Int(vodCfg["tag"]) == 1 && phpEmpty(item["vod_tag"]) &&
+				(record == nil || record.IsEmpty() || phpEmpty(collectRecStr(record, "vod_tag"))) {
+				item["vod_tag"] = macFilterXSS(macGetTag(gconv.String(item["vod_name"]), gconv.String(item["vod_content"])))
+			}
+			if findErr != nil {
+				des = "查询失败: " + findErr.Error()
+			} else if record == nil || record.IsEmpty() {
+				// INSERT (mirrors PHP "新增")
+				if paramOpt == 2 {
+					des = collectLang("model/collect/not_check_add")
+				} else {
+					if paramFilter == 1 || paramFilter == 2 {
+						item["vod_play_from"], item["vod_play_url"], item["vod_play_server"], item["vod_play_note"] = collectJoinGroups(filterPlayGroups)
+						item["vod_down_from"], item["vod_down_url"], item["vod_down_server"], item["vod_down_note"] = collectJoinGroups(filterDownGroups)
+					}
+					item["vod_remarks"] = macVodEpisodeRemarks(gconv.String(item["vod_remarks"]), gconv.String(item["vod_play_url"]))
+					item["vod_pic"] = syncCollectImage(configSyncPic, gconv.String(item["vod_pic"]), "vod")
+
+					insertData := buildCollectInsertData(item)
+					insertData = formatVodDataBeforeDB(insertData)
+					if mid == "13" {
+						insertData = withDramaFields(insertData)
+					}
+					result, insertErr := db.Model(vodTable).Data(insertData).Insert()
+					if insertErr != nil {
+						des = "新增失败: " + insertErr.Error()
+					} else {
+						if mid == "13" {
+							syncDramaVodID(db, vodTable, result)
+						}
+						color = "green"
+						des = collectLang("model/collect/add_ok")
+						insertedOrUpdated = true
+					}
 				}
 			} else {
-				// UPDATE existing record - merge play URLs
-				existPlayFrom := record["vod_play_from"].String()
-				existPlayURL := record["vod_play_url"].String()
-				existPlayServer := record["vod_play_server"].String()
-				existPlayNote := record["vod_play_note"].String()
-				existRemarks := record["vod_remarks"].String()
-
-				mergedFrom, mergedURL, mergedServer, mergedNote, changed := mergePlayURLs(
-					existPlayFrom, existPlayURL, existPlayServer, existPlayNote,
-					vodPlayFrom, vodPlayURL, vodPlayServer, vodPlayNote,
-				)
-
-				updateData := g.Map{
-					"vod_time":        now,
-					"vod_time_update": now,
-				}
-				if changed {
-					updateData["vod_play_from"] = mergedFrom
-					updateData["vod_play_url"] = mergedURL
-					updateData["vod_play_server"] = mergedServer
-					updateData["vod_play_note"] = mergedNote
-					color = "green"
-					des = "更新播放地址"
-				}
-				if vodRemarks != "" && vodRemarks != existRemarks {
-					updateData["vod_remarks"] = vodRemarks
-					color = "green"
-					if des == "" {
-						des = "更新备注"
-					} else {
-						des += ",备注"
+				// UPDATE (mirrors PHP "更新")
+				if phpEmpty(vodCfg["uprule"]) {
+					des = collectLang("model/collect/uprule_empty")
+				} else if collectRecInt(record, "vod_lock") == 1 {
+					des = collectLang("model/collect/data_lock")
+				} else if paramOpt == 1 {
+					des = collectLang("model/collect/not_check_update")
+				} else {
+					update := g.Map{}
+					episodeCounts := make([]collectEpisodeCount, 0)
+					setEpisodeCount := func(from string, count int) {
+						for i := range episodeCounts {
+							if episodeCounts[i].From == from {
+								episodeCounts[i].Count = count
+								return
+							}
+						}
+						episodeCounts = append(episodeCounts, collectEpisodeCount{From: from, Count: count})
 					}
-				}
-				if vodSerial > 0 {
-					updateData["vod_serial"] = vodSerial
-				}
-				if vodContent != "" && vodContent != record["vod_content"].String() {
-					updateData["vod_content"] = vodContent
-				}
-				if vodPic != "" && vodPic != record["vod_pic"].String() {
-					updateData["vod_pic"] = vodPic
-				}
-				if vodActor != "" && vodActor != record["vod_actor"].String() {
-					updateData["vod_actor"] = vodActor
-				}
-				if vodDirector != "" && vodDirector != record["vod_director"].String() {
-					updateData["vod_director"] = vodDirector
-				}
 
-				if des == "" {
-					des = "无需更新"
-				}
+					updatePlayGroups := playGroups
+					updateDownGroups := downGroups
+					if paramFilter == 1 || paramFilter == 3 {
+						updatePlayGroups = filterPlayGroups
+						updateDownGroups = filterDownGroups
+					}
 
-				if mid == "13" {
-					updateData = withDramaFields(updateData)
-				}
-				_, err := db.Model(vodTable).Where("vod_id", record["vod_id"]).Data(updateData).Update()
-				if err != nil {
-					des = "更新失败: " + err.Error()
+					// uprule a: play groups
+					ec := false
+					if upruleA && !phpEmpty(item["vod_play_from"]) {
+						oldFrom := collectRecStr(record, "vod_play_from")
+						oldURL := collectRecStr(record, "vod_play_url")
+						oldServer := collectRecStr(record, "vod_play_server")
+						oldNote := collectRecStr(record, "vod_play_note")
+						infoFrom := oldFrom
+						for _, group := range updatePlayGroups {
+							cjFrom := group.From
+							cjURL := group.URL
+							cjServer := group.Server
+							cjNote := group.Note
+							episodeCount := 0
+							if cjURL != "" {
+								episodeCount = len(strings.Split(cjURL, "#"))
+							}
+							setEpisodeCount(cjFrom, episodeCount)
+
+							if cjURL == collectRecStr(record, "vod_play_url") {
+								des += collectLang("model/collect/playurl_same")
+							} else if cjFrom == "" {
+								des += collectLang("model/collect/playfrom_empty")
+							} else if !strings.Contains("$$$"+infoFrom+"$$$", "$$$"+cjFrom+"$$$") {
+								color = "green"
+								des += collectLang("model/collect/playgroup_add_ok", cjFrom)
+								if oldFrom != "" {
+									oldURL += "$$$"
+									oldFrom += "$$$"
+									oldServer += "$$$"
+									oldNote += "$$$"
+								}
+								oldURL += cjURL
+								oldFrom += cjFrom
+								oldServer += cjServer
+								oldNote += cjNote
+								ec = true
+							} else if cjURL != "" {
+								arr1 := strings.Split(oldURL, "$$$")
+								arr2 := strings.Split(oldFrom, "$$$")
+								arrNote := strings.Split(oldNote, "$$$")
+								playKey := indexOfString(arr2, cjFrom)
+								if playKey < 0 {
+									continue
+								}
+								oldGroupURL := ""
+								if playKey < len(arr1) {
+									oldGroupURL = arr1[playKey]
+								}
+								if oldGroupURL == cjURL {
+									des += collectLang("model/collect/playgroup_same", cjFrom)
+								} else {
+									color = "green"
+									des += collectLang("model/collect/playgroup_update_ok", cjFrom)
+									if urlroleMerge {
+										merged := uniqueStrings(append(strings.Split(oldGroupURL, "#"), strings.Split(cjURL, "#")...))
+										cjURL = strings.Join(merged, "#")
+									}
+									arr1 = setCollectGroupValue(arr1, playKey, cjURL)
+									// PHP assigns the note unconditionally, even when
+									// the stored note list is shorter.
+									arrNote = setCollectGroupValue(arrNote, playKey, cjNote)
+									ec = true
+								}
+								oldURL = strings.Join(arr1, "$$$")
+								oldNote = strings.Join(arrNote, "$$$")
+							}
+						}
+						if ec {
+							update["vod_play_from"] = oldFrom
+							update["vod_play_url"] = oldURL
+							update["vod_play_server"] = oldServer
+							update["vod_play_note"] = oldNote
+						}
+					}
+
+					// uprule b: download groups
+					ec = false
+					if upruleB && !phpEmpty(item["vod_down_from"]) {
+						oldFrom := collectRecStr(record, "vod_down_from")
+						oldURL := collectRecStr(record, "vod_down_url")
+						oldServer := collectRecStr(record, "vod_down_server")
+						oldNote := collectRecStr(record, "vod_down_note")
+						infoFrom := oldFrom
+						for _, group := range updateDownGroups {
+							cjFrom := group.From
+							cjURL := group.URL
+							cjServer := group.Server
+							cjNote := group.Note
+							if cjURL == collectRecStr(record, "vod_down_url") {
+								des += collectLang("model/collect/downurl_same")
+							} else if cjFrom == "" {
+								des += collectLang("model/collect/downfrom_empty")
+							} else if !strings.Contains("$$$"+infoFrom+"$$$", "$$$"+cjFrom+"$$$") {
+								color = "green"
+								des += collectLang("model/collect/downgroup_add_ok", cjFrom)
+								if oldFrom != "" {
+									oldURL += "$$$"
+									oldFrom += "$$$"
+									oldServer += "$$$"
+									oldNote += "$$$"
+								}
+								oldURL += cjURL
+								oldFrom += cjFrom
+								oldServer += cjServer
+								oldNote += cjNote
+								ec = true
+							} else if cjURL != "" {
+								arr1 := strings.Split(oldURL, "$$$")
+								arr2 := strings.Split(oldFrom, "$$$")
+								downKey := indexOfString(arr2, cjFrom)
+								if downKey < 0 {
+									continue
+								}
+								oldGroupURL := ""
+								if downKey < len(arr1) {
+									oldGroupURL = arr1[downKey]
+								}
+								if oldGroupURL == cjURL {
+									des += collectLang("model/collect/downgroup_same", cjFrom)
+								} else {
+									color = "green"
+									des += collectLang("model/collect/downgroup_update_ok", cjFrom)
+									if urlroleMerge {
+										merged := uniqueStrings(append(strings.Split(oldGroupURL, "#"), strings.Split(cjURL, "#")...))
+										cjURL = strings.Join(merged, "#")
+									}
+									arr1 = setCollectGroupValue(arr1, downKey, cjURL)
+									ec = true
+								}
+								oldURL = strings.Join(arr1, "$$$")
+							}
+						}
+						if ec {
+							update["vod_down_from"] = oldFrom
+							update["vod_down_url"] = oldURL
+							update["vod_down_server"] = oldServer
+							update["vod_down_note"] = oldNote
+						}
+					}
+
+					if upruleC && !phpEmpty(item["vod_serial"]) && gconv.Int(item["vod_serial"]) != collectRecInt(record, "vod_serial") {
+						serial := gconv.Int(item["vod_serial"])
+						if infoSerial := collectRecInt(record, "vod_serial"); infoSerial > serial {
+							serial = infoSerial
+						}
+						update["vod_serial"] = serial
+					}
+					if upruleD {
+						if remarks, ok := handleCollectVodRemarks(item, record, update, episodeCounts); ok {
+							update["vod_remarks"] = remarks
+						}
+					}
+					if upruleE && !phpEmpty(item["vod_director"]) && gconv.String(item["vod_director"]) != collectRecStr(record, "vod_director") {
+						update["vod_director"] = gconv.String(item["vod_director"])
+					}
+					if upruleF && !phpEmpty(item["vod_actor"]) && gconv.String(item["vod_actor"]) != collectRecStr(record, "vod_actor") {
+						update["vod_actor"] = gconv.String(item["vod_actor"])
+					}
+					if upruleG && !phpEmpty(item["vod_year"]) && gconv.Int(item["vod_year"]) != collectRecInt(record, "vod_year") {
+						update["vod_year"] = gconv.Int(item["vod_year"])
+					}
+					if upruleH && !phpEmpty(item["vod_area"]) && gconv.String(item["vod_area"]) != collectRecStr(record, "vod_area") {
+						update["vod_area"] = gconv.String(item["vod_area"])
+					}
+					if upruleI && !phpEmpty(item["vod_lang"]) && gconv.String(item["vod_lang"]) != collectRecStr(record, "vod_lang") {
+						update["vod_lang"] = gconv.String(item["vod_lang"])
+					}
+					if upruleJ {
+						infoPic := collectRecStr(record, "vod_pic")
+						newPic := gconv.String(item["vod_pic"])
+						if (strings.HasPrefix(infoPic, "http") || infoPic == "") && (newPic != infoPic || strings.Contains(infoPic, "#err")) {
+							update["vod_pic"] = syncCollectImage(configSyncPic, newPic, "vod")
+						}
+					}
+					if upruleK && !phpEmpty(item["vod_content"]) && gconv.String(item["vod_content"]) != collectRecStr(record, "vod_content") {
+						update["vod_content"] = gconv.String(item["vod_content"])
+					}
+					if upruleL && !phpEmpty(item["vod_tag"]) && gconv.String(item["vod_tag"]) != collectRecStr(record, "vod_tag") {
+						update["vod_tag"] = gconv.String(item["vod_tag"])
+					}
+					if upruleM && !phpEmpty(item["vod_sub"]) && gconv.String(item["vod_sub"]) != collectRecStr(record, "vod_sub") {
+						update["vod_sub"] = gconv.String(item["vod_sub"])
+					}
+					if upruleN && !phpEmpty(item["vod_class"]) && gconv.String(item["vod_class"]) != collectRecStr(record, "vod_class") {
+						update["vod_class"] = macTxtMerge(collectRecStr(record, "vod_class"), gconv.String(item["vod_class"]))
+					}
+					if upruleO && !phpEmpty(item["vod_writer"]) && gconv.String(item["vod_writer"]) != collectRecStr(record, "vod_writer") {
+						update["vod_writer"] = gconv.String(item["vod_writer"])
+					}
+					if upruleP && !phpEmpty(item["vod_version"]) && gconv.String(item["vod_version"]) != collectRecStr(record, "vod_version") {
+						update["vod_version"] = gconv.String(item["vod_version"])
+					}
+					if upruleQ && !phpEmpty(item["vod_state"]) && gconv.String(item["vod_state"]) != collectRecStr(record, "vod_state") {
+						update["vod_state"] = gconv.String(item["vod_state"])
+					}
+					if upruleR && !phpEmpty(item["vod_blurb"]) && gconv.String(item["vod_blurb"]) != collectRecStr(record, "vod_blurb") {
+						update["vod_blurb"] = gconv.String(item["vod_blurb"])
+					}
+					if upruleS && !phpEmpty(item["vod_tv"]) && gconv.String(item["vod_tv"]) != collectRecStr(record, "vod_tv") {
+						update["vod_tv"] = gconv.String(item["vod_tv"])
+					}
+					if upruleT && !phpEmpty(item["vod_weekday"]) && gconv.Int(item["vod_weekday"]) != collectRecInt(record, "vod_weekday") {
+						update["vod_weekday"] = gconv.Int(item["vod_weekday"])
+					}
+					if upruleU && !phpEmpty(item["vod_total"]) && gconv.Int(item["vod_total"]) != collectRecInt(record, "vod_total") {
+						update["vod_total"] = gconv.Int(item["vod_total"])
+					}
+					if upruleV && gconv.Int(item["vod_isend"]) != collectRecInt(record, "vod_isend") {
+						update["vod_isend"] = gconv.Int(item["vod_isend"])
+					}
+					if upruleW && !phpEmpty(item["vod_plot_name"]) && gconv.String(item["vod_plot_name"]) != collectRecStr(record, "vod_plot_name") {
+						update["vod_plot"] = 1
+						update["vod_plot_name"] = gconv.String(item["vod_plot_name"])
+						update["vod_plot_detail"] = gconv.String(item["vod_plot_detail"])
+					}
+
+					if len(update) > 0 {
+						curRemarks := collectRecStr(record, "vod_remarks")
+						if remarks, ok := update["vod_remarks"]; ok {
+							curRemarks = gconv.String(remarks)
+						}
+						curPlayURL := collectRecStr(record, "vod_play_url")
+						if playURLValue, ok := update["vod_play_url"]; ok {
+							curPlayURL = gconv.String(playURLValue)
+						}
+						fixedRemarks := macVodEpisodeRemarks(curRemarks, curPlayURL)
+						if fixedRemarks == collectRecStr(record, "vod_remarks") {
+							delete(update, "vod_remarks")
+						} else {
+							update["vod_remarks"] = fixedRemarks
+						}
+					}
+
+					if len(update) > 0 {
+						update["vod_time"] = now
+						update = formatVodDataBeforeDB(update)
+						if mid == "13" {
+							update = withDramaFields(update)
+						}
+						if _, updateErr := db.Model(vodTable).Where("vod_id", collectRecInt(record, "vod_id")).Data(update).Update(); updateErr != nil {
+							color = "red"
+							des = "更新失败: " + updateErr.Error()
+						} else {
+							color = "green"
+							insertedOrUpdated = true
+						}
+					} else {
+						des = collectLang("model/collect/not_need_update")
+					}
 				}
 			}
 		}
 
+		if len(skipPlayFrom) > 0 {
+			seen := map[string]bool{}
+			unique := make([]string, 0, len(skipPlayFrom))
+			for _, code := range skipPlayFrom {
+				if !seen[code] {
+					seen[code] = true
+					unique = append(unique, code)
+				}
+			}
+			skipMsg += " <font color='orange'>" + fmt.Sprintf(collectLang("model/collect/playfrom_skip"), html.EscapeString(strings.Join(unique, ","))) + "</font>"
+		}
+		_ = insertedOrUpdated
 		r.Response.Write(fmt.Sprintf("%d、%s <font color='%s'>%s</font>%s<br>", idx+1, vodName, color, des, skipMsg))
 		r.Response.Flush()
 	}
@@ -1226,7 +1744,7 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 	r.Response.Flush()
 
 	collectIDStr := gconv.String(param["id"])
-	timespan := 3 // seconds before auto-jump (mirrors PHP collect_timespan)
+	timespan := 0 // 入库完成后立马跳转（原为3秒延迟）
 
 	if ac == "cjsel" {
 		// cjsel: single page done, redirect back to list (or referer like PHP)
@@ -1295,7 +1813,7 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 	r.Response.Write(fmt.Sprintf("[art_data] 第 %d/%d 页，URL: %s<br>", pageNow, pageCount, gconv.String(pageInfo["url"])))
 	r.Response.Flush()
 
-	typeList := loadTypeList()
+	typeList := loadTypeList("2")
 	filterTypeListByMid(typeList, "2")
 	cfg := config.GetInstance()
 	db, err := service.GetDB()
@@ -1425,7 +1943,7 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 	r.Response.Write("<hr>")
 	r.Response.Flush()
 	collectIDStr := gconv.String(param["id"])
-	timespan := 3
+	timespan := 0 // 入库完成后立马跳转
 	if ac == "cjsel" {
 		r.Response.Write("<span>采集完成</span><br>")
 		r.Response.Flush()
@@ -1488,7 +2006,7 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 	r.Response.Write(fmt.Sprintf("[manga_data] 第 %d/%d 页，URL: %s<br>", pageNow, pageCount, gconv.String(pageInfo["url"])))
 	r.Response.Flush()
 
-	typeList := loadTypeList()
+	typeList := loadTypeList("12")
 	filterTypeListByMid(typeList, "12")
 	cfg := config.GetInstance()
 	db, err := service.GetDB()
@@ -1622,7 +2140,7 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 	r.Response.Write("<hr>")
 	r.Response.Flush()
 	collectIDStr := gconv.String(param["id"])
-	timespan := 3
+	timespan := 0 // 入库完成后立马跳转
 	if ac == "cjsel" {
 		r.Response.Write("<span>采集完成</span><br>")
 		r.Response.Flush()
@@ -1798,8 +2316,10 @@ func buildCollectRedirectURL(collectID string, param g.Map, ac string) string {
 	if collectID != "" {
 		q.Set("id", collectID)
 	}
-	// Preserve all other params (mirrors PHP http_build_query($param))
-	for _, k := range []string{"mid", "cjflag", "t", "h", "type", "param", "wd"} {
+	// Preserve all other params (mirrors PHP http_build_query($param)), so
+	// filters and collection options survive page 2+ and the final redirect.
+	for _, k := range []string{"mid", "cjflag", "cjurl", "t", "h", "type", "param", "wd", "limit",
+		"filter", "filter_from", "filter_year", "opt", "sync_pic_opt"} {
 		if v := gconv.String(param[k]); v != "" {
 			q.Set(k, v)
 		}
@@ -1895,12 +2415,29 @@ func buildCjURL(param g.Map) (string, error) {
 }
 
 // fetchURL performs an HTTP GET and returns the response body as a string.
+// collectUserAgent matches maccms10's mac_curl_get(): some collection APIs
+// (e.g. api.ffzyapi.com) reject Go's default "Go-http-client" User-Agent.
+const collectUserAgent = "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/45.0.2454.101 Safari/537.36"
+
 func fetchURL(rawURL string) (string, error) {
 	if err := checkCjURL(rawURL); err != nil {
 		return "", err
 	}
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get(rawURL)
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", collectUserAgent)
+	// PHP mac_curl_get(): CURLOPT_REFERER = $url.
+	req.Header.Set("Referer", rawURL)
+	// PHP mac_curl_get(): no redirect following when verify_ssl=true.
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -1908,6 +2445,9 @@ func fetchURL(rawURL string) (string, error) {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	return string(body), nil
 }
@@ -1957,6 +2497,13 @@ func (c *CollectController) collectVodJSON(param g.Map) g.Map {
 				item["type_id"] = gconv.Int(localID)
 			} else {
 				item["type_id"] = 0
+				// 未绑定时按分类名自动匹配本地同模块分类（避免入库后分类为空）
+				remoteTypeName := strings.TrimSpace(gconv.String(item["type_name"]))
+				if remoteTypeName != "" {
+					if localID := matchLocalTypeIDByName(param, remoteTypeName); localID > 0 {
+						item["type_id"] = localID
+					}
+				}
 			}
 			// Extract vod_play_from from dl object
 			// In JSON API, dl is an object like {"m3u8": "url1#url2", "mp4": "url3#url4"}
@@ -2109,6 +2656,14 @@ func (c *CollectController) collectVodXML(param g.Map) g.Map {
 		typeID := 0
 		if localID, ok := bindList[bindKey]; ok && localID != "" && localID != "0" {
 			typeID = gconv.Int(localID)
+		} else {
+			// 未绑定时按分类名自动匹配本地同模块分类（避免入库后分类为空）
+			remoteTypeName := strings.TrimSpace(v.Type)
+			if remoteTypeName != "" {
+				if localID := matchLocalTypeIDByName(param, remoteTypeName); localID > 0 {
+					typeID = localID
+				}
+			}
 		}
 
 		item := g.Map{

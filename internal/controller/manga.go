@@ -29,7 +29,7 @@ func mangaFilterWhere(r *ghttp.Request, model *gdb.Model, forBatch bool) *gdb.Mo
 		if forBatch {
 			model = model.Where("type_id", typeID)
 		} else {
-			model = model.Where("type_id", typeID).WhereOr("type_id_1", typeID)
+			model = model.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 		}
 	}
 	if level := r.Get("level").String(); level != "" {
@@ -54,11 +54,13 @@ func mangaFilterWhere(r *ghttp.Request, model *gdb.Model, forBatch bool) *gdb.Mo
 	}
 	if r.Get("recycle").String() != "" {
 		model = model.Where("manga_recycle_time >", 0)
+	} else {
+		model = model.Where("manga_recycle_time", 0)
 	}
 	// 无地址漫画 / 需积分漫画 仅在列表筛选（批量不含）
 	if !forBatch {
 		if r.Get("url").String() == "1" {
-			model = model.Where("(manga_chapter_url = '' OR manga_chapter_url IS NULL)")
+			model = applyNoAddressFilter(model, "manga_chapter_from", "manga_chapter_url")
 		}
 		if r.Get("points").String() == "1" {
 			model = model.Where("manga_points >", 0)
@@ -113,12 +115,19 @@ func (c *MangaController) Index(r *ghttp.Request) {
 		offset := (page - 1) * limit
 		records, _ := model.Order(order).Limit(limit).Offset(offset).All()
 
-		// 分类名映射
-		typeTable := cfg.Database.Prefix + "type"
-		typeRecords, _ := db.Model(typeTable).Where("type_status", 1).All()
+		// 分类名映射（漫画 mid=12），兼容旧表
 		typeNameMap := map[string]string{}
-		for _, tr := range typeRecords {
-			typeNameMap[tr["type_id"].String()] = tr["type_name"].String()
+		for _, tbl := range []string{typeTableByMid(12)} {
+			typeRecords, _ := db.Model(tbl).All()
+			for _, tr := range typeRecords {
+				id := tr["type_id"].String()
+				name := tr["type_name"].String()
+				if id != "" && name != "" {
+					if _, exists := typeNameMap[id]; !exists {
+						typeNameMap[id] = name
+					}
+				}
+			}
 		}
 
 		for _, record := range records {
@@ -160,7 +169,7 @@ func (c *MangaController) Index(r *ghttp.Request) {
 		"limit":     limit,
 		"page":      page,
 		"param":     param,
-		"type_tree": GetTypeTree(),
+		"type_tree": getMangaTypeTree(),
 	})
 }
 
@@ -186,6 +195,54 @@ func ensureMangaRepeatTable(db gdb.DB, prefix string) {
 	_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS `"+prefix+"tmpmanga`")
 	_, _ = db.Exec(ctx, "CREATE TABLE `"+prefix+"tmpmanga` (`id1` int unsigned DEFAULT NULL, `name1` varchar(1024) NOT NULL DEFAULT '') ENGINE=MyISAM")
 	_, _ = db.Exec(ctx, "INSERT INTO `"+prefix+"tmpmanga` (SELECT min(manga_id) AS id1, manga_name AS name1 FROM `"+prefix+"manga` WHERE manga_recycle_time = 0 GROUP BY name1 HAVING COUNT(name1)>1)")
+}
+
+func getMangaTypeTree() []g.Map {
+	result := []g.Map{}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return result
+	}
+	records, _ := db.Model(typeTableByMid(12)).
+		OrderAsc("type_sort").
+		OrderAsc("type_id").
+		All()
+	items := make(map[int]g.Map, len(records))
+	rootIDs := make([]int, 0, len(records))
+	for _, record := range records {
+		id := record["type_id"].Int()
+		pid := record["type_pid"].Int()
+		items[id] = g.Map{
+			"type_id":   record["type_id"].String(),
+			"type_name": record["type_name"].String(),
+			"type_mid":  "12",
+			"type_pid":  record["type_pid"].String(),
+			"child":     []g.Map{},
+		}
+		if pid == 0 {
+			rootIDs = append(rootIDs, id)
+		}
+	}
+	for _, record := range records {
+		id := record["type_id"].Int()
+		pid := record["type_pid"].Int()
+		if pid == 0 {
+			continue
+		}
+		if parent, ok := items[pid]; ok {
+			children, _ := parent["child"].([]g.Map)
+			parent["child"] = append(children, items[id])
+			items[pid] = parent
+		} else {
+			rootIDs = append(rootIDs, id)
+		}
+	}
+	for _, id := range rootIDs {
+		if item, ok := items[id]; ok {
+			result = append(result, item)
+		}
+	}
+	return result
 }
 
 // Info 添加/编辑漫画（镜像 PHP Manga::info）。
@@ -232,12 +289,13 @@ func (c *MangaController) Info(r *ghttp.Request) {
 
 	RenderAdminTpl(r, "admin/manga/info.html", g.Map{
 		"info":               info,
-		"type_tree":          getTypeTree(),
+		"type_tree":          getMangaTypeTree(),
 		"param":              mangaParamMap(r),
 		"manga_chapter_list": mangaChapterList,
 		"mangasource_list":   mangaSourceConfigList,
 		"editor":             "ueditor",
 		"cl":                 "manga",
+		"seo_ai_status":      0,
 	})
 }
 
@@ -271,6 +329,8 @@ func (c *MangaController) Save(r *ghttp.Request) {
 		"manga_name":           mangaName,
 		"manga_sub":            r.Get("manga_sub").String(),
 		"manga_en":             r.Get("manga_en").String(),
+		"manga_letter":         r.Get("manga_letter").String(),
+		"manga_color":          r.Get("manga_color").String(),
 		"manga_tag":            r.Get("manga_tag").String(),
 		"manga_class":          r.Get("manga_class").String(),
 		"manga_pic":            r.Get("manga_pic").String(),
@@ -278,36 +338,62 @@ func (c *MangaController) Save(r *ghttp.Request) {
 		"manga_pic_slide":      r.Get("manga_pic_slide").String(),
 		"manga_pic_screenshot": r.Get("manga_pic_screenshot").String(),
 		"manga_author":         r.Get("manga_author").String(),
+		"manga_writer":         r.Get("manga_writer").String(),
 		"manga_actor":          r.Get("manga_actor").String(),
 		"manga_director":       r.Get("manga_director").String(),
+		"manga_behind":         r.Get("manga_behind").String(),
+		"manga_blurb":          r.Get("manga_blurb").String(),
 		"manga_content":        r.Get("manga_content").String(),
 		"manga_remarks":        r.Get("manga_remarks").String(),
+		"manga_pubdate":        r.Get("manga_pubdate").String(),
+		"manga_total":          r.Get("manga_total").Int(),
+		"manga_serial":         r.Get("manga_serial").String(),
+		"manga_tv":             r.Get("manga_tv").String(),
+		"manga_weekday":        r.Get("manga_weekday").String(),
 		"manga_year":           r.Get("manga_year").String(),
 		"manga_area":           r.Get("manga_area").String(),
 		"manga_lang":           r.Get("manga_lang").String(),
-		"manga_weekday":        r.Get("manga_weekday").String(),
+		"manga_version":        r.Get("manga_version").String(),
+		"manga_state":          r.Get("manga_state").String(),
+		"manga_isend":          r.Get("manga_isend").Int(),
 		"manga_reurl":          r.Get("manga_reurl").String(),
 		"manga_rel_artist":     r.Get("manga_rel_artist").String(),
+		"manga_rel_vod":        r.Get("manga_rel_vod").String(),
+		"manga_rel_art":        r.Get("manga_rel_art").String(),
 		"manga_jumpurl":        r.Get("manga_jumpurl").String(),
+		"manga_tpl":            r.Get("manga_tpl").String(),
+		"manga_tpl_play":       r.Get("manga_tpl_play").String(),
+		"manga_tpl_down":       r.Get("manga_tpl_down").String(),
 		"manga_hits":           r.Get("manga_hits").Int(),
+		"manga_hits_day":       r.Get("manga_hits_day").Int(),
+		"manga_hits_week":      r.Get("manga_hits_week").Int(),
+		"manga_hits_month":     r.Get("manga_hits_month").Int(),
+		"manga_duration":       r.Get("manga_duration").String(),
+		"manga_up":             r.Get("manga_up").Int(),
+		"manga_down":           r.Get("manga_down").Int(),
 		"manga_score":          r.Get("manga_score").Float64(),
+		"manga_score_all":      r.Get("manga_score_all").Int(),
+		"manga_score_num":      r.Get("manga_score_num").Int(),
 		"manga_points":         r.Get("manga_points").Int(),
+		"manga_points_play":    r.Get("manga_points_play").Int(),
+		"manga_points_down":    r.Get("manga_points_down").Int(),
+		"manga_trysee":         r.Get("manga_trysee").Int(),
+		"manga_douban_id":      r.Get("manga_douban_id").Int(),
+		"manga_douban_score":   r.Get("manga_douban_score").Float64(),
 		"manga_plot":           r.Get("manga_plot").Int(),
 		"manga_level":          r.Get("manga_level").Int(),
 		"manga_lock":           r.Get("manga_lock").Int(),
+		"manga_copyright":      r.Get("manga_copyright").Int(),
 		"manga_status":         r.Get("manga_status").Int(),
 		"type_id":              r.Get("type_id").Int(),
 		"manga_chapter_from":   chapterFrom,
 		"manga_chapter_url":    chapterURL,
 		"manga_chapter_note":   chapterNote,
 	}
-	if r.Get("manga_blurb") != nil {
-		data["manga_blurb"] = r.Get("manga_blurb").String()
-	}
 
 	// 同步 type_id_1（父分类）
 	if tid := gconv.Int(data["type_id"]); tid > 0 {
-		typeTable := cfg.Database.Prefix + "type"
+		typeTable := typeTableByMid(12)
 		tr, _ := db.Model(typeTable).Where("type_id", tid).One()
 		pid := 0
 		if tr != nil {
@@ -364,13 +450,8 @@ func (c *MangaController) Del(r *ghttp.Request) {
 	}
 
 	if ids != "" {
-		purge := r.Get("purge").Int()
 		idList := strings.Split(ids, ",")
-		if purge == 1 {
-			_, _ = db.Model(tableName).WhereIn("manga_id", idList).Delete()
-		} else {
-			_, _ = db.Model(tableName).WhereIn("manga_id", idList).Data(g.Map{"manga_recycle_time": time.Now().Unix()}).Update()
-		}
+		_, _ = db.Model(tableName).WhereIn("manga_id", idList).Delete()
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作成功"})
 		return
 	}
@@ -424,8 +505,8 @@ func (c *MangaController) Field(r *ghttp.Request) {
 	typePid := 0
 	if col == "type_id" {
 		tid := gconv.Int(val)
-		tr, _ := db.Model(cfg.Database.Prefix+"type").Where("type_id", tid).One()
-		if tid < 1 || tr == nil || tr["type_mid"].Int() != 12 {
+		tr, _ := db.Model(typeTableByMid(12)).Where("type_id", tid).One()
+		if tid < 1 || tr == nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择漫画分类"})
 			return
 		}
@@ -464,7 +545,7 @@ func (c *MangaController) Field(r *ghttp.Request) {
 // BatchPage 渲染批量操作表单页（镜像 PHP Manga::batch GET）。
 func (c *MangaController) BatchPage(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/manga/batch.html", g.Map{
-		"type_tree": GetTypeTree(),
+		"type_tree": GetTypeTreeByMid(12),
 		"param":     mangaParamMap(r),
 	})
 }
@@ -489,13 +570,7 @@ func (c *MangaController) Batch(r *ghttp.Request) {
 	tableName := cfg.Database.Prefix + "manga"
 
 	// 批量删除
-	if r.Get("ck_del").String() == "1" {
-		model := mangaFilterWhere(r, db.Model(tableName), true)
-		_, _ = model.Data(g.Map{"manga_recycle_time": time.Now().Unix()}).Update()
-		c.batchRedirect(r, "回收成功")
-		return
-	}
-	if r.Get("ck_del").String() == "4" {
+	if r.Get("ck_del").String() == "1" || r.Get("ck_del").String() == "4" {
 		model := mangaFilterWhere(r, db.Model(tableName), true)
 		_, _ = model.Delete()
 		c.batchRedirect(r, "删除成功")
@@ -507,8 +582,8 @@ func (c *MangaController) Batch(r *ghttp.Request) {
 	batchTypePid := 0
 	if r.Get("ck_type").String() != "" && r.Get("val_type").String() != "" {
 		batchTypeID = gconv.Int(r.Get("val_type").String())
-		tr, _ := db.Model(cfg.Database.Prefix+"type").Where("type_id", batchTypeID).One()
-		if batchTypeID < 1 || tr == nil || tr["type_mid"].Int() != 12 {
+		tr, _ := db.Model(typeTableByMid(12)).Where("type_id", batchTypeID).One()
+		if batchTypeID < 1 || tr == nil {
 			r.Response.Write(`<p style="color:red">请选择漫画分类</p>`)
 			return
 		}
@@ -614,4 +689,10 @@ func buildMangaBatchNextQuery(r *ghttp.Request, page, limit int) string {
 		}
 	}
 	return strings.Join(params, "&")
+}
+
+
+// AiSeoGenerate AI生成SEO标题/关键词/描述
+func (c *MangaController) AiSeoGenerate(r *ghttp.Request) {
+	handleAiSeoGenerate(r, "manga")
 }

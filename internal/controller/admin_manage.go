@@ -233,6 +233,13 @@ func (c *AdminManageController) Save(r *ghttp.Request) {
 		return
 	}
 
+	// Administrator and frontend-user namespaces must not collide.
+	userDuplicate := db.Model(baseTableName("user")).Where("user_name", name)
+	if count, countErr := userDuplicate.Count(); countErr == nil && count > 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "管理员用户名不能和用户用户名一样"})
+		return
+	}
+
 	data := g.Map{
 		"admin_name":   name,
 		"admin_status": status,

@@ -1,48 +1,53 @@
 package controller
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
 	"net"
-	"net/http"
-	"net/url"
-	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
-	"github.com/gorilla/websocket"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
 )
 
-// ── WebSocket Hub for "一起看" rooms ──────────────────────────
+// ── TCP Hub for "一起看" rooms ──────────────────────────
 
-// watchRoomClient represents a single WebSocket connection in a room.
+// watchRoomClient represents a single TCP connection in a room.
 type watchRoomClient struct {
-	conn      *websocket.Conn
+	conn      net.Conn
 	roomID    int
 	userID    int
 	userName  string
+	isCreator bool
 	send      chan []byte
 	done      chan struct{}
 	closeOnce sync.Once
 }
 
-// signalClose only closes done; the send channel is never closed so a
-// concurrent broadcast cannot panic on a closed channel.
 func (c *watchRoomClient) signalClose() {
 	c.closeOnce.Do(func() { close(c.done) })
 }
 
-// watchRoomHub manages all WebSocket connections grouped by room.
+type watchRoomState struct {
+	Seq      uint64
+	LastSync g.Map
+}
+
 type watchRoomHub struct {
-	mu      sync.RWMutex
-	rooms   map[int]map[*watchRoomClient]bool // roomID -> set of clients
-	clients map[*watchRoomClient]bool
-	access  map[int]map[int]int64 // roomID -> userID -> expiry unix seconds
+	mu         sync.RWMutex
+	rooms      map[int]map[*watchRoomClient]bool
+	clients    map[*watchRoomClient]bool
+	access     map[int]map[int]int64
+	states     map[int]*watchRoomState
+	timerMu    sync.Mutex
+	roomTimers map[int]*time.Timer
 }
 
 var (
@@ -50,22 +55,107 @@ var (
 	watchHubOnce sync.Once
 )
 
-// GetWatchRoomHub returns the singleton hub instance.
+const watchRoomEmptyDestroyDelay = 10 * time.Second
+
 func GetWatchRoomHub() *watchRoomHub {
 	watchHubOnce.Do(func() {
 		watchHub = &watchRoomHub{
-			rooms:   make(map[int]map[*watchRoomClient]bool),
-			clients: make(map[*watchRoomClient]bool),
-			access:  make(map[int]map[int]int64),
+			rooms:      make(map[int]map[*watchRoomClient]bool),
+			clients:    make(map[*watchRoomClient]bool),
+			access:     make(map[int]map[int]int64),
+			states:     make(map[int]*watchRoomState),
+			roomTimers: make(map[int]*time.Timer),
 		}
 	})
 	return watchHub
 }
 
-// GrantAccess marks a user as having passed JoinRoom for a room. The grant is
-// used to authorise WebSocket handshakes without exposing the room password.
+func (h *watchRoomHub) cancelDestroyTimer(roomID int) {
+	h.timerMu.Lock()
+	defer h.timerMu.Unlock()
+	if t, ok := h.roomTimers[roomID]; ok {
+		t.Stop()
+		delete(h.roomTimers, roomID)
+	}
+}
+
+func (h *watchRoomHub) scheduleDestroy(roomID int) {
+	h.timerMu.Lock()
+	defer h.timerMu.Unlock()
+	if _, exists := h.roomTimers[roomID]; exists {
+		return
+	}
+	h.roomTimers[roomID] = time.AfterFunc(watchRoomEmptyDestroyDelay, func() {
+		h.destroyRoomIfEmpty(roomID)
+	})
+}
+
+func (h *watchRoomHub) destroyRoomIfEmpty(roomID int) {
+	h.timerMu.Lock()
+	if t, ok := h.roomTimers[roomID]; ok {
+		t.Stop()
+		delete(h.roomTimers, roomID)
+	}
+	h.timerMu.Unlock()
+
+	h.mu.Lock()
+	if clients := h.rooms[roomID]; len(clients) > 0 {
+		h.mu.Unlock()
+		return
+	}
+	delete(h.rooms, roomID)
+	delete(h.states, roomID)
+	delete(h.access, roomID)
+	h.mu.Unlock()
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return
+	}
+	_, _ = db.Model(config.GetInstance().Database.Prefix + "idsapp_watch_room").
+		Where("id", roomID).
+		Delete()
+}
+
+func (h *watchRoomHub) nextSeq(roomID int) uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	st := h.states[roomID]
+	if st == nil {
+		st = &watchRoomState{}
+		h.states[roomID] = st
+	}
+	st.Seq++
+	return st.Seq
+}
+
+func (h *watchRoomHub) setLastSync(roomID int, msg g.Map) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	st := h.states[roomID]
+	if st == nil {
+		st = &watchRoomState{}
+		h.states[roomID] = st
+	}
+	st.LastSync = msg
+}
+
+func (h *watchRoomHub) getSnapshot(roomID int) g.Map {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	st := h.states[roomID]
+	if st == nil || len(st.LastSync) == 0 {
+		return nil
+	}
+	snap := g.Map{}
+	for k, v := range st.LastSync {
+		snap[k] = v
+	}
+	return snap
+}
+
 func (h *watchRoomHub) GrantAccess(roomID, userID int, ttl time.Duration) {
-	if roomID <= 0 || userID <= 0 {
+	if roomID <= 0 || userID == 0 {
 		return
 	}
 	h.mu.Lock()
@@ -79,9 +169,8 @@ func (h *watchRoomHub) GrantAccess(roomID, userID int, ttl time.Duration) {
 	h.access[roomID][userID] = time.Now().Add(ttl).Unix()
 }
 
-// HasAccess reports whether a user has an unexpired JoinRoom grant.
 func (h *watchRoomHub) HasAccess(roomID, userID int) bool {
-	if roomID <= 0 || userID <= 0 {
+	if roomID <= 0 || userID == 0 {
 		return false
 	}
 	h.mu.RLock()
@@ -93,21 +182,24 @@ func (h *watchRoomHub) HasAccess(roomID, userID int) bool {
 	return users[userID] > time.Now().Unix()
 }
 
-// deliver sends a marshalled message to a snapshot of clients without holding
-// h.mu. Never call it while the hub lock is held: RWMutex is not reentrant and
-// the old implementation deadlocked register/unregister by nesting RLock in Lock.
+
+var chatLinkRE = regexp.MustCompile(`(?i)(https?://|www\.|[a-z0-9][a-z0-9\-]{1,62}\.(com|cn|net|org|io|me|tv|cc|vip|xyz|top|info|app|live|site|shop|link|co|uk|jp|kr|ru|de|fr|edu|gov|biz|pro|mobi|asia)(/|\?|#|:|$))`)
+
+func containsChatLink(s string) bool {
+	return chatLinkRE.MatchString(strings.TrimSpace(s))
+}
 func deliver(clients []*watchRoomClient, msg interface{}) {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return
 	}
+	data = append(data, '\n')
 	for _, client := range clients {
 		select {
 		case <-client.done:
 			continue
 		case client.send <- data:
 		default:
-			// client buffer full, skip
 		}
 	}
 }
@@ -120,8 +212,8 @@ func roomClientsLocked(h *watchRoomHub, roomID int) []*watchRoomClient {
 	return clients
 }
 
-// register adds a client to the hub and the room.
 func (h *watchRoomHub) register(client *watchRoomClient) {
+	h.cancelDestroyTimer(client.roomID)
 	h.mu.Lock()
 	h.clients[client] = true
 	if h.rooms[client.roomID] == nil {
@@ -146,16 +238,16 @@ func (h *watchRoomHub) register(client *watchRoomClient) {
 	h.updateOnlineCount(client.roomID, count)
 }
 
-// unregister removes a client from the hub and the room.
 func (h *watchRoomHub) unregister(client *watchRoomClient) {
 	h.mu.Lock()
+	if !h.clients[client] {
+		h.mu.Unlock()
+		return
+	}
 	delete(h.clients, client)
 	room := h.rooms[client.roomID]
 	delete(room, client)
 	count := len(room)
-	if count == 0 {
-		delete(h.rooms, client.roomID)
-	}
 	remaining := roomClientsLocked(h, client.roomID)
 	h.mu.Unlock()
 	client.signalClose()
@@ -167,9 +259,11 @@ func (h *watchRoomHub) unregister(client *watchRoomClient) {
 		"timestamp": time.Now().Unix(),
 	})
 	h.updateOnlineCount(client.roomID, count)
+	if count == 0 {
+		h.scheduleDestroy(client.roomID)
+	}
 }
 
-// broadcastToRoom sends a message to all clients in a room.
 func (h *watchRoomHub) broadcastToRoom(roomID int, msg interface{}) {
 	h.mu.RLock()
 	clients := roomClientsLocked(h, roomID)
@@ -177,7 +271,6 @@ func (h *watchRoomHub) broadcastToRoom(roomID int, msg interface{}) {
 	deliver(clients, msg)
 }
 
-// broadcastExcept sends a message to all clients in the client's room except the sender.
 func (h *watchRoomHub) broadcastExcept(sender *watchRoomClient, msg interface{}) {
 	h.mu.RLock()
 	clients := make([]*watchRoomClient, 0)
@@ -190,7 +283,6 @@ func (h *watchRoomHub) broadcastExcept(sender *watchRoomClient, msg interface{})
 	deliver(clients, msg)
 }
 
-// updateOnlineCount sends the current online user count to all clients in a room.
 func (h *watchRoomHub) updateOnlineCount(roomID int, count ...int) {
 	h.mu.RLock()
 	current := 0
@@ -202,7 +294,6 @@ func (h *watchRoomHub) updateOnlineCount(roomID int, count ...int) {
 	clients := roomClientsLocked(h, roomID)
 	h.mu.RUnlock()
 
-	// Also update the database current_users count.
 	go updateRoomOnlineCount(roomID, current)
 	deliver(clients, g.Map{
 		"type":         "online_count",
@@ -210,7 +301,6 @@ func (h *watchRoomHub) updateOnlineCount(roomID int, count ...int) {
 	})
 }
 
-// GetRoomOnlineCount returns the current online count for a room.
 func (h *watchRoomHub) GetRoomOnlineCount(roomID int) int {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -220,204 +310,464 @@ func (h *watchRoomHub) GetRoomOnlineCount(roomID int) int {
 	return 0
 }
 
-// readPump pumps messages from the WebSocket connection to the hub.
 func (c *watchRoomClient) readPump() {
 	defer func() {
 		GetWatchRoomHub().unregister(c)
-		c.conn.Close()
+		_ = c.conn.Close()
 	}()
-	c.conn.SetReadLimit(4096)
-	c.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
-	c.conn.SetPongHandler(func(string) error {
-		c.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
-		return nil
-	})
+	reader := bufio.NewReader(c.conn)
 	for {
-		_, message, err := c.conn.ReadMessage()
+		_ = c.conn.SetReadDeadline(time.Now().Add(120 * time.Second))
+		line, err := reader.ReadBytes('\n')
 		if err != nil {
-			break
+			return
 		}
-		// Parse the incoming message
+		line = []byte(strings.TrimSpace(string(line)))
+		if len(line) == 0 {
+			continue
+		}
 		var msg map[string]interface{}
-		if err := json.Unmarshal(message, &msg); err != nil {
+		if err := json.Unmarshal(line, &msg); err != nil {
 			continue
 		}
 		msgType, _ := msg["type"].(string)
 		switch msgType {
 		case "sync":
-			// Video sync message (play/pause/seek) - broadcast to others
-			GetWatchRoomHub().broadcastExcept(c, g.Map{
+			// 仅房主的播放进度作为权威同步源
+			if !c.isCreator {
+				continue
+			}
+			seq := GetWatchRoomHub().nextSeq(c.roomID)
+			syncMsg := g.Map{
 				"type":      "sync",
 				"action":    msg["action"],
 				"time":      msg["time"],
+				"user_id":   c.userID,
 				"user_name": c.userName,
+				"seq":       seq,
+				"server_ts": time.Now().UnixMilli(),
 				"timestamp": time.Now().Unix(),
-			})
+			}
+			GetWatchRoomHub().setLastSync(c.roomID, syncMsg)
+			GetWatchRoomHub().broadcastExcept(c, syncMsg)
 		case "chat":
-			// Chat message - broadcast to room
-			GetWatchRoomHub().broadcastToRoom(c.roomID, g.Map{
+			msgText, _ := msg["message"].(string)
+			if containsChatLink(msgText) {
+				errMsg, _ := json.Marshal(g.Map{"type": "error", "msg": "聊天消息不允许发送网页链接"})
+				select {
+				case <-c.done:
+					return
+				case c.send <- append(errMsg, '\n'):
+				default:
+				}
+				continue
+			}
+			seq := GetWatchRoomHub().nextSeq(c.roomID)
+			chatMsg := g.Map{
 				"type":      "chat",
 				"user_id":   c.userID,
 				"user_name": c.userName,
-				"message":   msg["message"],
+				"message":   msgText,
+				"seq":       seq,
+				"server_ts": time.Now().UnixMilli(),
 				"timestamp": time.Now().Unix(),
-			})
+			}
+			GetWatchRoomHub().broadcastToRoom(c.roomID, chatMsg)
+		case "change":
+			if !c.isCreator {
+				continue
+			}
+			vodID := intFromAny(msg["vod_id"])
+			vodName := strings.TrimSpace(fmt.Sprint(msg["vod_name"]))
+			playURL := strings.TrimSpace(fmt.Sprint(msg["play_url"]))
+			episodeIndex := intFromAny(msg["episode_index"])
+			if vodName == "<nil>" { vodName = "" }
+			if playURL == "<nil>" { playURL = "" }
+			if vodID > 0 {
+				if db, err := service.GetDB(); err == nil && db != nil {
+					_, _ = db.Model(config.GetInstance().Database.Prefix+"idsapp_watch_room").Where("id", c.roomID).Update(g.Map{
+						"vod_id": vodID, "vod_name": vodName, "play_url": playURL, "episode_index": episodeIndex, "update_time": time.Now().Unix(),
+					})
+				}
+			}
+			seq := GetWatchRoomHub().nextSeq(c.roomID)
+			changeMsg := g.Map{
+				"type": "change", "vod_id": vodID, "vod_name": vodName, "play_url": playURL,
+				"episode_index": episodeIndex, "user_id": c.userID, "user_name": c.userName,
+				"seq": seq, "server_ts": time.Now().UnixMilli(), "timestamp": time.Now().Unix(),
+			}
+			GetWatchRoomHub().setLastSync(c.roomID, g.Map{"type":"sync","action":"pause","time":0,"seq":seq,"server_ts":time.Now().UnixMilli(),"timestamp":time.Now().Unix()})
+			GetWatchRoomHub().broadcastToRoom(c.roomID, changeMsg)
 		case "ping":
-			// Keepalive ping - respond with pong
-			data, _ := json.Marshal(g.Map{"type": "pong"})
+			data, _ := json.Marshal(g.Map{"type": "pong", "server_ts": time.Now().UnixMilli()})
 			select {
 			case <-c.done:
 				return
-			case c.send <- data:
+			case c.send <- append(data, '\n'):
 			default:
 			}
 		}
 	}
 }
 
-// writePump pumps messages from the hub to the WebSocket connection.
 func (c *watchRoomClient) writePump() {
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(20 * time.Second)
 	defer func() {
 		ticker.Stop()
-		c.conn.Close()
+		_ = c.conn.Close()
 	}()
 	for {
 		select {
 		case <-c.done:
 			return
 		case message := <-c.send:
-			c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
+			_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if _, err := c.conn.Write(message); err != nil {
 				return
 			}
 		case <-ticker.C:
-			c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+			// TCP keepalive: send app-level ping
+			ping, _ := json.Marshal(g.Map{"type": "ping", "server_ts": time.Now().UnixMilli()})
+			_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if _, err := c.conn.Write(append(ping, '\n')); err != nil {
 				return
 			}
 		}
 	}
 }
 
-var watchUpgrader = websocket.Upgrader{
-	ReadBufferSize:  4096,
-	WriteBufferSize: 4096,
-	CheckOrigin: func(r *http.Request) bool {
-		origin := strings.TrimSpace(r.Header.Get("Origin"))
-		if origin == "" {
-			// Native APP WebSocket clients do not send an Origin header.
-			return true
-		}
-		u, err := url.Parse(origin)
-		if err != nil {
-			return false
-		}
-		host := strings.ToLower(strings.TrimSpace(r.Host))
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		originHost := strings.ToLower(u.Hostname())
-		if originHost != "" && originHost == host {
-			return true
-		}
-		origins := os.Getenv("MACCMS_WS_ORIGINS")
-		if configured := config.GetInstance().WSOriginAllowlist(); configured != "" {
-			origins += "," + configured
-		}
-		for _, allowed := range strings.Split(origins, ",") {
-			if strings.TrimSpace(allowed) != "" && originHost == strings.ToLower(strings.TrimSpace(allowed)) {
-				return true
-			}
-		}
-		return false
-	},
+func sendTCPError(conn net.Conn, msg string) {
+	data, _ := json.Marshal(g.Map{"type": "error", "msg": msg})
+	_, _ = conn.Write(append(data, '\n'))
+	_ = conn.Close()
 }
 
-// HandleWatchRoomWS handles the WebSocket connection for a watch room.
-func HandleWatchRoomWS(r *ghttp.Request) {
-	roomID := r.Get("room_id").Int()
-	userName := r.Get("user_name").String()
-
-	if roomID == 0 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间ID不能为空"})
+func handleWatchRoomTCPConn(conn net.Conn) {
+	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
+	reader := bufio.NewReader(conn)
+	line, err := reader.ReadBytes('\n')
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
+	var auth map[string]interface{}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(line))), &auth); err != nil {
+		sendTCPError(conn, "认证消息格式错误")
+		return
+	}
+	if t, _ := auth["type"].(string); t != "auth" {
+		sendTCPError(conn, "请先发送认证消息")
 		return
 	}
 
-	// WebSocket handshakes carry the APP token in the query string because
-	// browsers cannot set custom headers on a WebSocket upgrade.
-	userID := validateAppToken(strings.TrimSpace(r.Get("token").String()))
+	roomID := intFromAny(auth["room_id"])
+	token := strings.TrimSpace(fmt.Sprint(auth["token"]))
+	userName := strings.TrimSpace(fmt.Sprint(auth["user_name"]))
+	password := strings.TrimSpace(fmt.Sprint(auth["password"]))
+	if userName == "<nil>" {
+		userName = ""
+	}
+	if password == "<nil>" {
+		password = ""
+	}
+
+	if roomID <= 0 {
+		sendTCPError(conn, "房间ID不能为空")
+		return
+	}
+	userID := validateAppToken(token)
 	if userID == 0 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "未登录"})
+		sendTCPError(conn, "未登录")
 		return
 	}
 
-	// Reject connections to rooms that no longer exist or were closed.
 	db, err := service.GetDB()
 	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		sendTCPError(conn, "数据库连接失败")
 		return
 	}
-	record, err := db.Model("idsapp_watch_room").Where("id", roomID).One()
+	record, err := db.Model(config.GetInstance().Database.Prefix + "idsapp_watch_room").Where("id", roomID).One()
 	if err != nil || record == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间不存在"})
+		sendTCPError(conn, "房间不存在")
 		return
 	}
 	if record["status"].Int() == 0 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间已关闭"})
-		return
+		if record["creator_id"].Int() == userID || GetWatchRoomHub().HasAccess(roomID, userID) {
+			_, _ = db.Model(config.GetInstance().Database.Prefix+"idsapp_watch_room").Where("id", roomID).Update(g.Map{
+				"status":      1,
+				"update_time": time.Now().Unix(),
+			})
+		} else {
+			sendTCPError(conn, "房间已关闭")
+			return
+		}
 	}
 
-	// Password rooms require either a prior successful JoinRoom grant or the
-	// matching password in the handshake. Otherwise /watch/list + /watch/ws
-	// would bypass the password check in JoinRoom.
 	hub := GetWatchRoomHub()
-	if !watchRoomPasswordMatches(record["password"].String(), strings.TrimSpace(r.Get("password").String())) &&
-		!hub.HasAccess(roomID, userID) {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间密码错误或未加入房间"})
+	isCreator := record["creator_id"].Int() == userID
+	if !isCreator && !watchRoomPasswordMatches(record["password"].String(), password) && !hub.HasAccess(roomID, userID) {
+		sendTCPError(conn, "房间密码错误或未加入房间")
 		return
 	}
 	maxUsers := record["max_users"].Int()
 	if maxUsers > 0 && hub.GetRoomOnlineCount(roomID) >= maxUsers {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间已满"})
+		sendTCPError(conn, "房间已满")
 		return
 	}
-
-	// Upgrade to WebSocket using gorilla/websocket
-	ws, err := watchUpgrader.Upgrade(r.Response.Writer, r.Request, nil)
-	if err != nil {
-		g.Log().Errorf(r.GetCtx(), "[WatchRoom] websocket upgrade failed: %v", err)
-		return
-	}
-	defer ws.Close()
 
 	client := &watchRoomClient{
-		conn:     ws,
-		roomID:   roomID,
-		userID:   userID,
-		userName: userName,
-		send:     make(chan []byte, 256),
-		done:     make(chan struct{}),
+		conn:      conn,
+		roomID:    roomID,
+		userID:    userID,
+		userName:  userName,
+		isCreator: isCreator,
+		send:      make(chan []byte, 256),
+		done:      make(chan struct{}),
+	}
+	hub.register(client)
+
+	welcome, _ := json.Marshal(g.Map{
+		"type":        "welcome",
+		"room_id":     roomID,
+		"user_id":     userID,
+		"user_name":   userName,
+		"is_creator":  isCreator,
+		"online_count": hub.GetRoomOnlineCount(roomID),
+		"server_time": time.Now().UnixMilli(),
+		"timestamp":   time.Now().Unix(),
+	})
+	_, _ = conn.Write(append(welcome, '\n'))
+	if snap := hub.getSnapshot(roomID); len(snap) > 0 {
+		snapMsg := g.Map{"type": "snapshot"}
+		for k, v := range snap {
+			if k == "type" {
+				continue
+			}
+			snapMsg[k] = v
+		}
+		data, _ := json.Marshal(snapMsg)
+		_, _ = conn.Write(append(data, '\n'))
 	}
 
-	GetWatchRoomHub().register(client)
-
-	// Send welcome message with room info
-	welcome, _ := json.Marshal(g.Map{
-		"type":      "welcome",
-		"room_id":   roomID,
-		"user_name": userName,
-		"timestamp": time.Now().Unix(),
-	})
-	ws.WriteMessage(websocket.TextMessage, welcome)
-
-	// Start read and write pumps
 	go client.writePump()
-	client.readPump()
+	client.readPumpWithReader(reader)
+}
+
+func (c *watchRoomClient) readPumpWithReader(reader *bufio.Reader) {
+	defer func() {
+		GetWatchRoomHub().unregister(c)
+		_ = c.conn.Close()
+	}()
+	for {
+		_ = c.conn.SetReadDeadline(time.Now().Add(120 * time.Second))
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		line = []byte(strings.TrimSpace(string(line)))
+		if len(line) == 0 {
+			continue
+		}
+		var msg map[string]interface{}
+		if err := json.Unmarshal(line, &msg); err != nil {
+			continue
+		}
+		msgType, _ := msg["type"].(string)
+		switch msgType {
+		case "sync":
+			// 仅房主的播放进度作为权威同步源
+			if !c.isCreator {
+				continue
+			}
+			seq := GetWatchRoomHub().nextSeq(c.roomID)
+			syncMsg := g.Map{
+				"type":      "sync",
+				"action":    msg["action"],
+				"time":      msg["time"],
+				"user_id":   c.userID,
+				"user_name": c.userName,
+				"seq":       seq,
+				"server_ts": time.Now().UnixMilli(),
+				"timestamp": time.Now().Unix(),
+			}
+			GetWatchRoomHub().setLastSync(c.roomID, syncMsg)
+			GetWatchRoomHub().broadcastExcept(c, syncMsg)
+		case "chat":
+			msgText, _ := msg["message"].(string)
+			if containsChatLink(msgText) {
+				errMsg, _ := json.Marshal(g.Map{"type": "error", "msg": "聊天消息不允许发送网页链接"})
+				select {
+				case <-c.done:
+					return
+				case c.send <- append(errMsg, '\n'):
+				default:
+				}
+				continue
+			}
+			seq := GetWatchRoomHub().nextSeq(c.roomID)
+			chatMsg := g.Map{
+				"type":      "chat",
+				"user_id":   c.userID,
+				"user_name": c.userName,
+				"message":   msgText,
+				"seq":       seq,
+				"server_ts": time.Now().UnixMilli(),
+				"timestamp": time.Now().Unix(),
+			}
+			GetWatchRoomHub().broadcastToRoom(c.roomID, chatMsg)
+		case "change":
+			if !c.isCreator {
+				continue
+			}
+			vodID := intFromAny(msg["vod_id"])
+			vodName := strings.TrimSpace(fmt.Sprint(msg["vod_name"]))
+			playURL := strings.TrimSpace(fmt.Sprint(msg["play_url"]))
+			episodeIndex := intFromAny(msg["episode_index"])
+			if vodName == "<nil>" { vodName = "" }
+			if playURL == "<nil>" { playURL = "" }
+			if vodID > 0 {
+				if db, err := service.GetDB(); err == nil && db != nil {
+					_, _ = db.Model(config.GetInstance().Database.Prefix+"idsapp_watch_room").Where("id", c.roomID).Update(g.Map{
+						"vod_id": vodID, "vod_name": vodName, "play_url": playURL, "episode_index": episodeIndex, "update_time": time.Now().Unix(),
+					})
+				}
+			}
+			seq := GetWatchRoomHub().nextSeq(c.roomID)
+			changeMsg := g.Map{
+				"type": "change", "vod_id": vodID, "vod_name": vodName, "play_url": playURL,
+				"episode_index": episodeIndex, "user_id": c.userID, "user_name": c.userName,
+				"seq": seq, "server_ts": time.Now().UnixMilli(), "timestamp": time.Now().Unix(),
+			}
+			GetWatchRoomHub().setLastSync(c.roomID, g.Map{"type":"sync","action":"pause","time":0,"seq":seq,"server_ts":time.Now().UnixMilli(),"timestamp":time.Now().Unix()})
+			GetWatchRoomHub().broadcastToRoom(c.roomID, changeMsg)
+		case "ping":
+			data, _ := json.Marshal(g.Map{"type": "pong", "server_ts": time.Now().UnixMilli()})
+			select {
+			case <-c.done:
+				return
+			case c.send <- append(data, '\n'):
+			default:
+			}
+		case "pong":
+			// client response to server ping - ignore
+		}
+	}
+}
+
+// watchMuxListener wraps a real listener and dispatches connections:
+// JSON-first-byte connections go to the watch-together TCP handler;
+// everything else is forwarded to the HTTP listener channel.
+type watchMuxListener struct {
+	ln       net.Listener
+	httpCh   chan net.Conn
+	closeCh  chan struct{}
+	once     sync.Once
+}
+
+type peekConn struct {
+	net.Conn
+	reader *bufio.Reader
+}
+
+func (c *peekConn) Read(p []byte) (int, error) {
+	return c.reader.Read(p)
+}
+
+func NewWatchMuxListener(ln net.Listener) net.Listener {
+	m := &watchMuxListener{
+		ln:      ln,
+		httpCh:  make(chan net.Conn, 256),
+		closeCh: make(chan struct{}),
+	}
+	go m.serve()
+	return m
+}
+
+func (m *watchMuxListener) serve() {
+	for {
+		conn, err := m.ln.Accept()
+		if err != nil {
+			select {
+			case <-m.closeCh:
+				return
+			default:
+			}
+			g.Log().Errorf(nil, "[WatchRoom] mux accept error: %v", err)
+			continue
+		}
+		go m.dispatch(conn)
+	}
+}
+
+func (m *watchMuxListener) dispatch(conn net.Conn) {
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	br := bufio.NewReader(conn)
+	b, err := br.Peek(1)
+	_ = conn.SetReadDeadline(time.Time{})
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
+	pc := &peekConn{Conn: conn, reader: br}
+	// Watch-together TCP protocol starts with JSON object '{'
+	if len(b) > 0 && b[0] == '{' {
+		go handleWatchRoomTCPConn(pc)
+		return
+	}
+	select {
+	case m.httpCh <- pc:
+	case <-m.closeCh:
+		_ = pc.Close()
+	}
+}
+
+func (m *watchMuxListener) Accept() (net.Conn, error) {
+	select {
+	case c, ok := <-m.httpCh:
+		if !ok {
+			return nil, net.ErrClosed
+		}
+		return c, nil
+	case <-m.closeCh:
+		return nil, net.ErrClosed
+	}
+}
+
+func (m *watchMuxListener) Close() error {
+	var err error
+	m.once.Do(func() {
+		close(m.closeCh)
+		err = m.ln.Close()
+	})
+	return err
+}
+
+func (m *watchMuxListener) Addr() net.Addr { return m.ln.Addr() }
+
+// StartWatchRoomTCPServer is deprecated: watch TCP is now multiplexed on the main HTTP port.
+func StartWatchRoomTCPServer(port int) error { return nil }
+
+func intFromAny(v interface{}) int {
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case json.Number:
+		i, _ := n.Int64()
+		return int(i)
+	case string:
+		var x int
+		_, _ = fmt.Sscanf(strings.TrimSpace(n), "%d", &x)
+		return x
+	default:
+		return 0
+	}
 }
 
 // updateRoomOnlineCount updates the current_users field in the database.
-// 最后一个连接断开时自动解散房间，避免空房间一直留在列表里。
 func updateRoomOnlineCount(roomID int, count int) {
 	db, err := service.GetDB()
 	if err != nil || db == nil {
@@ -427,9 +777,13 @@ func updateRoomOnlineCount(roomID int, count int) {
 		"current_users": count,
 		"update_time":   time.Now().Unix(),
 	}
-	// 写回期间可能有人重新进入；以 Hub 实时人数为准，避免误关。
-	if count <= 0 && GetWatchRoomHub().GetRoomOnlineCount(roomID) == 0 {
-		updates["status"] = 0
-	}
-	db.Model("idsapp_watch_room").Where("id", roomID).Update(updates)
+	_ = count
+	_, _ = db.Model(config.GetInstance().Database.Prefix + "idsapp_watch_room").Where("id", roomID).Update(updates)
+}
+
+// HandleWatchRoomWS is kept as a compatibility stub; watch-together now uses raw TCP.
+// The HTTP route is removed; this function should not be called.
+func HandleWatchRoomWS(r *ghttp.Request) {
+	r.Response.WriteStatus(410)
+	r.Response.WriteJson(g.Map{"code": 0, "msg": "一起看已改用TCP连接，请更新客户端"})
 }

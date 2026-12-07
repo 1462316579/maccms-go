@@ -18,6 +18,10 @@
 .status-dot.online { background: #5FB878; }
 .status-dot.offline { background: #FF5722; }
 .status-dot.unknown { background: #FFB800; }
+.resource-card.is-disabled { background: #fafafa; }
+.resource-card.is-disabled .name { color: #999; }
+.resource-card .health { font-size: 12px; margin-bottom: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.resource-card .health .reason { color: #FF5722; word-break: break-all; }
 </style>
 
 <div class="page-container p10">
@@ -35,22 +39,34 @@
             <a href="{{url "resource_hub/multiCollect"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe857;</i> {{lang "admin/resourcehub/btn_multi_collect"}}</a>
             <a href="{{url "data_replace/index"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe642;</i> {{lang "admin/resourcehub/btn_data_replace"}}</a>
             <a href="{{url "batch_player/index"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe6ed;</i> {{lang "admin/resourcehub/btn_batch_player"}}</a>
+            <a href="{{url "collect/healthlog"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe60e;</i> {{lang "admin/collect_health/log_title"}}</a>
             <button type="button" class="layui-btn layui-btn-warm" id="btnCleanDupTypes"><i class="layui-icon">&#xe640;</i> {{lang "admin/resourcehub/btn_clean_dup_types"}}</button>
         </div>
     </div>
 
-    {{range $zone_key, $zone := .sites}}
+    {{range $zone := .sites}}
+    {{$zone_key := index $zone "key"}}
     <div class="resource-zone">
         <h3>{{index $zone "title"}}</h3>
         <div class="resource-grid">
-            {{range $site_idx, $site := .zone.sites}}
-            <div class="resource-card" data-url="{{index $site "url"}}" data-type="{{index $site "type"}}" data-mid="{{index $site "mid"}}" data-name="{{index $site "name"}}">
+            {{range $site_idx, $site := (index $zone "sites")}}
+            {{$health := index $site "health"}}
+            <div class="resource-card{{if and $health (ne (toString (index $health "status")) "1")}} is-disabled{{end}}" data-url="{{index $site "url"}}" data-type="{{index $site "type"}}" data-mid="{{index $site "mid"}}" data-name="{{index $site "name"}}">
                 <div class="name">
                     <span class="status-dot unknown" id="status_{{$zone_key}}_{{$site_idx}}"></span>
                     {{index $site "name"}}
                 </div>
                 <div class="url">{{index $site "url"}}</div>
                 <div class="desc">{{index $site "desc"}}</div>
+                <div class="health">
+                    {{if and $health (ne (toString (index $health "status")) "1")}}
+                    <a class="layui-badge" href="{{url "collect/healthlog"}}?key={{index $site "health_key"}}">{{lang "admin/collect_health/st_disabled"}}{{if eq (toString (index $health "disabled_by")) "auto"}}({{lang "admin/collect_health/by_auto"}}){{end}}</a>
+                    <span class="reason">{{index $health "reason"}}</span>
+                    {{else}}
+                    <a class="layui-badge layui-bg-green" href="{{url "collect/healthlog"}}?key={{index $site "health_key"}}">{{lang "admin/collect_health/st_enabled"}}</a>
+                    {{end}}
+                    {{if and $health (index $health "last_check")}}<span style="color:#999">{{lang "admin/collect_health/last_check"}}：{{index $health "last_check"}}</span>{{end}}
+                </div>
                 <div class="actions">
                     <button class="layui-btn layui-btn-xs layui-btn-normal btn-check" data-url="{{index $site "url"}}" data-status-id="status_{{$zone_key}}_{{$site_idx}}">{{lang "admin/resourcehub/btn_check"}}</button>
                     <button class="layui-btn layui-btn-xs btn-quick-collect" data-url="{{index $site "url"}}" data-type="{{index $site "type"}}" data-mid="{{index $site "mid"}}" data-name="{{index $site "name"}}">{{lang "admin/resourcehub/btn_enter"}}</button>
@@ -58,14 +74,19 @@
                     <button class="layui-btn layui-btn-xs layui-btn-danger btn-auto-bindplayer" data-url="{{index $site "url"}}" data-type="{{index $site "type"}}" data-name="{{index $site "name"}}">{{lang "admin/resourcehub/btn_auto_config"}}</button>
                     <button class="layui-btn layui-btn-xs layui-btn-primary btn-add-collect" data-url="{{index $site "url"}}" data-type="{{index $site "type"}}" data-mid="{{index $site "mid"}}" data-name="{{index $site "name"}}">{{lang "admin/resourcehub/btn_add_collect"}}</button>
                     <button class="layui-btn layui-btn-xs layui-btn-primary btn-add-timming" data-url="{{index $site "url"}}" data-type="{{index $site "type"}}" data-mid="{{index $site "mid"}}" data-name="{{index $site "name"}}">{{lang "admin/resourcehub/btn_add_timming"}}</button>
-                    {{if eq $zone_key "custom"}}
-                    <button class="layui-btn layui-btn-xs layui-btn-danger btn-del-custom" data-index="{{.site_idx}}">{{lang "admin/resourcehub/confirm_delete"}}</button>
+                    {{if and $health (ne (toString (index $health "status")) "1")}}
+                    <button class="layui-btn layui-btn-xs layui-btn-normal j-health-toggle" data-url="{{index $site "url"}}" data-name="{{index $site "name"}}" data-source="hub" data-status="1">{{lang "admin/collect_health/btn_enable"}}</button>
+                    {{else}}
+                    <button class="layui-btn layui-btn-xs layui-btn-primary j-health-toggle" data-url="{{index $site "url"}}" data-name="{{index $site "name"}}" data-source="hub" data-status="0">{{lang "admin/collect_health/btn_disable"}}</button>
+                    {{end}}
+                    {{if eq (toString $zone_key) "custom"}}
+                    <button class="layui-btn layui-btn-xs layui-btn-danger btn-del-custom" data-index="{{$site_idx}}" data-url="{{index $site "url"}}">{{lang "admin/resourcehub/confirm_delete"}}</button>
                     {{end}}
                 </div>
             </div>
             {{end}}
 
-            {{if eq $zone_key "custom"}}
+            {{if eq (toString $zone_key) "custom"}}
             <div class="add-site-box" id="addCustomSite">
                 <i class="layui-icon" style="font-size:30px;color:#999;">&#xe654;</i>
                 <p style="color:#999;margin-top:5px;">{{lang "admin/resourcehub/btn_add_custom"}}</p>
@@ -74,11 +95,23 @@
         </div>
     </div>
     {{end}}
+
+    {{if not .sites}}
+    <div class="resource-zone">
+        <h3>自定义资源站</h3>
+        <div class="resource-grid">
+            <div class="add-site-box" id="addCustomSite">
+                <i class="layui-icon" style="font-size:30px;color:#999;">&#xe654;</i>
+                <p style="color:#999;margin-top:5px;">{{lang "admin/resourcehub/btn_add_custom"}}</p>
+            </div>
+        </div>
+    </div>
+    {{end}}
 </div>
 
 {{template "admin/public/foot.html" .}}
 <script type="text/javascript">
-var RH_TOKEN = '{{.Request.token}}';
+var RH_TOKEN = '';
 var RH_URLS = {
     check: '{{url "resource_hub/check"}}',
     quickCollect: '{{url "resource_hub/quickCollect"}}',
@@ -94,75 +127,40 @@ var RH_URLS = {
     previewDupTypes: '{{url "resource_hub/previewDuplicateTypes"}}'
 };
 var RH_LANG = {
-    checking: '{{lang "admin/resourcehub/checking"}}',
-    btn_check: '{{lang "admin/resourcehub/btn_check"}}',
-    no_dup_types: '{{lang "admin/resourcehub/no_dup_types"}}',
-    dup_select_hint: '{{lang "admin/resourcehub/dup_select_hint"}}',
-    col_keep: '{{lang "admin/resourcehub/col_keep"}}',
-    col_ref_count: '{{lang "admin/resourcehub/col_ref_count"}}',
-    col_child_count: '{{lang "admin/resourcehub/col_child_count"}}',
-    col_maintained: '{{lang "admin/resourcehub/col_maintained"}}',
-    type_group: '{{lang "admin/resourcehub/type_group"}}',
-    dup_preview_title: '{{lang "admin/resourcehub/dup_preview_title"}}',
-    btn_confirm_clean: '{{lang "admin/resourcehub/btn_confirm_clean"}}',
-    no_items_to_clean: '{{lang "admin/resourcehub/no_items_to_clean"}}',
-    confirm_delete_dup: '{{lang "admin/resourcehub/confirm_delete_dup"}}',
-    btn_select_all: '{{lang "admin/resourcehub/btn_select_all"}}',
-    btn_select_none: '{{lang "admin/resourcehub/btn_select_none"}}',
-    type_exists: '{{lang "admin/resourcehub/type_exists"}}',
-    btn_confirm_sync: '{{lang "admin/resourcehub/btn_confirm_sync"}}',
-    sync_type_title: '{{lang "admin/resourcehub/sync_type_title"}}',
-    select_at_least_one: '{{lang "admin/resourcehub/select_at_least_one"}}',
-    confirm_auto_config: '{{lang "admin/resourcehub/confirm_auto_config"}}',
-    auto_config_result: '{{lang "admin/resourcehub/auto_config_result"}}',
-    add_timming_title: '{{lang "admin/resourcehub/add_timming_title"}}',
-    add_timming_tip: '{{lang "admin/resourcehub/add_timming_tip"}}',
-    collect_range: '{{lang "admin/resourcehub/collect_range"}}',
-    hours_2: '{{lang "admin/resourcehub/hours_2"}}',
-    hours_12: '{{lang "admin/resourcehub/hours_12"}}',
-    hours_24: '{{lang "admin/resourcehub/hours_24"}}',
-    hours_48: '{{lang "admin/resourcehub/hours_48"}}',
-    hours_week: '{{lang "admin/resourcehub/hours_week"}}',
-    hours_all: '{{lang "admin/resourcehub/hours_all"}}',
-    btn_confirm_add: '{{lang "admin/resourcehub/btn_confirm_add"}}',
-    add_custom_title: '{{lang "admin/resourcehub/add_custom_title"}}',
-    site_name: '{{lang "admin/resourcehub/site_name"}}',
-    site_url: '{{lang "admin/resourcehub/site_url"}}',
-    site_type: '{{lang "admin/resourcehub/site_type"}}',
-    site_mid: '{{lang "admin/resourcehub/site_mid"}}',
-    site_remark: '{{lang "admin/resourcehub/site_remark"}}',
-    fill_complete: '{{lang "admin/resourcehub/fill_complete"}}',
-    confirm_delete: '{{lang "admin/resourcehub/confirm_delete"}}',
-    entering: '{{lang "admin/resourcehub/entering"}}',
-    processing: '{{lang "admin/resourcehub/processing"}}',
-    request_fail: '{{lang "admin/resourcehub/request_fail"}}'
+    checking: '检测中...', btn_check: '检测', no_dup_types: '未发现重复分类',
+    dup_select_hint: '请选择每组保留的分类', col_keep: '保留', col_ref_count: '引用数', col_child_count: '子类数', col_maintained: '已维护',
+    type_group: '分类组', dup_preview_title: '重复分类预览', btn_confirm_clean: '确认清理', no_items_to_clean: '没有可清理项',
+    confirm_delete_dup: '确认删除 %d 个重复分类？', btn_select_all: '全选', btn_select_none: '全不选',
+    type_exists: '已存在', btn_confirm_sync: '确认同步', sync_type_title: '同步分类', select_at_least_one: '请至少选择一项',
+    confirm_auto_config: '确认自动配置？', auto_config_result: '自动配置结果', add_timming_title: '添加定时任务',
+    add_timming_tip: '将添加定时采集任务', collect_range: '采集范围', hours_2: '2小时', hours_12: '12小时', hours_24: '24小时',
+    hours_48: '48小时', hours_week: '本周', hours_all: '全部', btn_confirm_add: '确认添加', add_custom_title: '添加自定义资源站',
+    site_name: '名称', site_url: '接口地址', site_type: '接口类型', site_mid: '资源类型', site_remark: '备注', fill_complete: '请填写完整',
+    confirm_delete: '确认删除？', entering: '进入中...', processing: '处理中...', request_fail: '请求失败'
 };
 </script>
-<script type="text/javascript" src="/static/js/resourcehub.js?v="></script>
+<script type="text/javascript">
+var CH_TOGGLE_URL = '{{url "collect/healthtoggle"}}';
+var CH_LANG = {confirm_disable: '{{lang "admin/collect_health/confirm_disable"}}', confirm_enable: '{{lang "admin/collect_health/confirm_enable"}}'};
+</script>
+<script type="text/javascript" src="/static/js/collect_health.js?v={{.MAC_VERSION}}"></script>
+<script type="text/javascript" src="/static/js/resourcehub.js?v={{.MAC_VERSION}}"></script>
 <script type="text/javascript">
 layui.use(['jquery','layer'], function(){
-    var $ = layui.jquery, layer = layui.layer;
-
-    // 清理重复分类（两步式：先预览再确认）
+    var $ = layui.jquery || jQuery, layer = layui.layer;
     $('#btnCleanDupTypes').on('click', function(){
         var loading = layer.load(1);
         $.get(RH_URLS.previewDupTypes, {}, function(res){
             layer.close(loading);
-            if(res.code != 1){ layer.msg(res.msg, {icon:2}); return; }
-            if(!res.data || res.data.length == 0){
-                layer.msg(RH_LANG.no_dup_types, {icon:1});
-                return;
-            }
-
-            // 构建预览表格
+            if(res.code != 1){ layer.msg(res.msg || RH_LANG.request_fail, {icon:2}); return; }
+            if(!res.data || res.data.length == 0){ layer.msg(RH_LANG.no_dup_types, {icon:1}); return; }
             var html = '<div style="padding:15px;max-height:500px;overflow-y:auto;">';
             html += '<p style="color:#FF5722;margin-bottom:10px;">⚠️ ' + RH_LANG.dup_select_hint + '</p>';
-            html += '<table class="layui-table" lay-size="sm"><thead><tr><th>'+RH_LANG.col_keep+'</th><th>ID</th><th>{{lang "name"}}</th><th>'+RH_LANG.col_ref_count+'</th><th>'+RH_LANG.col_child_count+'</th><th>'+RH_LANG.col_maintained+'</th></tr></thead><tbody>';
-
+            html += '<table class="layui-table" lay-size="sm"><thead><tr><th>'+RH_LANG.col_keep+'</th><th>ID</th><th>名称</th><th>'+RH_LANG.col_ref_count+'</th><th>'+RH_LANG.col_child_count+'</th><th>'+RH_LANG.col_maintained+'</th></tr></thead><tbody>';
             var groups = res.data;
             for(var g=0; g<groups.length; g++){
                 var group = groups[g];
-                html += '<tr style="background:#f8f8f8;"><td colspan="6"><b>'+RH_LANG.type_group+': '+group.type_name+'</b> (pid:'+group.type_pid+', mid:'+group.type_mid+')</td></tr>';
+                html += '<tr style="background:#f8f8f8;"><td colspan="6"><b>'+RH_LANG.type_group+': '+(group.type_name||'')+'</b> (pid:'+(group.type_pid||0)+', mid:'+(group.type_mid||0)+')</td></tr>';
                 for(var i=0; i<group.items.length; i++){
                     var item = group.items[i];
                     var isRecommend = (item.type_id == group.recommended_keep);
@@ -170,21 +168,18 @@ layui.use(['jquery','layer'], function(){
                     html += '<tr>';
                     html += '<td><input type="radio" name="keep_'+g+'" value="'+item.type_id+'" '+checked+'></td>';
                     html += '<td>'+item.type_id+'</td>';
-                    html += '<td>'+item.type_name+(isRecommend?' ★':'')+'</td>';
-                    html += '<td>'+item.vod_count+'</td>';
-                    html += '<td>'+item.child_count+'</td>';
+                    html += '<td>'+(item.type_name||'')+(isRecommend?' ★':'')+'</td>';
+                    html += '<td>'+(item.vod_count||0)+'</td>';
+                    html += '<td>'+(item.child_count||0)+'</td>';
                     html += '<td>'+(item.maintained?'<span style="color:green;">✓</span>':'')+'</td>';
                     html += '</tr>';
                 }
             }
             html += '</tbody></table></div>';
-
             layer.open({
                 type: 1, title: RH_LANG.dup_preview_title, area: ['700px', '600px'],
-                content: html,
-                btn: [RH_LANG.btn_confirm_clean, ''],
+                content: html, btn: [RH_LANG.btn_confirm_clean, '取消'],
                 yes: function(index){
-                    // 收集用户选择
                     var actions = [];
                     for(var g=0; g<groups.length; g++){
                         var keepId = parseInt($('input[name="keep_'+g+'"]:checked').val());
@@ -194,37 +189,21 @@ layui.use(['jquery','layer'], function(){
                             var tid = groups[g].items[i].type_id;
                             if(tid != keepId) deleteIds.push(tid);
                         }
-                        if(deleteIds.length > 0){
-                            actions.push({keep_id: keepId, delete_ids: deleteIds});
-                        }
+                        if(deleteIds.length > 0){ actions.push({keep_id: keepId, delete_ids: deleteIds}); }
                     }
-                    if(actions.length == 0){
-                        layer.msg(RH_LANG.no_items_to_clean);
-                        return;
-                    }
-
-                    var totalDel = 0;
-                    actions.forEach(function(a){ totalDel += a.delete_ids.length; });
-
+                    if(actions.length == 0){ layer.msg(RH_LANG.no_items_to_clean); return; }
+                    var totalDel = 0; actions.forEach(function(a){ totalDel += a.delete_ids.length; });
                     layer.confirm(RH_LANG.confirm_delete_dup.replace('%d', totalDel), {icon:3}, function(idx2){
-                        layer.close(idx2);
-                        layer.close(index);
+                        layer.close(idx2); layer.close(index);
                         var loading2 = layer.load(1);
-                        $.ajax({
-                            url: RH_URLS.cleanDupTypes,
-                            type: 'POST',
-                            contentType: 'application/json',
-                            data: JSON.stringify({actions: actions}),
-                            dataType: 'json',
-                            success: function(res2){
-                                layer.close(loading2);
-                                layer.alert(res2.msg, {icon: res2.code==1?1:2});
-                            }
+                        $.ajax({url: RH_URLS.cleanDupTypes, type: 'POST', contentType: 'application/json', data: JSON.stringify({actions: actions}), dataType:'json',
+                            success: function(res2){ layer.close(loading2); layer.alert(res2.msg || '', {icon: res2.code==1?1:2}); },
+                            error: function(){ layer.close(loading2); layer.msg(RH_LANG.request_fail,{icon:2}); }
                         });
                     });
                 }
             });
-        }, 'json');
+        }, 'json').fail(function(){ layer.close(loading); layer.msg(RH_LANG.request_fail,{icon:2}); });
     });
 });
 </script>

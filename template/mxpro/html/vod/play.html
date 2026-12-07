@@ -1,0 +1,21 @@
+{{template "public/head" .}}
+<div class="play-heading"><h1>{{.vod.vod_name}}{{if .current_name}} - {{.current_name}}{{end}}</h1></div>
+<div class="player-wrap" style="width:100%;aspect-ratio:16/9;background:#000">
+  <iframe id="mac-play-frame" src="/player?id={{.vod.vod_id}}&sid={{.sid}}&nid={{.nid}}" style="width:100%;height:100%;border:0" allowfullscreen scrolling="no"></iframe>
+</div>
+{{ads "ads-play"}}
+{{if .play_list}}
+<div class="play-sources">
+  {{range $sid, $src := .play_list}}
+  <div class="play-source">
+    <div class="play-source-title">{{index $src "from"}}</div>
+    <div class="play-episodes">
+      {{range $nid, $ep := index $src "episodes"}}
+      <a class="episode{{if and (eq (add $sid 1) $.current_sid) (eq (add $nid 1) $.current_nid)}} active{{end}}" href="/vod/play/{{$.vod.vod_id}}?sid={{add $sid 1}}&nid={{add $nid 1}}">{{index $ep "name"}}</a>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{template "public/foot" .}}

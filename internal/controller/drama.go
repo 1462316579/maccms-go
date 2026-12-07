@@ -60,7 +60,7 @@ func (c *DramaController) Index(r *ghttp.Request) {
 
 		// 无地址短剧: vod_play_from 为空（表示没有播放线路）
 		if urlFilter == "1" {
-			model = model.Where("(vod_play_from = '' OR vod_play_from IS NULL)")
+			model = applyNoAddressFilter(model, "vod_play_from", "vod_play_url")
 		}
 
 		// 需积分短剧
@@ -82,7 +82,7 @@ func (c *DramaController) Index(r *ghttp.Request) {
 		}
 
 		if typeID > 0 {
-			model = model.Where("type_id", typeID)
+			model = model.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 		}
 		if wd != "" {
 			model = model.WhereLike("vod_name", "%"+wd+"%")
@@ -101,12 +101,25 @@ func (c *DramaController) Index(r *ghttp.Request) {
 		offset := (page - 1) * limit
 		records, _ := model.OrderDesc("vod_time").Limit(limit).Offset(offset).All()
 
+		// Load type names for display (drama mid=13 only).
+		typeNameMap := make(map[string]string)
+		typeRecords, _ := db.Model(typeTableByMid(13)).All()
+		for _, tr := range typeRecords {
+			id := tr["type_id"].String()
+			name := tr["type_name"].String()
+			if id != "" && name != "" {
+				typeNameMap[id] = name
+			}
+		}
+
 		for _, record := range records {
+			typeIDStr := record["type_id"].String()
 			item := g.Map{
 				"vod_id":      record["vod_id"].String(),
 				"vod_name":    record["vod_name"].String(),
 				"vod_sub":     record["vod_sub"].String(),
-				"type_id":     record["type_id"].String(),
+				"type_id":     typeIDStr,
+				"type_name":   typeNameMap[typeIDStr],
 				"vod_pic":     record["vod_pic"].String(),
 				"vod_hits":    record["vod_hits"].String(),
 				"vod_score":   record["vod_score"].String(),
@@ -246,9 +259,7 @@ func getDramaTypeTree() []g.Map {
 	if err != nil || db == nil {
 		return result
 	}
-	cfg := config.GetInstance()
-	records, _ := db.Model(cfg.Database.Prefix+"type").
-		Where("type_mid", 13).
+	records, _ := db.Model(typeTableByMid(13)).
 		OrderAsc("type_sort").
 		OrderAsc("type_id").
 		All()
@@ -334,9 +345,22 @@ func (c *DramaController) Info(r *ghttp.Request) {
 		}
 	}
 
-	// Parse play/down lists from JSON stored in *_from fields
-	vodPlayList := ParseSourceList(gconv.String(info["vod_play_from"]))
-	vodDownList := ParseSourceList(gconv.String(info["vod_down_from"]))
+	// Parse play/down lists. maccms stores source codes in *_from and the
+	// aligned episode URLs in *_url; ParseSourceList alone would render empty
+	// player URL fields. ParseSourceListLegacy converts '#' episode separators
+	// to newlines so each episode is one line in the textarea (mac_str_correct).
+	vodPlayList := ParseSourceListLegacy(
+		gconv.String(info["vod_play_from"]),
+		gconv.String(info["vod_play_url"]),
+		gconv.String(info["vod_play_server"]),
+		gconv.String(info["vod_play_note"]),
+	)
+	vodDownList := ParseSourceListLegacy(
+		gconv.String(info["vod_down_from"]),
+		gconv.String(info["vod_down_url"]),
+		gconv.String(info["vod_down_server"]),
+		gconv.String(info["vod_down_note"]),
+	)
 
 	// Load player/downer/server lists from config
 	playerList := LoadConfigList("dramaplayer")
@@ -463,8 +487,8 @@ func (c *DramaController) Save(r *ghttp.Request) {
 
 	// 父分类与视频模块保持一致，仅从短剧(type_mid=13)分类中查找
 	if typeID := gconv.Int(data["type_id"]); typeID > 0 {
-		typeRecord, _ := db.Model(cfg.Database.Prefix+"type").
-			Where("type_id", typeID).Where("type_mid", 13).One()
+		typeRecord, _ := db.Model(typeTableByMid(13)).
+			Where("type_id", typeID).One()
 		if typeRecord != nil {
 			data["type_id_1"] = typeRecord["type_pid"].Int()
 		}
@@ -529,6 +553,8 @@ func (c *DramaController) Field(r *ghttp.Request) {
 	col := r.Get("col").String()
 	val := r.Get("val").String()
 	ids := r.Get("ids").Strings()
+	if len(ids) == 0 { ids = r.Get("ids[]").Strings() }
+	if len(ids) == 0 { if raw := strings.TrimSpace(r.Get("ids").String()); raw != "" { for _,p := range strings.Split(raw, ",") { p=strings.TrimSpace(p); if p!="" { ids=append(ids,p) } } } }
 
 	if col == "" || len(ids) == 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
@@ -556,9 +582,13 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	// Make sure scheduled items are live before any batch operation.
 	PublishScheduledDramas()
 
-	ids := r.Get("ids").Strings()
-	if len(ids) == 0 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要操作的记录"})
+	if r.Method == "GET" {
+		// render batch page
+		RenderAdminTpl(r, "admin/drama/batch.html", g.Map{
+			"type_tree": GetTypeTree(),
+			"param":     r.GetMap(),
+			"title":     "短剧批量操作",
+		})
 		return
 	}
 
@@ -568,23 +598,74 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
 		return
 	}
-
 	tableName := cfg.Database.Prefix + "drama"
-	ct := r.Get("ct").String()
+
+	// quick batch by selected ids (index page actions)
+	ids := r.Get("ids").Strings()
+	if len(ids) == 0 { ids = r.Get("ids[]").Strings() }
+	if len(ids) == 0 { if raw := strings.TrimSpace(r.Get("ids").String()); raw != "" { for _,p := range strings.Split(raw, ",") { p=strings.TrimSpace(p); if p!="" { ids=append(ids,p) } } } }
+	ct := strings.TrimSpace(r.Get("ct").String())
 	val := r.Get("val").String()
-
-	if ct == "" {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+	if len(ids) > 0 && ct != "" {
+		_, err = db.Model(tableName).WhereIn("vod_id", ids).Data(g.Map{ct: val}).Update()
+		if err != nil { r.Response.WriteJson(g.Map{"code": 0, "msg": "批量操作失败: " + err.Error()}); return }
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "批量操作成功"})
 		return
 	}
 
-	_, err = db.Model(tableName).WhereIn("vod_id", ids).Data(g.Map{ct: val}).Update()
-	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "批量操作失败: " + err.Error()})
+	// filter-based batch (batch page form)
+	where := db.Model(tableName)
+	if v := strings.TrimSpace(r.Get("type").String()); v != "" { where = where.Where("type_id", v) }
+	if v := strings.TrimSpace(r.Get("level").String()); v != "" { where = where.Where("vod_level", v) }
+	if v := strings.TrimSpace(r.Get("status").String()); v != "" { where = where.Where("vod_status", v) }
+	if v := strings.TrimSpace(r.Get("lock").String()); v != "" { where = where.Where("vod_lock", v) }
+	if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { where = where.Where("vod_pic", "") } else if v == "2" { where = where.WhereLike("vod_pic", "http%") } else if v == "3" { where = where.WhereLike("vod_pic", "%#err%") }
+	if v := strings.TrimSpace(r.Get("wd").String()); v != "" { where = where.WhereLike("vod_name", "%"+v+"%") }
+
+	update := g.Map{}
+	if r.Get("ck_level").String() == "1" { update["vod_level"] = r.Get("val_level").Int() }
+	if r.Get("ck_status").String() == "1" { update["vod_status"] = r.Get("val_status").Int() }
+	if r.Get("ck_lock").String() == "1" { update["vod_lock"] = r.Get("val_lock").Int() }
+	if r.Get("ck_hits").String() == "1" {
+		update["vod_hits"] = r.Get("val_hits_min").Int()
+		// simple set min/max not supported here; keep compatible minimum
+	}
+	if r.Get("ck_points").String() == "1" {
+		update["vod_points_play"] = r.Get("val_points_play").Int()
+		update["vod_points_down"] = r.Get("val_points_down").Int()
+	}
+
+	// handle delete separately using same filters
+	if del := r.Get("ck_del").String(); del == "1" || del == "4" {
+		q := db.Model(tableName)
+		if v := strings.TrimSpace(r.Get("type").String()); v != "" { q = q.Where("type_id", v) }
+		if v := strings.TrimSpace(r.Get("level").String()); v != "" { q = q.Where("vod_level", v) }
+		if v := strings.TrimSpace(r.Get("status").String()); v != "" { q = q.Where("vod_status", v) }
+		if v := strings.TrimSpace(r.Get("lock").String()); v != "" { q = q.Where("vod_lock", v) }
+		if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { q = q.Where("vod_pic", "") } else if v == "2" { q = q.WhereLike("vod_pic", "http%") } else if v == "3" { q = q.WhereLike("vod_pic", "%#err%") }
+		if v := strings.TrimSpace(r.Get("wd").String()); v != "" { q = q.WhereLike("vod_name", "%"+v+"%") }
+		res, err := q.Delete()
+		if err != nil { r.Response.WriteJson(g.Map{"code":0,"msg":"删除失败: "+err.Error()}); return }
+		n, _ := res.RowsAffected()
+		r.Response.WriteJson(g.Map{"code":1,"msg":fmt.Sprintf("批量删除完成，共影响 %d 条", n)})
 		return
 	}
 
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "批量操作成功"})
+	if len(update) == 0 {
+		r.Response.WriteJson(g.Map{"code":0,"msg":"请选择要执行的批量操作"})
+		return
+	}
+	q := db.Model(tableName)
+	if v := strings.TrimSpace(r.Get("type").String()); v != "" { q = q.Where("type_id", v) }
+	if v := strings.TrimSpace(r.Get("level").String()); v != "" { q = q.Where("vod_level", v) }
+	if v := strings.TrimSpace(r.Get("status").String()); v != "" { q = q.Where("vod_status", v) }
+	if v := strings.TrimSpace(r.Get("lock").String()); v != "" { q = q.Where("vod_lock", v) }
+	if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { q = q.Where("vod_pic", "") } else if v == "2" { q = q.WhereLike("vod_pic", "http%") } else if v == "3" { q = q.WhereLike("vod_pic", "%#err%") }
+	if v := strings.TrimSpace(r.Get("wd").String()); v != "" { q = q.WhereLike("vod_name", "%"+v+"%") }
+	res, err := q.Data(update).Update()
+	if err != nil { r.Response.WriteJson(g.Map{"code":0,"msg":"批量操作失败: "+err.Error()}); return }
+	n, _ := res.RowsAffected()
+	r.Response.WriteJson(g.Map{"code":1,"msg":fmt.Sprintf("批量操作成功，共影响 %d 条", n)})
 }
 
 func (c *DramaController) Audit(r *ghttp.Request) {
@@ -630,4 +711,10 @@ func (c *DramaController) BatchPage(r *ghttp.Request) {
 func dramaBuildListPage(list []g.Map, total, page, limit int, typeTree []g.Map, typeID int, wd string) string {
 	_ = fmt.Sprintf("%d", total)
 	return ""
+}
+
+
+// AiSeoGenerate AI生成SEO标题/关键词/描述
+func (c *DramaController) AiSeoGenerate(r *ghttp.Request) {
+	handleAiSeoGenerate(r, "drama")
 }

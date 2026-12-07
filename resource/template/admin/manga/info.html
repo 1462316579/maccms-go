@@ -23,10 +23,10 @@
                             <select name="type_id" lay-filter="type_id">
                                 <option value="">{{lang "select_type"}}</option>
                                 {{range $vo := .type_tree}}
-                                {{if eq (toint $vo.type_mid) 12}}
+                                {{if or (eq (toint $vo.type_mid) 12) (eq (toint $vo.type_mid) 0) (eq (toint $vo.type_mid) 3)}}
                                 <option value="{{$vo.type_id}}" {{if eq $.info.type_id $vo.type_id}}selected{{end}}>{{$vo.type_name}}</option>
                                 {{range $ch := $vo.child}}
-                                {{if eq (toint $ch.type_mid) 12}}
+                                {{if or (eq (toint $ch.type_mid) 12) (eq (toint $ch.type_mid) 0) (eq (toint $ch.type_mid) 3)}}
                                 <option value="{{$ch.type_id}}" {{if eq $.info.type_id $ch.type_id}}selected{{end}}>&nbsp;|&nbsp;&nbsp;&nbsp;|—{{$ch.type_name}}</option>
                                 {{end}}
                                 {{end}}
@@ -51,7 +51,6 @@
                         <div class="layui-input-inline w150">
                             <select name="manga_status">
                                 <option value="1" {{if eq .info.manga_status "1"}}selected{{end}}>{{lang "reviewed"}}</option>
-                                <option value="0" {{if eq .info.manga_status "0"}}selected{{end}}>{{lang "reviewed_not"}}</option>
                             </select>
                         </div>
                         <div class="layui-input-inline w150">
@@ -320,6 +319,8 @@
         <div class="layui-form-item center">
             <div class="layui-input-block">
                 <button type="submit" class="layui-btn" lay-submit="" lay-filter="formSubmit" data-child="">{{lang "btn_save"}}</button>
+                <button type="button" class="layui-btn layui-btn-normal" id="btn_ai_seo_generate">{{lang "admin/ai_seo/btn_generate"}}</button>
+                <span id="seo_ai_status_badge" class="layui-badge layui-bg-gray">{{lang "admin/ai_seo/badge_none"}}</span>
                 <button class="layui-btn layui-btn-primary" type="reset">{{lang "btn_reset"}}</button>
             </div>
         </div>
@@ -327,6 +328,7 @@
 </div>
 {{template "admin/public/foot.html" .}}
 
+<script type="text/javascript" src="/static/js/ai_seo.js"></script>
 <script type="text/javascript">
     var UPLOAD_IMG_KEY="";
     var UPLOAD_IMG_API="";
@@ -335,6 +337,32 @@
     layui.use(['form','upload', 'layer'], function () {
         // 操作对象
         var form = layui.form, layer = layui.layer, $ = layui.jquery, upload = layui.upload;
+
+        var AI_SEO_LANG = {
+            badge_none: "{{lang "admin/ai_seo/badge_none"}}",
+            badge_optimized: "{{lang "admin/ai_seo/badge_optimized"}}",
+            badge_fallback: "{{lang "admin/ai_seo/badge_fallback"}}",
+            msg_generating: "{{lang "admin/ai_seo/msg_generating"}}",
+            msg_save_first: "{{lang "admin/ai_seo/msg_save_first"}}",
+            msg_no_fillable: "{{lang "admin/ai_seo/msg_no_fillable"}}",
+            msg_done: "{{lang "admin/ai_seo/msg_done"}}",
+            msg_generate_fail: "{{lang "admin/ai_seo/msg_generate_fail"}}",
+            msg_request_fail: "{{lang "admin/ai_seo/msg_request_fail"}}",
+            btn_generate: "{{lang "admin/ai_seo/btn_generate"}}"
+        };
+        function bootAiSeo(){
+            initAiSeoButton({
+                url: "{{url "manga/aiSeoGenerate"}}",
+                mid: "manga",
+                idFieldName: "manga_id",
+                initialStatus: {{toint .seo_ai_status}},
+                lang: AI_SEO_LANG,
+                fallbackFields: { nameField: "manga_name", tagField: "manga_tag", blurbField: "manga_blurb" }
+            });
+        }
+        if (typeof window.initAiSeoButton === 'function') { bootAiSeo(); }
+        else { var ss = document.createElement('script'); ss.src = "/static/js/ai_seo.js?v10"; ss.onload = bootAiSeo; document.head.appendChild(ss); }
+
 
         // 验证
         form.verify({

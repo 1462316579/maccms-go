@@ -15,12 +15,12 @@ import (
 
 // SourceCollectResult holds the result of fetching from a source's API/web URL.
 type SourceCollectResult struct {
-	Code     int                    `json:"code"`
-	Msg      string                 `json:"msg"`
+	Code     int                      `json:"code"`
+	Msg      string                   `json:"msg"`
 	TypeList []map[string]interface{} `json:"type"`
 	DataList []map[string]interface{} `json:"data"`
 	PageInfo map[string]interface{}   `json:"page"`
-	Raw      string                  `json:"-"`
+	Raw      string                   `json:"-"`
 }
 
 // SourceCollectConfig holds the connection parameters for a source.
@@ -71,9 +71,12 @@ func fetchSourceURL(rawURL string) (string, error) {
 // parseSourceJSONResponse parses a JSON response from a source API.
 // It extracts the standard fields: list/type/page, similar to maccms API format.
 // Supports both the maccms standard JSON format:
-//   {"code":1,"list":[...],"type":[...],"page":{...}}
+//
+//	{"code":1,"list":[...],"type":[...],"page":{...}}
+//
 // and a simpler format:
-//   {"data":[...]} or {"list":[...]}
+//
+//	{"data":[...]} or {"list":[...]}
 func parseSourceJSONResponse(body string) *SourceCollectResult {
 	body = strings.TrimSpace(body)
 	if body == "" {

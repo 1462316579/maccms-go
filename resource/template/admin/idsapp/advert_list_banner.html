@@ -58,6 +58,7 @@ layui.use(['table', 'form'], function () {
     });
     form.on('submit(LAY-advert-search)', function (data) {
         table.reload('LAY-advert-list', { where: data.field });
+        return false;
     });
     var active = {
         batchdel: function () {
@@ -66,7 +67,7 @@ layui.use(['table', 'form'], function () {
             layer.confirm('确定删除吗？', function (index) {
                 var reqData = checkData.map(item => item.id).join(",");
                 $.ajax({ url: "advert_form_delete", type: 'post', data: { ids: reqData },
-                    success: function () { layer.msg("成功"); table.reload('LAY-advert-list'); layer.close(index); }
+                    success: function (res) { if (res.code != 0) { layer.msg(res.msg || "操作失败"); return; } layer.msg(res.msg || "操作成功"); table.reload('LAY-advert-list'); layer.close(index); }
                 });
             });
         },
@@ -76,7 +77,7 @@ layui.use(['table', 'form'], function () {
             layer.confirm('确定禁用所选广告吗？', function (index) {
                 var reqData = checkData.map(item => item.id).join(",");
                 $.ajax({ url: "advert_form_status_disable", type: 'post', data: { ids: reqData },
-                    success: function () { layer.msg("成功"); table.reload('LAY-advert-list'); layer.close(index); }
+                    success: function (res) { if (res.code != 0) { layer.msg(res.msg || "操作失败"); return; } layer.msg(res.msg || "操作成功"); table.reload('LAY-advert-list'); layer.close(index); }
                 });
             });
         },
@@ -86,7 +87,7 @@ layui.use(['table', 'form'], function () {
             layer.confirm('确定启用所选广告吗？', function (index) {
                 var reqData = checkData.map(item => item.id).join(",");
                 $.ajax({ url: "advert_form_status_enable", type: 'post', data: { ids: reqData },
-                    success: function () { layer.msg("成功"); table.reload('LAY-advert-list'); layer.close(index); }
+                    success: function (res) { if (res.code != 0) { layer.msg(res.msg || "操作失败"); return; } layer.msg(res.msg || "操作成功"); table.reload('LAY-advert-list'); layer.close(index); }
                 });
             });
         },
@@ -102,7 +103,7 @@ layui.use(['table', 'form'], function () {
         if (obj.event === 'del') {
             layer.confirm('确定删除吗？', function (index) {
                 $.ajax({ url: "advert_form_delete", type: 'post', data: { ids: obj.data.id },
-                    success: function () { layer.msg("成功"); table.reload('LAY-advert-list'); layer.close(index); }
+                    success: function (res) { if (res.code != 0) { layer.msg(res.msg || "操作失败"); return; } layer.msg(res.msg || "操作成功"); table.reload('LAY-advert-list'); layer.close(index); }
                 });
             });
         } else if (obj.event === 'edit') {

@@ -1132,12 +1132,29 @@ func getTemplateFuncMap() template.FuncMap {
 		"mac_filter_xss":         func(s string) string { return s },
 		"mac_restore_htmlfilter": func(s string) string { return s },
 		"addslashes":             func(s string) string { return s },
-		"or": func(v interface{}, def interface{}) interface{} {
-			if v == nil || v == "" {
-				return def
+		"or": func(args ...interface{}) interface{} {
+			if len(args) == 0 { return nil }
+			for i, v := range args {
+				if i == len(args)-1 { return v }
+				if v == nil { continue }
+				switch val := v.(type) {
+				case bool:
+					if val { return v }
+				case string:
+					if val != "" { return v }
+				case int:
+					if val != 0 { return v }
+				case int64:
+					if val != 0 { return v }
+				case float64:
+					if val != 0 { return v }
+				default:
+					return v
+				}
 			}
-			return v
+			return args[len(args)-1]
 		},
+		"toString": func(v interface{}) string { return fmt.Sprintf("%v", v) },
 		"toint": func(v interface{}) int64 {
 			switch val := v.(type) {
 			case int:

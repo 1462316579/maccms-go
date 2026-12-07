@@ -21,13 +21,13 @@ import (
 
 // TV 扫码登录票据状态。QR 里只包含 ticket，secret 只下发给创建票据的 TV。
 const (
-	tvTicketPending  = 0
+	tvTicketPending   = 0
 	tvTicketConfirmed = 1
 	tvTicketConsumed  = 2
 	tvTicketExpired   = 3
 	tvTicketCanceled  = 4
 
-	tvTicketTTLSeconds = 300
+	tvTicketTTLSeconds  = 300
 	tvTicketPollSeconds = 2
 )
 
@@ -139,10 +139,10 @@ func (c *TvLoginController) Create(r *ghttp.Request) {
 	}
 
 	c.writeJSON(r, 1, "success", g.Map{
-		"ticket":       ticket,
-		"secret":       secret,
-		"qr_url":       "idsfun://tv-login?ticket=" + url.QueryEscape(ticket),
-		"expires_in":   tvTicketTTLSeconds,
+		"ticket":        ticket,
+		"secret":        secret,
+		"qr_url":        "idsfun://tv-login?ticket=" + url.QueryEscape(ticket),
+		"expires_in":    tvTicketTTLSeconds,
 		"poll_interval": tvTicketPollSeconds,
 	})
 }
@@ -184,10 +184,10 @@ func (c *TvLoginController) Detail(r *ghttp.Request) {
 	}
 
 	c.writeJSON(r, 1, "success", g.Map{
-		"ticket":       ticket,
-		"status":       tvTicketStatusText(status),
-		"device_name":  gconv.String(record["device_name"]),
-		"expires_in":   expiresAt - now,
+		"ticket":        ticket,
+		"status":        tvTicketStatusText(status),
+		"device_name":   gconv.String(record["device_name"]),
+		"expires_in":    expiresAt - now,
 		"poll_interval": tvTicketPollSeconds,
 	})
 }
@@ -218,8 +218,8 @@ func (c *TvLoginController) Confirm(r *ghttp.Request) {
 		Where("status", tvTicketPending).
 		Where("expires_at >", now).
 		Update(g.Map{
-			"status":      tvTicketConfirmed,
-			"user_id":     userID,
+			"status":       tvTicketConfirmed,
+			"user_id":      userID,
 			"confirmed_at": now,
 		})
 	if err != nil || result == nil {

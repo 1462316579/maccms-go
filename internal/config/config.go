@@ -40,6 +40,7 @@ type AppConfig struct {
 	CachePage        string `json:"cache_page" yaml:"cache_page"`
 	CacheTimePage    int    `json:"cache_time_page" yaml:"cache_time_page"`
 	AdminLoginVerify string `json:"admin_login_verify" yaml:"admin_login_verify"`
+	WatchTCPPort     int    `json:"watch_tcp_port" yaml:"watch_tcp_port"`
 }
 
 type DatabaseConfig struct {
@@ -59,6 +60,7 @@ type RedisConfig struct {
 	Password string `json:"password" yaml:"password"`
 	DB       int    `json:"db" yaml:"db"`
 }
+
 
 type AdminConfig struct {
 	Name     string `json:"name" yaml:"name"`
@@ -116,6 +118,7 @@ func GetInstance() *Config {
 				CacheFlag:        "maccms",
 				CacheTimePage:    3600,
 				AdminLoginVerify: "",
+				WatchTCPPort:     18888,
 			},
 			Database: DatabaseConfig{
 				Host:     "127.0.0.1",

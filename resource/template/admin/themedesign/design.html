@@ -455,10 +455,7 @@
                                         <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="logoClear">{{lang "admin/themedesign/clear"}}</button>
                                         <input type="text" class="layui-input" id="logoPath" placeholder="{{lang "admin/themedesign/image_path_ph"}}" style="width:280px;">
                                     </div>
-                                    <div class="td-img-airow">
-                                        <input type="text" class="layui-input td-img-aimsg" id="logoAiMsg" placeholder="{{lang "admin/themedesign/img_ai_msg_ph"}}">
-                                        <button type="button" class="layui-btn layui-btn-sm td-img-aigen" id="logoAiGen"><i class="layui-icon">&#xe63d;</i> {{lang "admin/themedesign/img_ai_gen"}}</button>
-                                    </div>
+                                    
                                 </div>
                             </div>
                         </div>
@@ -480,10 +477,7 @@
                                         <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="avatarClear">{{lang "admin/themedesign/clear"}}</button>
                                         <input type="text" class="layui-input" id="avatarPath" placeholder="{{lang "admin/themedesign/image_path_ph"}}" style="width:280px;">
                                     </div>
-                                    <div class="td-img-airow">
-                                        <input type="text" class="layui-input td-img-aimsg" id="avatarAiMsg" placeholder="{{lang "admin/themedesign/img_ai_msg_ph"}}">
-                                        <button type="button" class="layui-btn layui-btn-sm td-img-aigen" id="avatarAiGen"><i class="layui-icon">&#xe63d;</i> {{lang "admin/themedesign/img_ai_gen"}}</button>
-                                    </div>
+                                    
                                 </div>
                             </div>
                         </div>
@@ -735,10 +729,10 @@ var TD_URLS = {
     history:   "{{url "theme_design/history"}}",
     rollback:  "{{url "theme_design/rollback"}}",
     upload:    "{{url "theme_design/upload"}}",
-    generate:  "{{url "theme_design/generate"}}",
-    detect:    "{{url "theme_design/detect"}}",
-    generateApply: "{{url "theme_design/generate_apply"}}",
-    genImage:  "{{url "theme_design/gen_image"}}"
+    generate:  "",
+    detect:    "",
+    generateApply: "",
+    genImage:  ""
 };
 var TD_COLOR_KEYS = ['accent','accent_ink','bg','surface','surface_2','text','text_muted','border'];
 var TD_FONTS = ;

@@ -1,0 +1,84 @@
+{{template "public/head" .}}
+<div class="container">
+  {{if .hot}}
+  <section class="module module-banner">
+    <div class="swiper home-banner">
+      <div class="swiper-wrapper">
+        {{range $i, $v := .hot}}
+        {{if lt $i 6}}
+        <div class="swiper-slide">
+          <a class="banner-link" href="/vod/detail/{{index $v "vod_id"}}" title="{{index $v "vod_name"}}">
+            <img class="banner-img" src="{{index $v "vod_pic"}}" alt="{{index $v "vod_name"}}" loading="lazy">
+            <div class="banner-info">
+              <h3 class="banner-title">{{index $v "vod_name"}}</h3>
+              <p class="banner-sub">{{index $v "vod_remarks"}}</p>
+            </div>
+          </a>
+        </div>
+        {{end}}
+        {{end}}
+      </div>
+      <div class="swiper-pagination"></div>
+      <div class="swiper-button-prev"></div>
+      <div class="swiper-button-next"></div>
+    </div>
+  </section>
+  {{end}}
+
+  {{if .ads_index}}{{.ads_index}}{{end}}
+
+  <section class="module">
+    <div class="module-heading">
+      <h2 class="module-title"><span class="title-text">正在热播</span></h2>
+      <a class="more" href="/vod/type/1">更多<i class="iconfont icon-you"></i></a>
+    </div>
+    <div class="module-list module-lines">
+      {{range .hot}}
+      <div class="module-item">
+        <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
+          <div class="video-cover">
+            <img class="video-img lazyload" data-original="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
+            <span class="video-remarks">{{index . "vod_remarks"}}</span>
+          </div>
+          <div class="video-info">
+            <h3 class="video-name">{{index . "vod_name"}}</h3>
+            <div class="video-meta"><span>{{index . "vod_year"}}</span><span>{{index . "vod_area"}}</span><span>{{index . "type_name"}}</span></div>
+          </div>
+        </a>
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  {{if .ads_indexlist}}{{.ads_indexlist}}{{end}}
+
+  <section class="module">
+    <div class="module-heading">
+      <h2 class="module-title"><span class="title-text">最新更新</span></h2>
+    </div>
+    <div class="module-list module-lines">
+      {{range .latest}}
+      <div class="module-item">
+        <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
+          <div class="video-cover">
+            <img class="video-img lazyload" data-original="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
+            <span class="video-remarks">{{index . "vod_remarks"}}</span>
+          </div>
+          <div class="video-info">
+            <h3 class="video-name">{{index . "vod_name"}}</h3>
+            <div class="video-meta"><span>{{index . "vod_year"}}</span><span>{{index . "vod_area"}}</span><span>{{index . "type_name"}}</span></div>
+          </div>
+        </a>
+      </div>
+      {{end}}
+    </div>
+  </section>
+</div>
+<script>
+$(function(){
+  if($('.home-banner').length && typeof Swiper !== 'undefined'){
+    new Swiper('.home-banner',{loop:true,autoplay:{delay:3500,disableOnInteraction:false},pagination:{el:'.swiper-pagination',clickable:true},navigation:{nextEl:'.swiper-button-next',prevEl:'.swiper-button-prev'}});
+  }
+});
+</script>
+{{template "public/foot" .}}

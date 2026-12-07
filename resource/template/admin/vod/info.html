@@ -22,7 +22,8 @@
                             <select name="type_id" lay-filter="type_id">
                                 <option value="">{{lang "select_type"}}</option>
                                 {{range $vo := .type_tree}}
-                                    {{if eq (toint $vo.type_mid) 1}}
+                                    {{$mid := toint $vo.type_mid}}
+                                    {{if or (eq $mid 1) (eq $mid 0) (eq $mid 13)}}
                                     <option value="{{index $vo "type_id"}}" {{if eq (print $.info.type_id) (index $vo "type_id")}}selected{{end}}>{{index $vo "type_name"}}</option>
                                     {{range $ch := $vo.child}}
                                     <option value="{{index $ch "type_id"}}" {{if eq (print $.info.type_id) (index $ch "type_id")}}selected{{end}}>&nbsp;|&nbsp;&nbsp;&nbsp;|—{{index $ch "type_name"}}</option>
@@ -49,7 +50,6 @@
                     <div class="layui-input-inline w120">
                             <select name="vod_status">
                                 <option value="1" {{if eq .info.vod_status "1"}}selected{{end}}>{{lang "reviewed"}}</option>
-                                <option value="0" {{if eq .info.vod_status "0"}}selected{{end}}>{{lang "reviewed_not"}}</option>
                                 <option value="2" {{if eq .info.vod_status "2"}}selected{{end}}>{{lang "reviewed_reject"}}</option>
                                 <option value="3" {{if eq .info.vod_status "3"}}selected{{end}}>{{lang "reviewed_draft"}}</option>
                                 <option value="4" {{if eq .info.vod_status "4"}}selected{{end}}>{{lang "reviewed_scheduled"}}</option>
@@ -580,7 +580,7 @@
                 url: "{{url "vod/aiSeoGenerate"}}",
                 mid: "vod",
                 idFieldName: "vod_id",
-                initialStatus: {{.seo_ai_status}},
+                initialStatus: {{toint .seo_ai_status}},
                 lang: AI_SEO_LANG,
                 fallbackFields: { nameField: "vod_name", tagField: "vod_tag", blurbField: "vod_blurb" }
             });

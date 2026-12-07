@@ -172,18 +172,20 @@ func (c *MallGoodsController) save(r *ghttp.Request) {
 	typ := r.Get("mall_goods_type").String()
 
 	ext := g.Map{}
+	// 通用价格字段（金额）
+	price := strings.TrimSpace(r.Get("price").String())
+	if price == "" {
+		price = "0"
+	}
+	ext["price"] = price
 	switch typ {
 	case "vip":
 		ext["group_id"] = r.Get("vip_group_id").Int()
 		ext["days"] = r.Get("vip_days").Int()
-	case "card":
-		ext["card_mode"] = r.Get("card_mode").String()
-		ext["card_money"] = r.Get("card_money").String()
-		ext["card_points"] = r.Get("card_points").Int()
-		ext["role_no"] = r.Get("role_no").String()
-		ext["role_pwd"] = r.Get("role_pwd").String()
-	case "download_quota":
-		ext["quota"] = r.Get("download_quota").Int()
+	case "points", "money":
+		// 普通商品：使用积分/金额价格
+	default:
+		// 兼容旧类型，按普通商品处理
 	}
 	extJSON, _ := json.Marshal(ext)
 
@@ -191,7 +193,7 @@ func (c *MallGoodsController) save(r *ghttp.Request) {
 		"mall_goods_name":   strings.TrimSpace(r.Get("mall_goods_name").String()),
 		"mall_goods_type":   typ,
 		"mall_goods_points": r.Get("mall_goods_points").Int(),
-		"mall_goods_stock":  r.Get("mall_goods_stock").Int(),
+		"mall_goods_stock":  0,
 		"mall_goods_sort":   r.Get("mall_goods_sort").Int(),
 		"mall_goods_status": r.Get("mall_goods_status").Int(),
 		"mall_goods_ext":    string(extJSON),

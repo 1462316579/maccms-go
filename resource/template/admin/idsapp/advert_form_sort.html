@@ -25,12 +25,14 @@ layui.use(['form'], function () {
         $.ajax({
             url: "advert_form_save_sort", type: 'post', data: field,
             success: function (res) {
-                layer.msg(res.msg || "成功");
-                parent.layui.table.reload('LAY-advert-banner-list');
+                if (res.code != 0) { layer.msg(res.msg || "保存失败"); return; }
+                layer.msg(res.msg || "保存成功");
+                parent.layui.table.reload('LAY-advert-list');
                 parent.layer.close(index);
             },
-            error: function (e) { layer.msg("失败"); }
+            error: function () { layer.msg("保存请求失败"); }
         });
+        return false;
     });
 });
 </script>

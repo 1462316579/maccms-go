@@ -58,12 +58,12 @@ func (c *VodController) Index(r *ghttp.Request) {
 
 		// 无地址视频: vod_play_from 为空（表示没有播放线路）
 		if urlFilter == 1 {
-			model = model.Where("(vod_play_from = '' OR vod_play_from IS NULL)")
+			model = applyNoAddressFilter(model, "vod_play_from", "vod_play_url")
 		}
 
 		// 需积分视频: 播放或下载积分 > 0
 		if pointsFilter == 1 {
-			model = model.Where("vod_points_play >", 0).WhereOr("vod_points_down >", 0)
+			model = model.Where("(vod_points_play > 0 OR vod_points_down > 0)")
 		}
 
 		// 重名视频: 需要关联 vod_repeat 表
@@ -76,7 +76,7 @@ func (c *VodController) Index(r *ghttp.Request) {
 		}
 
 		if typeID > 0 {
-			model = model.Where("type_id", typeID)
+			model = model.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 		}
 		if wd != "" {
 			model = model.WhereLike("vod_name", "%"+wd+"%")
@@ -95,12 +95,15 @@ func (c *VodController) Index(r *ghttp.Request) {
 		offset := (page - 1) * limit
 		records, _ := model.OrderDesc("vod_time").Limit(limit).Offset(offset).All()
 
-		// Load type names for display
-		typeTable := cfg.Database.Prefix + "type"
-		typeRecords, _ := db.Model(typeTable).Where("type_status", 1).All()
+		// Load type names for display (vod mid=1 only).
 		typeNameMap := make(map[string]string)
+		typeRecords, _ := db.Model(typeTableByMid(1)).All()
 		for _, tr := range typeRecords {
-			typeNameMap[tr["type_id"].String()] = tr["type_name"].String()
+			id := tr["type_id"].String()
+			name := tr["type_name"].String()
+			if id != "" && name != "" {
+				typeNameMap[id] = name
+			}
 		}
 
 		for _, record := range records {
@@ -544,16 +547,29 @@ func (c *VodController) Save(r *ghttp.Request) {
 		"vod_name":           r.Get("vod_name").String(),
 		"vod_sub":            r.Get("vod_sub").String(),
 		"vod_en":             r.Get("vod_en").String(),
+		"vod_letter":         r.Get("vod_letter").String(),
+		"vod_color":          r.Get("vod_color").String(),
 		"vod_tag":            r.Get("vod_tag").String(),
+		"vod_class":          r.Get("vod_class").String(),
 		"vod_remarks":        r.Get("vod_remarks").String(),
 		"vod_director":       r.Get("vod_director").String(),
 		"vod_actor":          r.Get("vod_actor").String(),
+		"vod_writer":         r.Get("vod_writer").String(),
+		"vod_behind":         r.Get("vod_behind").String(),
+		"vod_blurb":          r.Get("vod_blurb").String(),
 		"vod_pic":            r.Get("vod_pic").String(),
 		"vod_pic_thumb":      r.Get("vod_pic_thumb").String(),
+		"vod_pic_slide":      r.Get("vod_pic_slide").String(),
+		"vod_pic_screenshot": r.Get("vod_pic_screenshot").String(),
 		"vod_content":        vodContent,
-		"vod_pic_original":   "",
+		"vod_pic_original":   r.Get("vod_pic_original").String(),
 		"vod_hits":           r.Get("vod_hits").Int(),
+		"vod_hits_day":       r.Get("vod_hits_day").Int(),
+		"vod_hits_week":      r.Get("vod_hits_week").Int(),
+		"vod_hits_month":     r.Get("vod_hits_month").Int(),
 		"vod_score":          r.Get("vod_score").Float64(),
+		"vod_score_all":      r.Get("vod_score_all").Int(),
+		"vod_score_num":      r.Get("vod_score_num").Int(),
 		"vod_douban_id":      r.Get("vod_douban_id").Int(),
 		"vod_douban_score":   r.Get("vod_douban_score").Float64(),
 		"type_id":            r.Get("type_id").Int(),
@@ -562,9 +578,23 @@ func (c *VodController) Save(r *ghttp.Request) {
 		"vod_lock":           r.Get("vod_lock").Int(),
 		"vod_isend":          r.Get("vod_isend").Int(),
 		"vod_level":          r.Get("vod_level").Int(),
+		"vod_copyright":      r.Get("vod_copyright").Int(),
+		"vod_total":          r.Get("vod_total").Int(),
+		"vod_serial":         r.Get("vod_serial").String(),
+		"vod_tv":             r.Get("vod_tv").String(),
+		"vod_weekday":        r.Get("vod_weekday").String(),
 		"vod_year":           r.Get("vod_year").String(),
 		"vod_area":           r.Get("vod_area").String(),
 		"vod_lang":           r.Get("vod_lang").String(),
+		"vod_version":        r.Get("vod_version").String(),
+		"vod_state":          r.Get("vod_state").String(),
+		"vod_author":         r.Get("vod_author").String(),
+		"vod_jumpurl":        r.Get("vod_jumpurl").String(),
+		"vod_tpl":            r.Get("vod_tpl").String(),
+		"vod_tpl_play":       r.Get("vod_tpl_play").String(),
+		"vod_tpl_down":       r.Get("vod_tpl_down").String(),
+		"vod_pubdate":        r.Get("vod_pubdate").String(),
+		"vod_duration":       r.Get("vod_duration").String(),
 		"vod_play_from":      playFrom,
 		"vod_down_from":      downFrom,
 		"vod_play_url":       playURL,
@@ -573,40 +603,25 @@ func (c *VodController) Save(r *ghttp.Request) {
 		"vod_play_note":      playNote,
 		"vod_down_server":    downServer,
 		"vod_down_note":      downNote,
-		"vod_serial":         "",
-		"vod_version":        "",
-		"vod_state":          "",
-		"vod_author":         "",
-		"vod_jumpurl":        "",
-		"vod_tpl":            "",
-		"vod_tpl_play":       "",
-		"vod_tpl_down":       "",
 		"vod_plot":           r.Get("vod_plot").Int(),
 		"vod_plot_name":      vodPlotName,
 		"vod_plot_detail":    vodPlotDetail,
-		"vod_tv":             "",
-		"vod_weekday":        "",
-		"vod_up":             0,
-		"vod_down":           0,
-		"vod_score_all":      0,
-		"vod_score_num":      0,
-		"vod_time_hits":      0,
-		"vod_time_make":      0,
-		"vod_recycle_time":   0,
-		"vod_trysee":         0,
-		"vod_pwd":            "",
-		"vod_pwd_url":        "",
-		"vod_pwd_play":       "",
-		"vod_pwd_play_url":   "",
-		"vod_pwd_down":       "",
-		"vod_pwd_down_url":   "",
-		"vod_audit_remark":   "",
-		"vod_share_count":    0,
-		"vod_class":          "",
-		"vod_pic_screenshot": "",
-		"vod_reurl":          "",
-		"vod_rel_vod":        "",
-		"vod_rel_art":        "",
+		"vod_up":             r.Get("vod_up").Int(),
+		"vod_down":           r.Get("vod_down").Int(),
+		"vod_trysee":         r.Get("vod_trysee").Int(),
+		"vod_points":         r.Get("vod_points").Int(),
+		"vod_points_play":    r.Get("vod_points_play").Int(),
+		"vod_points_down":    r.Get("vod_points_down").Int(),
+		"vod_pwd":            r.Get("vod_pwd").String(),
+		"vod_pwd_url":        r.Get("vod_pwd_url").String(),
+		"vod_pwd_play":       r.Get("vod_pwd_play").String(),
+		"vod_pwd_play_url":   r.Get("vod_pwd_play_url").String(),
+		"vod_pwd_down":       r.Get("vod_pwd_down").String(),
+		"vod_pwd_down_url":   r.Get("vod_pwd_down_url").String(),
+		"vod_reurl":          r.Get("vod_reurl").String(),
+		"vod_rel_vod":        r.Get("vod_rel_vod").String(),
+		"vod_rel_art":        r.Get("vod_rel_art").String(),
+		"vod_audit_remark":   r.Get("vod_audit_remark").String(),
 	}
 
 	if data["vod_name"].(string) == "" {
@@ -614,11 +629,10 @@ func (c *VodController) Save(r *ghttp.Request) {
 		return
 	}
 
-	// 查询父分类 ID (type_id_1)
+	// 查询父分类 ID (type_id_1)（视频分类表）
 	typeID := data["type_id"].(int)
 	if typeID > 0 {
-		typeTable := cfg.Database.Prefix + "type"
-		typeRecord, _ := db.Model(typeTable).Where("type_id", typeID).One()
+		typeRecord, _ := db.Model(typeTableByMid(1)).Where("type_id", typeID).One()
 		if typeRecord != nil {
 			data["type_id_1"] = typeRecord["type_pid"].Int()
 		}
@@ -712,12 +726,11 @@ func (c *VodController) Field(r *ghttp.Request) {
 
 	data := g.Map{col: val}
 
-	// If updating type_id, also update type_id_1 (parent category)
+	// If updating type_id, also update type_id_1 (parent category, vod type table only)
 	if col == "type_id" {
 		typeID := gconv.Int(val)
 		if typeID > 0 {
-			typeTable := cfg.Database.Prefix + "type"
-			typeRecord, _ := db.Model(typeTable).Where("type_id", typeID).One()
+			typeRecord, _ := db.Model(typeTableByMid(1)).Where("type_id", typeID).One()
 			if typeRecord != nil {
 				data["type_id_1"] = typeRecord["type_pid"].Int()
 			}
@@ -733,10 +746,49 @@ func (c *VodController) Field(r *ghttp.Request) {
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "更新成功"})
 }
 
+func (c *VodController) batchFilterApply(r *ghttp.Request) {
+	cfg := config.GetInstance()
+	db, err := service.GetDB()
+	if err != nil || db == nil { r.Response.WriteJson(g.Map{"code":0,"msg":"数据库连接失败"}); return }
+	tableName := cfg.Database.Prefix + "vod"
+	buildQ := func() *gdb.Model {
+		q := db.Model(tableName)
+		if v := strings.TrimSpace(r.Get("type").String()); v != "" { q = q.Where("type_id", v) }
+		if v := strings.TrimSpace(r.Get("level").String()); v != "" { q = q.Where("vod_level", v) }
+		if v := strings.TrimSpace(r.Get("status").String()); v != "" { q = q.Where("vod_status", v) }
+		if v := strings.TrimSpace(r.Get("lock").String()); v != "" { q = q.Where("vod_lock", v) }
+		if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { q = q.Where("vod_pic", "") } else if v == "2" { q = q.WhereLike("vod_pic", "http%") } else if v == "3" { q = q.WhereLike("vod_pic", "%#err%") }
+		if v := strings.TrimSpace(r.Get("wd").String()); v != "" { q = q.WhereLike("vod_name", "%"+v+"%") }
+		return q
+	}
+	if del := r.Get("ck_del").String(); del == "1" || del == "4" {
+		res, err := buildQ().Delete()
+		if err != nil { r.Response.WriteJson(g.Map{"code":0,"msg":"删除失败: "+err.Error()}); return }
+		n, _ := res.RowsAffected()
+		r.Response.WriteJson(g.Map{"code":1,"msg":fmt.Sprintf("批量删除完成，共影响 %d 条", n)})
+		return
+	}
+	update := g.Map{}
+	if r.Get("ck_level").String() == "1" { update["vod_level"] = r.Get("val_level").Int() }
+	if r.Get("ck_status").String() == "1" { update["vod_status"] = r.Get("val_status").Int() }
+	if r.Get("ck_lock").String() == "1" { update["vod_lock"] = r.Get("val_lock").Int() }
+	if r.Get("ck_hits").String() == "1" { update["vod_hits"] = r.Get("val_hits_min").Int() }
+	if r.Get("ck_points").String() == "1" { update["vod_points_play"] = r.Get("val_points_play").Int(); update["vod_points_down"] = r.Get("val_points_down").Int() }
+	if len(update) == 0 { r.Response.WriteJson(g.Map{"code":0,"msg":"请选择要执行的批量操作"}); return }
+	res, err := buildQ().Data(update).Update()
+	if err != nil { r.Response.WriteJson(g.Map{"code":0,"msg":"批量操作失败: "+err.Error()}); return }
+	n, _ := res.RowsAffected()
+	r.Response.WriteJson(g.Map{"code":1,"msg":fmt.Sprintf("批量操作成功，共影响 %d 条", n)})
+}
+
 // BatchPage renders the batch operations form page for vod (mid=1, 视频).
 // Provides type_tree with video categories (type_mid=1), player_list and downer_list
 // (already auto-injected by RenderAdminTpl from config).
 func (c *VodController) BatchPage(r *ghttp.Request) {
+	if r.Method == "POST" {
+		c.batchFilterApply(r)
+		return
+	}
 	RenderAdminTpl(r, "admin/vod/batch.html", g.Map{
 		"type_tree": GetTypeTree(),
 	})
@@ -746,7 +798,18 @@ func (c *VodController) BatchPage(r *ghttp.Request) {
 // Mirrors DramaController.Batch: accepts ids[], ct (column), val (new value).
 func (c *VodController) Batch(r *ghttp.Request) {
 	ids := r.Get("ids").Strings()
+	if len(ids) == 0 { ids = r.Get("ids[]").Strings() }
 	if len(ids) == 0 {
+		if raw := strings.TrimSpace(r.Get("ids").String()); raw != "" {
+			for _, p := range strings.Split(raw, ",") { p = strings.TrimSpace(p); if p != "" { ids = append(ids, p) } }
+		}
+	}
+	if len(ids) == 0 {
+		// if posted from batch page form, handle filter batch
+		if r.Method == "POST" && (r.Get("ck_del").String() != "" || r.Get("ck_level").String() != "" || r.Get("ck_status").String() != "" || r.Get("ck_lock").String() != "" || r.Get("ck_hits").String() != "" || r.Get("ck_points").String() != "") {
+			c.batchFilterApply(r)
+			return
+		}
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要操作的记录"})
 		return
 	}
@@ -777,18 +840,46 @@ func (c *VodController) Batch(r *ghttp.Request) {
 }
 
 func GetTypeTree() []g.Map {
-	return getTypeTree()
+	return GetTypeTreeByMid(1)
+}
+
+func GetTypeTreeByMid(mid int) []g.Map {
+	var result []g.Map
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		return result
+	}
+	typeTable := typeTableByMid(mid)
+	records, _ := db.Model(typeTable).Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id").All()
+	for _, record := range records {
+		item := g.Map{
+			"type_id":   record["type_id"].String(),
+			"type_name": record["type_name"].String(),
+			"type_mid":  record["type_mid"].Int(),
+		}
+		children, _ := db.Model(typeTable).Where("type_pid", record["type_id"]).OrderAsc("type_sort").OrderAsc("type_id").All()
+		var childList []g.Map
+		for _, child := range children {
+			childList = append(childList, g.Map{
+				"type_id":   child["type_id"].String(),
+				"type_name": child["type_name"].String(),
+				"type_mid":  child["type_mid"].Int(),
+			})
+		}
+		item["child"] = childList
+		result = append(result, item)
+	}
+	return result
 }
 
 func getTypeTree() []g.Map {
 	var result []g.Map
-	cfg := config.GetInstance()
 	db, err := service.GetDB()
 	if err != nil || db == nil {
 		return result
 	}
 
-	typeTable := cfg.Database.Prefix + "type"
+	typeTable := typeTableByMid(1)
 	records, _ := db.Model(typeTable).Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id").All()
 	for _, record := range records {
 		item := g.Map{
@@ -1138,4 +1229,22 @@ func toFloat64(v interface{}) float64 {
 		return f
 	}
 	return 0
+}
+
+// applyNoAddressFilter filters "无地址" rows. maccms stores source codes in
+// *_from (often JSON for novels/manga) and episode/chapter URLs in *_url; an
+// empty *_from alone is not enough, and blank/whitespace/[]/{} debris must
+// still count as no address. Both fields must be effectively empty.
+func applyNoAddressFilter(model *gdb.Model, fromCol, urlCol string) *gdb.Model {
+	from := "`" + strings.Trim(fromCol, "`") + "`"
+	url := "`" + strings.Trim(urlCol, "`") + "`"
+	emptyFrom := "(" + from + " IS NULL OR TRIM(" + from + ") = '' OR TRIM(" + from + ") IN ('[]','{}','null'))"
+	emptyURL := "(" + url + " IS NULL OR TRIM(" + url + ") = '' OR TRIM(" + url + ") IN ('[]','{}','null'))"
+	return model.Where("(" + emptyFrom + " AND " + emptyURL + ")")
+}
+
+
+// AiSeoGenerate AI生成SEO标题/关键词/描述
+func (c *VodController) AiSeoGenerate(r *ghttp.Request) {
+	handleAiSeoGenerate(r, "vod")
 }

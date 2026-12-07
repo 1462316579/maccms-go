@@ -1,0 +1,29 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <a class="layui-btn layui-btn-primary" href="{{url "template/index"}}">返回</a>
+    <fieldset class="layui-elem-field" style="margin-top:10px"><legend>模板文件编辑</legend><div class="layui-field-box">
+    <form class="layui-form layui-form-pane" method="post" action="">
+        <input type="hidden" name="__token__" value="{{.Request.token}}">
+        <input type="hidden" name="fpath" value="{{.fpath}}">
+        <input type="hidden" name="fname" value="{{.fname}}">
+        <div class="layui-form-item"><label class="layui-form-label">路径</label><div class="layui-input-block"><input type="text" class="layui-input" value="{{.path}}" readonly></div></div>
+        <div class="layui-form-item"><label class="layui-form-label">文件名</label><div class="layui-input-block"><input type="text" name="filename" value="{{.fname}}" class="layui-input" placeholder="index.html"></div></div>
+        <div class="layui-form-item"><label class="layui-form-label">内容</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" style="height:480px;font-family:monospace">{{.content}}</textarea></div></div>
+        <div class="layui-form-item"><div class="layui-input-block"><button class="layui-btn" id="btnSave">保存</button></div></div>
+    </form>
+    </div></fieldset>
+</div>
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+layui.use(['jquery','layer'], function(){
+    var $=layui.jquery, layer=layui.layer;
+    $('#btnSave').on('click', function(e){
+        e.preventDefault();
+        var $f=$(this).closest('form');
+        $.post('{{url "template/save"}}', $f.serialize(), function(res){
+            if(res.code==1){ layer.msg(res.msg,{icon:1}); } else { layer.msg(res.msg||'保存失败',{icon:2}); }
+        },'json').fail(function(){ layer.msg('保存失败',{icon:2}); });
+    });
+});
+</script>
+</body></html>

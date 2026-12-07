@@ -215,6 +215,9 @@ var funcMap = template.FuncMap{
 		}
 		return a % b
 	},
+	"toString": func(v interface{}) string {
+		return fmt.Sprintf("%v", v)
+	},
 	"add": func(a, b interface{}) int64 {
 		va := toInt64(a)
 		vb := toInt64(b)

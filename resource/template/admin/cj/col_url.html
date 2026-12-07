@@ -4,7 +4,7 @@
     <fieldset class="layui-elem-field">
         <legend>{{lang "base_info"}}</legend>
         <div class="layui-field-box">
-            {{.url_list}} <br>{{lang "sum"}}：{{.total}} {{lang "data"}}，{{lang "duplicate_data"}}：{{.re}}{{lang "data"}}，{{lang "distinct_into"}}{{.total}}{{lang "data"}}。
+            {{.url_list}} <br>{{lang "sum"}}：{{.total}} {{lang "data"}}，{{lang "duplicate_data"}}：{{.re}}{{lang "data"}}，{{lang "distinct_into"}}{{sub .total .re}}{{lang "data"}}。
         </div>
     </fieldset>
 
@@ -14,14 +14,14 @@
         <th width="50">{{lang "serial_num"}}</th>
 		<th>{{lang "link"}}</th>
         <th>{{lang "name"}}</th>
-      </tr> 
+      </tr>
     </thead>
     <tbody>
 		{{range $key, $v := .url}}
 		  <tr>
-			  <td>{{$key}}</td>
-			  <td>{{$v.url}}</td>
-			  <td>{{$v.title}}</td>
+			  <td>{{add $key 1}}</td>
+			  <td>{{index $v "url"}}</td>
+			  <td>{{index $v "title"}}</td>
 		  </tr>
 	  {{end}}
     </tbody>
@@ -29,10 +29,10 @@
 </div>
 <script>
 var total_page = {{.total_page}};
-var page = {{.param.page}};
+var page = {{.page}};
 var id = {{.param.id}};
 if (total_page > page) {
-    var url = "{{url "cj/col_url_list"}}";
+    var url = "{{url "cj/col_url"}}";
 	page += 1;
     //location.href= url + '?page='+page+'&id='+id;
 } else {

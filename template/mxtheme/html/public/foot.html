@@ -1,0 +1,12 @@
+</main>
+<footer class="footer">
+  <div class="footer-container">
+    <p class="footer-text">{{if .site.site_copyright}}{{.site.site_copyright}}{{else}}© {{.site.site_name}}{{end}}</p>
+    {{if .site.site_icp}}<p class="footer-text"><a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow">{{.site.site_icp}}</a></p>{{end}}
+  </div>
+</footer>
+<div class="backtop" id="backtop" title="返回顶部"><i class="iconfont icon-shang"></i></div>
+<script src="{{themeAsset "js/home.js"}}"></script>
+{{if .theme.foot_text}}{{.theme.foot_text}}{{end}}
+</body>
+</html>

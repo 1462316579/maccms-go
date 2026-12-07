@@ -1,7 +1,10 @@
 package controller
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -12,16 +15,31 @@ import (
 )
 
 // APP content APIs for novel (art), comic (manga) and drama.
-// Novel and drama honour the idsapp module switches; manga is always enabled.
+// Novel, comic, drama, video and live honour the idsapp module switches.
 
 // appModuleEnabled reports whether the corresponding app module is enabled.
+// The admin IDSAPP system page stores switches in idsapp_config; older builds
+// stored system_*_status in maccms_config.json. Check both stores.
 func appModuleEnabled(name string) bool {
-	cfg := loadMaccmsConfig()
-	if cfg == nil {
-		return false
+	value := strings.TrimSpace(idsappConfigValue(name))
+	if value == "" {
+		if cfg := loadMaccmsConfig(); cfg != nil {
+			value = strings.TrimSpace(gconv.String(cfg[name]))
+			if value == "" {
+				if modules, ok := cfg["app_modules"].(map[string]interface{}); ok {
+					value = strings.TrimSpace(gconv.String(modules[name]))
+				}
+			}
+		}
 	}
-	modules, ok := cfg["app_modules"].(map[string]interface{})
-	return ok && gconv.String(modules[name]) == "1"
+	if value == "" {
+		// Match admin defaults: video is enabled, optional modules are disabled.
+		value = "0"
+		if name == "system_vod_status" {
+			value = "1"
+		}
+	}
+	return value == "1"
 }
 
 // appContentPageParams reads and normalises page/limit query parameters.
@@ -125,10 +143,17 @@ func (c *AppApiController) NovelList(r *ghttp.Request) {
 		Where("art_status", 1).
 		Where("art_recycle_time", 0)
 	if typeID := r.Get("type_id").Int(); typeID > 0 {
-		model = model.Where("type_id|type_id_1", typeID)
+		typeIDs := []int{typeID}
+		subRecords, _ := db.Model(typeTableByMid(2)).Where("type_pid", typeID).All()
+		for _, sr := range subRecords {
+			typeIDs = append(typeIDs, gconv.Int(sr["type_id"]))
+		}
+		model = model.WhereIn("type_id", typeIDs)
 	}
 	if wd := strings.TrimSpace(r.Get("wd").String()); wd != "" {
 		model = model.WhereLike("art_name", "%"+wd+"%")
+	} else if kw := strings.TrimSpace(r.Get("keyword").String()); kw != "" {
+		model = model.WhereLike("art_name", "%"+kw+"%")
 	}
 
 	total, _ = model.Count()
@@ -268,10 +293,17 @@ func (c *AppApiController) ComicList(r *ghttp.Request) {
 		Where("manga_status", 1).
 		Where("manga_recycle_time", 0)
 	if typeID := r.Get("type_id").Int(); typeID > 0 {
-		model = model.Where("type_id|type_id_1", typeID)
+		typeIDs := []int{typeID}
+		subRecords, _ := db.Model(typeTableByMid(12)).Where("type_pid", typeID).All()
+		for _, sr := range subRecords {
+			typeIDs = append(typeIDs, gconv.Int(sr["type_id"]))
+		}
+		model = model.WhereIn("type_id", typeIDs)
 	}
 	if wd := strings.TrimSpace(r.Get("wd").String()); wd != "" {
 		model = model.WhereLike("manga_name", "%"+wd+"%")
+	} else if kw := strings.TrimSpace(r.Get("keyword").String()); kw != "" {
+		model = model.WhereLike("manga_name", "%"+kw+"%")
 	}
 
 	total, _ = model.Count()
@@ -404,7 +436,12 @@ func (c *AppApiController) DramaList(r *ghttp.Request) {
 		Where("vod_status", 1).
 		Where("vod_recycle_time", 0)
 	if typeID := r.Get("type_id").Int(); typeID > 0 {
-		model = model.Where("type_id|type_id_1", typeID)
+		typeIDs := []int{typeID}
+		subRecords, _ := db.Model(typeTableByMid(13)).Where("type_pid", typeID).All()
+		for _, sr := range subRecords {
+			typeIDs = append(typeIDs, gconv.Int(sr["type_id"]))
+		}
+		model = model.WhereIn("type_id", typeIDs)
 	}
 	if wd := strings.TrimSpace(r.Get("wd").String()); wd != "" {
 		model = model.WhereLike("vod_name", "%"+wd+"%")
@@ -464,13 +501,253 @@ func (c *AppApiController) DramaDetail(r *ghttp.Request) {
 	}
 
 	data := gconv.Map(record)
-	playList := appSourceList(
+	playList := parsePlaySources(
 		gconv.String(record["vod_play_from"]),
 		gconv.String(record["vod_play_url"]),
 		gconv.String(record["vod_play_server"]),
 		gconv.String(record["vod_play_note"]),
 	)
-	data["vod_play_list"] = playList
 	data["play_list"] = playList
+	data["player_list"] = playList
 	c.writeAppJSON(r, 1, "success", data)
+}
+
+// GetAdvertConfig GET /api/v1/advert/config returns the SDK and custom advert
+// settings stored by the APP admin pages.
+func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
+	settings := idsappConfigMap()
+	adSettings := g.Map{}
+	for name, value := range settings {
+		if strings.HasPrefix(name, "ad_") || strings.HasPrefix(name, "advert_") {
+			if name == "ad_reward_callback_token" {
+				continue
+			}
+			adSettings[name] = value
+		}
+	}
+
+	// 统一使用一套SDK广告位配置（后台仅保留一组）。
+	// 仅对实际配置的SDK返回启用+广告位，避免把同一组ID误下发给其它SDK导致初始化/拉取失败。
+	sdkList := make([]interface{}, 0, 5)
+	canonical := "4"
+	if strings.TrimSpace(settings["advert_third_appId"+canonical]) == "" && strings.TrimSpace(settings["advert_third_appId5"]) != "" {
+		canonical = "5"
+	}
+	value := func(name string) string {
+		v := strings.TrimSpace(settings["advert_third_"+name+canonical])
+		if v != "" {
+			return v
+		}
+		// 兼容旧数据：回退读取历史5号位
+		return strings.TrimSpace(settings["advert_third_"+name+"5"])
+	}
+	canonicalID := 4
+	if canonical == "5" {
+		canonicalID = 5
+	}
+	for sdkID := 1; sdkID <= 5; sdkID++ {
+		enabled := sdkID == canonicalID && value("adOpen") == "1"
+		item := g.Map{
+			"sdk_id":  sdkID,
+			"enabled": enabled,
+		}
+		if enabled {
+			item["app_id"] = value("appId")
+			item["app_key"] = value("appKey")
+			item["detail_id"] = value("detailId")
+			item["video_id"] = value("videoId")
+			item["splash_id"] = value("splashId")
+			item["banner_id"] = value("bannerId")
+			item["native_id"] = value("nativeId")
+			item["interstitial_id"] = value("interstitialId")
+			item["interstitial_id2"] = value("interstitialId2")
+			item["reward_id"] = value("rewardId")
+			item["draw_id"] = value("drawId")
+			item["patch_id"] = value("patchId")
+			item["ks_content_id"] = value("ksContentId")
+		} else {
+			item["app_id"] = ""
+			item["app_key"] = ""
+			item["detail_id"] = ""
+			item["video_id"] = ""
+			item["splash_id"] = ""
+			item["banner_id"] = ""
+			item["native_id"] = ""
+			item["interstitial_id"] = ""
+			item["interstitial_id2"] = ""
+			item["reward_id"] = ""
+			item["draw_id"] = ""
+			item["patch_id"] = ""
+			item["ks_content_id"] = ""
+		}
+		sdkList = append(sdkList, item)
+	}
+
+	platformFilter := strings.TrimSpace(strings.ToLower(r.Get("platform").String()))
+	adverts := make([]interface{}, 0)
+	if db, err := service.GetDB(); err == nil && db != nil {
+		now := time.Now().Unix()
+		records, queryErr := db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").
+			Where("status", 1).
+			Where("(start_time = 0 OR start_time <= ?)", now).
+			Where("(end_time = 0 OR end_time >= ?)", now).
+			OrderAsc("sort").OrderDesc("id").All()
+		if queryErr == nil {
+			for _, record := range records {
+				pf := strings.ToLower(strings.TrimSpace(record["platform"].String()))
+				if pf == "" {
+					pf = "mobile,pc,tv" // 兼容旧数据：默认全平台
+				}
+				if platformFilter != "" && !strings.Contains(","+pf+",", ","+platformFilter+",") {
+					continue
+				}
+				adverts = append(adverts, g.Map{
+					"id":          record["id"].Int(),
+					"name":        record["name"].String(),
+					"platform":    pf,
+					"position":    record["position"].Int(),
+					"content":     record["content"].String(),
+					"req_type":    record["req_type"].Int(),
+					"req_content": record["req_content"].String(),
+					"start_time":  record["start_time"].Int64(),
+					"end_time":    record["end_time"].Int64(),
+					"sort":        record["sort"].Int(),
+					"ui_mode":     record["ui_mode"].Int(),
+				})
+			}
+		}
+	}
+	c.writeAppJSON(r, 1, "success", g.Map{
+		"config":  adSettings,
+		"list":    sdkList,
+		"adverts": adverts,
+	})
+}
+
+// AdvertRewardCallback handles ad platform server-to-server/cloud callbacks for reward ads.
+// GET/POST /api/v1/advert/reward_callback
+// Compatible with generic callbacks and Ad-Mill/HJ server-side verification.
+// HJ: sign = sha256(securityKey + ":" + transId), response expects {"isValid":true}.
+func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
+	settings := idsappConfigMap()
+	if strings.TrimSpace(settings["ad_reward_callback_status"]) != "1" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "reward callback disabled", "isValid": false})
+		return
+	}
+
+	transID := strings.TrimSpace(r.Get("trans_id").String())
+	if transID == "" {
+		transID = strings.TrimSpace(r.Get("transId").String())
+	}
+	if transID == "" {
+		transID = strings.TrimSpace(r.Get("trade_no").String())
+	}
+	if transID == "" {
+		transID = strings.TrimSpace(r.Get("order_id").String())
+	}
+	if transID == "" {
+		transID = strings.TrimSpace(r.Get("out_trade_no").String())
+	}
+	if transID == "" {
+		transID = gconv.String(time.Now().UnixNano())
+	}
+	if len(transID) > 100 {
+		transID = transID[:100]
+	}
+
+	expectedToken := strings.TrimSpace(settings["ad_reward_callback_token"])
+	if expectedToken != "" {
+		got := strings.TrimSpace(r.Get("token").String())
+		if got == "" {
+			got = strings.TrimSpace(r.Get("callback_token").String())
+		}
+		if got == "" {
+			got = strings.TrimSpace(r.Get("sign").String())
+		}
+		if got == "" {
+			got = strings.TrimSpace(r.Get("signature").String())
+		}
+		sum := sha256.Sum256([]byte(expectedToken + ":" + transID))
+		hjSign := hex.EncodeToString(sum[:])
+		if got != expectedToken && !strings.EqualFold(got, hjSign) {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "invalid token", "isValid": false})
+			return
+		}
+	}
+
+	userID := gconv.Int(r.Get("user_id").String())
+	if userID <= 0 {
+		userID = gconv.Int(r.Get("userId").String())
+	}
+	if userID <= 0 {
+		userID = gconv.Int(r.Get("uid").String())
+	}
+	if userID <= 0 {
+		userID = gconv.Int(r.Get("user").String())
+	}
+	if userID <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "missing user_id", "isValid": false})
+		return
+	}
+
+	points := gconv.Int(settings["ad_watch_reward_points"])
+	if p := gconv.Int(r.Get("points").String()); p > 0 {
+		points = p
+	}
+	if p := gconv.Int(r.Get("amount").String()); p > 0 {
+		points = p
+	}
+	if p := gconv.Int(r.Get("rewardAmount").String()); p > 0 {
+		points = p
+	}
+	if points <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "reward points disabled", "isValid": false})
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "db unavailable", "isValid": false})
+		return
+	}
+	prefix := config.GetInstance().Database.Prefix
+
+	user, err := db.Model(prefix+"user").Where("user_id", userID).One()
+	if err != nil || user == nil || user.IsEmpty() {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "user not found", "isValid": false})
+		return
+	}
+
+	now := time.Now()
+	watchDate := gconv.Int(now.Format("20060102"))
+
+	// replay/dedup
+	if rec, _ := db.Model(prefix+"idsapp_watch_reward_ad_logs").Where("uuid", transID).Where("watch_date", watchDate).One(); rec != nil && !rec.IsEmpty() {
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "isValid": true, "data": g.Map{"dedup": true}})
+		return
+	}
+
+	dailyLimit := gconv.Int(settings["ad_watch_reward_times"])
+	if dailyLimit > 0 {
+		cnt, _ := db.Model(prefix+"idsapp_watch_reward_ad_logs").Where("user_id", userID).Where("watch_date", watchDate).Count()
+		if cnt >= dailyLimit {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "daily limit reached", "isValid": false})
+			return
+		}
+	}
+
+	_, err = db.Model(prefix+"idsapp_watch_reward_ad_logs").Data(g.Map{
+		"user_id":     userID,
+		"uuid":        transID,
+		"watch_date":  watchDate,
+		"create_time": now.Unix(),
+	}).Insert()
+	if err != nil {
+		// likely dedup race
+		r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "isValid": true, "data": g.Map{"dedup": true}})
+		return
+	}
+
+	_, _ = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points)
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "isValid": true, "data": g.Map{"user_id": userID, "points": points, "trans_id": transID}})
 }

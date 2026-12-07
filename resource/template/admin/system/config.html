@@ -12,6 +12,9 @@
                 <li lay-id="config_performance">{{lang "admin/system/config/performance"}}</li>
                 <li lay-id="config_backstage">{{lang "admin/system/config/backstage"}}</li>
                 <li lay-id="config_security">{{lang "admin/system/config/site_security"}}</li>
+                <li lay-id="config_seo">SEO{{lang "admin/system/config/param"}}</li>
+                <li lay-id="config_aiseo">AI SEO{{lang "admin/system/config/param"}}</li>
+                <li lay-id="config_aicover">AI{{lang "admin/vod/cover"}}</li>
             </ul>
             <div class="layui-tab-content">
                 <!-- 基本设置 -->
@@ -19,19 +22,19 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/config/site_name"}}<span class="mac-required">{{lang "admin/system/config/required_mark"}}</span></label>
                         <div class="layui-input-block">
-                            <input type="text" name="site_name" value="{{.config.site.site_name}}" class="layui-input" lay-verify="required">
+                            <input type="text" name="site_name" value="{{.config.site.site_name}}" class="layui-input">
                         </div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/config/site_url"}}<span class="mac-required">{{lang "admin/system/config/required_mark"}}</span></label>
                         <div class="layui-input-block">
-                            <input type="text" name="site_url" placeholder="{{lang "admin/system/config/site_url_tip"}}" value="{{.config.site.site_url}}" class="layui-input" lay-verify="required">
+                            <input type="text" name="site_url" placeholder="{{lang "admin/system/config/site_url_tip"}}" value="{{.config.site.site_url}}" class="layui-input">
                         </div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/config/admin_path"}}<span class="mac-required">{{lang "admin/system/config/required_mark"}}</span></label>
                         <div class="layui-input-block">
-                            <input type="text" name="admin_path" value="{{.admin_path}}" class="layui-input" lay-verify="required">
+                            <input type="text" name="admin_path" value="{{.admin_path}}" class="layui-input">
                             <div class="layui-word-aux">{{lang "admin/system/config/admin_path_tip"}}</div>
                         </div>
                     </div>
@@ -45,6 +48,12 @@
                         <label class="layui-form-label">{{lang "admin/system/config/site_keywords"}}</label>
                         <div class="layui-input-block">
                             <input type="text" name="site_keywords" value="{{.config.site.site_keywords}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/search_hot"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="search_hot" value="{{.config.site.search_hot}}" class="layui-input" placeholder="{{lang "multi_separate_tip"}}">
                         </div>
                     </div>
                     <div class="layui-form-item">
@@ -248,6 +257,13 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/admin_login_verify"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="admin_login_verify" value="0" title="{{lang "close"}}" {{if ne (printf "%v" .config.app.admin_login_verify) "1"}}checked{{end}}>
+                            <input type="radio" name="admin_login_verify" value="1" title="{{lang "open"}}" {{if eq (printf "%v" .config.app.admin_login_verify) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
                         <label class="layui-form-label">APP {{lang "admin/system/config/api_jwt_secret"}}</label>
                         <div class="layui-input-block">
                             <input type="text" name="app_key" value="" placeholder="{{if .security.app_key_configured}}{{lang "admin/system/config/api_jwt_secret_placeholder"}}{{else}}{{lang "admin/system/config/cache_flag_auto"}}{{end}}" class="layui-input">
@@ -283,6 +299,39 @@
                     <div class="layui-form-item">
                         <div class="layui-input-block">
                             <button type="button" class="layui-btn layui-btn-danger" id="btn-security-save">{{lang "save"}}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-tab-item" id="config_tab_seo">
+                    <div class="layui-form layui-form-pane">
+                        {{template "admin/system/config_embed_seo.html" .}}
+                        <div class="layui-form-item center" style="margin-top:10px;">
+                            <div class="layui-input-block">
+                                <button type="button" class="layui-btn js-ajax-post" data-url="{{.form_action_configseo}}">{{lang "btn_save"}}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-tab-item" id="config_tab_aiseo">
+                    <div class="layui-form layui-form-pane">
+                        {{template "admin/system/config_embed_aiseo.html" .}}
+                        <div class="layui-form-item center" style="margin-top:10px;">
+                            <div class="layui-input-block">
+                                <button type="button" class="layui-btn js-ajax-post" data-url="{{.form_action_configaiseo}}">{{lang "btn_save"}}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-tab-item" id="config_tab_aicover">
+                    <div class="layui-form layui-form-pane">
+                        {{template "admin/system/config_embed_aicover.html" .}}
+                        <div class="layui-form-item center" style="margin-top:10px;">
+                            <div class="layui-input-block">
+                                <button type="button" class="layui-btn js-ajax-post" data-url="{{.form_action_configaicover}}">{{lang "btn_save"}}</button>
+                            </div>
                         </div>
                     </div>
                 </div>

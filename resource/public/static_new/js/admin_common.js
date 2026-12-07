@@ -211,7 +211,8 @@ layui.define(['element', 'form'], function (exports) {
             _ids = ids.join(',');
             _url = _url.indexOf('?') > -1 ? _url + '&ids=' + _ids : _url + '?ids=' + _ids;
         }
-        var lay = layer.open({ type: 2, title: _title, content: _url, area: [_width + '', _height + ''] });
+        var _maxmin = that.attr('data-maxmin');
+        var lay = layer.open({ type: 2, title: _title || that.attr('title') || that.text().trim() || '详情', content: _url, area: [_width + '', _height + ''], closeBtn: 1, maxmin: _maxmin == '1' });
         if (_full == '1') {
             layer.full(lay);
         }

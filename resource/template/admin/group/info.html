@@ -9,7 +9,7 @@
             </div>
         </div>
 
-        {{if gt (toint .info.group_id) 2}}
+        {{if and (gt (toint .info.group_id) 2) (ne (toString .info.group_name) "VIP会员")}}
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "admin/group/pack_day"}}{{lang "points"}}：</label>
             <div class="layui-input-inline">
@@ -83,6 +83,7 @@
                 <input type="datetime-local" class="layui-input" value="{{.info.group_activity_end_time_year_input}}" name="group_activity_end_time_year_input">
             </div>
         </div>
+        {{end}}
 
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "status"}}：</label>
@@ -91,7 +92,6 @@
                     <input name="group_status" type="radio" value="1" title="{{lang "enable"}}" {{if eq (toint (index $.info "group_status")) 1}}checked {{end}}>
             </div>
         </div>
-        {{end}}
 
         <div class="layui-form-item ">
             <label class="layui-form-label">{{lang "admin/group/popedom"}}：</label>

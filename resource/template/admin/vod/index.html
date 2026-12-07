@@ -8,7 +8,6 @@
                 <div class="layui-input-inline w150">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
-                        <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
                         <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
                     </select>
                 </div>
@@ -72,7 +71,7 @@
                 <td>{{index $vo "vod_id"}}</td>
                 <td><span class="layui-badge layui-bg-blue">{{index $vo "type_name"}}</span></td>
                 <td><a target="_blank" class="layui-badge-rim" href="">{{index $vo "vod_name"}}</a>
-                    {{if eq (index $vo "vod_status") "0"}} <span class="layui-badge">{{lang "reviewed_not"}}</span>{{end}}
+                    {{if eq (index $vo "vod_status") "0"}}{{end}}
                     {{if eq (index $vo "vod_lock") "1"}} <span class="layui-badge">{{lang "lock"}}</span>{{end}}
                 </td>
                 <td>{{index $vo "vod_hits"}}</td>

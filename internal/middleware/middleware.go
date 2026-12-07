@@ -217,3 +217,36 @@ func LogMiddleware(r *ghttp.Request) {
 	duration := time.Since(start)
 	g.Log().Infof(ctx, "[%s] %s %v", r.Method, r.URL.Path, duration)
 }
+
+// VPNBlockMiddleware blocks requests when VPN/proxy is detected.
+// Client-side detection sets X-Network-Vpn: 1; server-side also checks common proxy headers.
+func VPNBlockMiddleware(r *ghttp.Request) {
+	if r.Method == http.MethodOptions {
+		r.Middleware.Next()
+		return
+	}
+	if isVPNDetected(r) {
+		r.Response.WriteStatus(http.StatusForbidden)
+		r.Response.WriteJson(g.Map{"code": 403, "msg": "检测到VPN/代理网络，已禁止访问"})
+		r.ExitAll()
+		return
+	}
+	r.Middleware.Next()
+}
+
+func isVPNDetected(r *ghttp.Request) bool {
+	if r == nil {
+		return false
+	}
+	// Client-reported VPN detection (set by app after local network check).
+	if strings.TrimSpace(r.Header.Get("X-Network-Vpn")) == "1" {
+		return true
+	}
+	// Explicit proxy headers.
+	for _, h := range []string{"Via", "Forwarded", "Proxy-Connection", "X-Proxy-Id", "X-Proxy-ID"} {
+		if strings.TrimSpace(r.Header.Get(h)) != "" {
+			return true
+		}
+	}
+	return false
+}

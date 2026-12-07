@@ -1,0 +1,31 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <a class="layui-btn layui-btn-primary" href="{{url "template/index"}}">返回模板</a>
+    <a class="layui-btn layui-btn-primary" href="{{url "template/ads_info"}}">添加广告位</a>
+    <span style="color:#999;font-size:12px;margin-left:10px">广告目录：<code>{{.ads_dir}}</code></span>
+    <table class="layui-table" style="margin-top:10px"><thead><tr><th>文件名</th><th>大小</th><th>时间</th><th>操作</th></tr></thead><tbody>
+    {{range .list}}
+    <tr><td>{{index . "Name"}}</td><td>{{index . "Size"}}</td><td>{{index . "ModTime"}}</td><td>
+        <a class="layui-btn layui-btn-xs" href="{{url "template/ads_info"}}?fname={{index . "Name"}}">编辑</a>
+        <a class="layui-btn layui-btn-xs layui-btn-danger j-ads-del" href="javascript:;" data-name="{{index . "Name"}}">删除</a>
+    </td></tr>
+    {{end}}
+    </tbody></table>
+    <input type="hidden" id="tmToken" value="{{.Request.token}}">
+</div>
+{{template "admin/public/foot.html" .}}
+<script type="text/javascript">
+layui.use(['jquery','layer'], function(){
+    var $=layui.jquery, layer=layui.layer;
+    $('.j-ads-del').on('click', function(){
+        var name=$(this).data('name');
+        layer.confirm('确定删除 '+name+' ?', function(i){
+            layer.close(i);
+            $.post('{{url "template/ads_del"}}', {fname:name, __token__:$('#tmToken').val()}, function(res){
+                if(res.code==1){ layer.msg(res.msg,{icon:1},function(){location.reload();}); } else { layer.msg(res.msg||'删除失败',{icon:2}); }
+            },'json');
+        });
+    });
+});
+</script>
+</body></html>

@@ -88,10 +88,13 @@
 layui.use(['form', 'layer'], function () {
     var form = layui.form, $ = layui.$, layer = layui.layer;
     form.on('submit(layuiadmin-app-form-submit)', function (data) {
-        $.ajax({ url: "save_system_form", type: 'post', data: data.field,
-            success: function (res) { layer.msg(res.msg); },
-            error: function (e) { layer.msg("失败"); }
+        $.ajax({ url: "save_system_form", type: 'post', data: data.field, dataType: 'json',
+            success: function (res) {
+                layer.msg(res.msg || (res.code === 1 ? "保存成功" : "保存失败"));
+            },
+            error: function () { layer.msg("保存请求失败"); }
         });
+        return false;
     });
 });
 </script>

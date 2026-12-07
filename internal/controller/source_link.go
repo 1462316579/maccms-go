@@ -32,8 +32,47 @@ func normalizeSourceFrom(from string) string {
 //   - PLAYER-CODE-base64(<url>)
 //   - raw base64 of an http(s) URL
 //
-// Plain/direct URLs are returned unchanged.
+// Plain/direct URLs are returned unchanged. If the value is in "name$url"
+// format, the name prefix is preserved.
 func decodeSourceURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+
+	name := ""
+	payload := raw
+	if sep := strings.Index(payload, "$"); sep > 0 {
+		left := strings.TrimSpace(payload[:sep])
+		right := strings.TrimSpace(payload[sep+1:])
+		// "name$url" form: left is chapter/episode name, right is URL or encoded URL.
+		if right != "" && (strings.Contains(right, "-base64(") || strings.HasPrefix(right, "http://") || strings.HasPrefix(right, "https://") || looksLikeBase64URL(right)) {
+			name = left
+			payload = right
+		}
+	}
+
+	decoded := decodeSourceURLPayload(payload)
+	if name != "" {
+		return name + "$" + decoded
+	}
+	return decoded
+}
+
+func looksLikeBase64URL(s string) bool {
+	if len(s) < 8 {
+		return false
+	}
+	for _, r := range s {
+		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '+' || r == '/' || r == '=' || r == '-' || r == '_' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func decodeSourceURLPayload(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return ""
@@ -50,7 +89,6 @@ func decodeSourceURL(raw string) string {
 		return raw
 	}
 
-	// Try standard and URL-safe base64 variants.
 	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
 		decoded, err := enc.DecodeString(encoded)
 		if err != nil {

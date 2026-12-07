@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 
@@ -58,17 +59,19 @@ func (c *MakeController) Opt(r *ghttp.Request) {
 	topicIds := []string{}
 
 	if err == nil && db != nil {
-		typeTable := cfg.Database.Prefix + "type"
-		types, _ := db.Model(typeTable).Where("type_status", 1).OrderAsc("type_sort").All()
-		for _, t := range types {
-			item := g.Map{"type_id": t["type_id"].String(), "type_name": t["type_name"].String(), "type_mid": t["type_mid"].String()}
-			switch t["type_mid"].Int() {
-			case 1:
-				vodTypeList = append(vodTypeList, item)
-				vodTypeIds = append(vodTypeIds, t["type_id"].String())
-			case 2:
-				artTypeList = append(artTypeList, item)
-				artTypeIds = append(artTypeIds, t["type_id"].String())
+		for _, mid := range []int{1,2} {
+			typeTable := typeTableByMid(mid)
+			types, _ := db.Model(typeTable).Where("type_status", 1).OrderAsc("type_sort").All()
+			for _, t := range types {
+				item := g.Map{"type_id": t["type_id"].String(), "type_name": t["type_name"].String(), "type_mid": t["type_mid"].String()}
+				switch mid {
+				case 1:
+					vodTypeList = append(vodTypeList, item)
+					vodTypeIds = append(vodTypeIds, t["type_id"].String())
+				case 2:
+					artTypeList = append(artTypeList, item)
+					artTypeIds = append(artTypeIds, t["type_id"].String())
+				}
 			}
 		}
 		topicTable := cfg.Database.Prefix + "topic"
@@ -198,18 +201,56 @@ func (c *MakeController) genType(r *ghttp.Request) {
 	db, _ := service.GetDB()
 	count := 0
 	if db != nil {
-		types, _ := db.Model(cfg.Database.Prefix+"type").Where("type_status", 1).All()
-		for _, t := range types {
-			tid := t["type_id"].String()
-			vods, _ := db.Model(cfg.Database.Prefix+"vod").Where("type_id", tid).Where("vod_status", 1).OrderDesc("vod_time").Limit(50).All()
-			items := []interface{}{}
-			for _, v := range vods {
-				items = append(items, g.Map{"id": v["vod_id"].String(), "name": v["vod_name"].String()})
+		type typeRow struct {
+			mid int
+			rec gdb.Record
+		}
+		var all []typeRow
+		for _, mid := range []int{1, 2, 8, 9, 11, 12, 13} {
+			rows, _ := db.Model(typeTableByMid(mid)).Where("type_status", 1).All()
+			for _, row := range rows {
+				all = append(all, typeRow{mid: mid, rec: row})
 			}
-			html := renderSimplePage(t["type_name"].String(), "<h1>"+template.HTMLEscapeString(t["type_name"].String())+"</h1><ul>"+listItems(items, "/vod/detail/id/")+"</ul>")
+		}
+		for _, t := range all {
+			tid := t.rec["type_id"].String()
+			// 兼容：视频仍生成 type/{tid}.html；其他模块生成 type/{mid}_{tid}.html 避免ID冲突。
+			fileName := tid + ".html"
+			if t.mid != 1 {
+				fileName = fmt.Sprintf("%d_%s.html", t.mid, tid)
+			}
+			vodTable := cfg.Database.Prefix + "vod"
+			if t.mid == 2 {
+				vodTable = cfg.Database.Prefix + "art"
+			} else if t.mid == 12 {
+				vodTable = cfg.Database.Prefix + "manga"
+			} else if t.mid == 13 {
+				vodTable = cfg.Database.Prefix + "drama"
+			} else if t.mid != 1 {
+				vodTable = ""
+			}
+			items := []interface{}{}
+			if vodTable != "" {
+				idCol := "vod_id"
+				nameCol := "vod_name"
+				statusCol := "vod_status"
+				timeCol := "vod_time"
+				if t.mid == 2 {
+					idCol, nameCol, statusCol, timeCol = "art_id", "art_name", "art_status", "art_time"
+				} else if t.mid == 12 {
+					idCol, nameCol, statusCol, timeCol = "manga_id", "manga_name", "manga_status", "manga_time"
+				} else if t.mid == 13 {
+					idCol, nameCol, statusCol, timeCol = "drama_id", "drama_name", "drama_status", "drama_time"
+				}
+				recs, _ := db.Model(vodTable).Where("type_id", tid).Where(statusCol, 1).OrderDesc(timeCol).Limit(50).All()
+				for _, v := range recs {
+					items = append(items, g.Map{"id": v[idCol].String(), "name": v[nameCol].String()})
+				}
+			}
+			html := renderSimplePage(t.rec["type_name"].String(), "<h1>"+template.HTMLEscapeString(t.rec["type_name"].String())+"</h1><ul>"+listItems(items, "/vod/detail/id/")+"</ul>")
 			dir := filepath.Join(htmlOutDir(), "type")
 			os.MkdirAll(dir, 0755)
-			os.WriteFile(filepath.Join(dir, tid+".html"), []byte(html), 0644)
+			os.WriteFile(filepath.Join(dir, fileName), []byte(html), 0644)
 			count++
 		}
 	}

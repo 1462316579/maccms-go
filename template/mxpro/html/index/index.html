@@ -1,0 +1,34 @@
+{{template "public/head" .}}
+{{ads "ads-index"}}
+<section class="module">
+  <div class="module-heading"><h2>热门推荐</h2></div>
+  <div class="module-list">
+    {{range .hot}}
+    <div class="vod-card">
+      <a class="vod-pic" href="/vod/detail/{{index . "vod_id"}}">
+        <img src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
+        <span class="vod-remarks">{{index . "vod_remarks"}}</span>
+      </a>
+      <div class="vod-title"><a href="/vod/detail/{{index . "vod_id"}}">{{index . "vod_name"}}</a></div>
+      <div class="vod-meta">{{formatTime (index . "vod_time")}}</div>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{ads "ads-indexlist"}}
+<section class="module">
+  <div class="module-heading"><h2>最新更新</h2></div>
+  <div class="module-list">
+    {{range .latest}}
+    <div class="vod-card">
+      <a class="vod-pic" href="/vod/detail/{{index . "vod_id"}}">
+        <img src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
+        <span class="vod-remarks">{{index . "vod_remarks"}}</span>
+      </a>
+      <div class="vod-title"><a href="/vod/detail/{{index . "vod_id"}}">{{index . "vod_name"}}</a></div>
+      <div class="vod-meta">{{formatTime (index . "vod_time")}}</div>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{template "public/foot" .}}

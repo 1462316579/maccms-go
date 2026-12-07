@@ -4,13 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
+	"unicode/utf8"
 
+	"github.com/gogf/gf/v2/container/gvar"
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
+	"maccms-go/resource"
 )
 
 type TypeController struct{}
@@ -21,9 +26,55 @@ func NewTypeController() *TypeController {
 
 // ─── 辅助函数 ──────────────────────────────────────────────────
 
-// typeTable 返回带前缀的 type 表名
+// typeModuleTableName returns the module-specific category table suffix.
+func typeModuleTableName(mid int) string {
+	switch mid {
+	case 1:
+		return "vod_type"
+	case 2:
+		return "art_type"
+	case 8:
+		return "actor_type"
+	case 9:
+		return "role_type"
+	case 11:
+		return "website_type"
+	case 12:
+		return "manga_type"
+	case 13:
+		return "drama_type"
+	default:
+		return "type"
+	}
+}
+
+// typeTableByMid 返回指定模块的分类表名（每模块独立分类表）。
+func typeTableByMid(mid int) string {
+	return config.GetInstance().Database.Prefix + typeModuleTableName(mid)
+}
+
+// typeTable 返回带前缀的 type 表名（兼容旧调用；优先使用 typeTableByMid）。
 func typeTable() string {
 	return config.GetInstance().Database.Prefix + "type"
+}
+
+// typeMidFromRequest resolves type_mid from request params (mid, tab, or type_mid).
+func typeMidFromRequest(r *ghttp.Request) int {
+	if r == nil {
+		return 0
+	}
+	if mid := r.Get("mid").Int(); mid > 0 {
+		return mid
+	}
+	if tab := strings.TrimSpace(r.Get("tab").String()); tab != "" {
+		if mid := gconv.Int(adminSelectMid(tab)); mid > 0 {
+			return mid
+		}
+	}
+	if mid := r.Get("type_mid").Int(); mid > 0 {
+		return mid
+	}
+	return 0
 }
 
 // adminSelectMid maps the admin module tab name to type_mid.
@@ -95,38 +146,95 @@ func typeBuildExtend(r *ghttp.Request) string {
 	return string(b)
 }
 
-// typeToPinyin 简易中文转拼音（首字母），对齐 PHP Pinyin::get 的基本功能。
-// 对于非中文字符直接返回原文。
+// typeToPinyin mirrors Pinyin::get($str) (ret_format "all"): Chinese
+// characters become their full lowercase pinyin, ASCII letters/digits/spaces
+// are kept, everything else is dropped, and the same punctuation list used by
+// the upstream implementation is stripped from the result.
 func typeToPinyin(s string) string {
-	if s == "" {
-		return ""
-	}
-	// 简易实现：对于纯 ASCII 直接返回小写
-	var result []byte
-	for _, r := range s {
-		if r < 128 {
-			result = append(result, byte(strings.ToLower(string(r))[0]))
-		} else {
-			// 中文字符取拼音首字母（简化处理，仅覆盖常见字）
-			result = append(result, pinyinFirstByte(r))
-		}
-	}
-	return strings.TrimSpace(string(result))
+	return pinyinGet(s, "all", "")
 }
 
-// pinyinFirstByte 返回中文字符的拼音首字母（简化版）
-func pinyinFirstByte(r rune) byte {
-	// 常见汉字拼音首字母映射（按 Unicode 区间粗略匹配）
-	s := string(r)
-	for _, ch := range []byte(s) {
-		if ch >= 'a' && ch <= 'z' {
-			return ch
+var (
+	pinyinOnce sync.Once
+	pinyinMap  map[rune]string
+)
+
+// pinyinGet mirrors app\common\util\Pinyin::get().
+func pinyinGet(str, retFormat, placeholder string) string {
+	str = strings.TrimSpace(str)
+	if str == "" {
+		return ""
+	}
+	pinyinOnce.Do(loadPinyinData)
+
+	var rs strings.Builder
+	for _, r := range str {
+		if r < 0x80 {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+				(r >= '0' && r <= '9') || r == ' ' {
+				rs.WriteRune(r)
+			} else {
+				rs.WriteString(placeholder)
+			}
+			continue
 		}
-		if ch >= 'A' && ch <= 'Z' {
-			return ch + 32
+		py, ok := pinyinMap[r]
+		if !ok {
+			rs.WriteString(placeholder)
+			continue
+		}
+		if retFormat == "first" && py != "" {
+			rs.WriteByte(py[0])
+		} else {
+			rs.WriteString(py)
 		}
 	}
-	return 0
+	result := rs.String()
+	if retFormat == "one" && result != "" {
+		return result[:1]
+	}
+	// PHP: str_replace([' ','+','/','\\','|','\'','?','%','#','&','=','!','(',')',';',':','<','>'],'',$rs)
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '+', '/', '\\', '|', '\'', '?', '%', '#', '&', '=', '!', '(', ')', ';', ':', '<', '>':
+			return -1
+		}
+		return r
+	}, result)
+}
+
+func loadPinyinData() {
+	pinyinMap = map[rune]string{}
+	var data []byte
+	for _, name := range []string{
+		"public/static_new/data/pinyin.dat",
+		"public/static/data/pinyin.dat",
+	} {
+		if b, err := resource.Files.ReadFile(name); err == nil {
+			data = b
+			break
+		}
+	}
+	if len(data) == 0 {
+		return
+	}
+	for _, row := range strings.Split(string(data), "|") {
+		parts := strings.SplitN(row, ":", 2)
+		if len(parts) != 2 || parts[0] == "" {
+			continue
+		}
+		py := parts[0]
+		for _, char := range strings.Split(parts[1], ",") {
+			if char == "" {
+				continue
+			}
+			r, size := utf8.DecodeRuneInString(char)
+			if size == 0 || r == utf8.RuneError {
+				continue
+			}
+			pinyinMap[r] = py
+		}
+	}
 }
 
 // ─── 控制器方法 ──────────────────────────────────────────────
@@ -135,12 +243,7 @@ func pinyinFirstByte(r rune) byte {
 // PHP: listData($where, 'type_sort asc', 'tree') + 各模型数据计数
 // 支持 mid 参数过滤指定模块的分类（如 mid=1 只显示视频分类）
 func (c *TypeController) Index(r *ghttp.Request) {
-	mid := r.Get("mid").Int()
-	if mid <= 0 {
-		if tab := r.Get("tab").String(); tab != "" {
-			mid = gconv.Int(adminSelectMid(tab))
-		}
-	}
+	mid := typeMidFromRequest(r)
 	cfg := config.GetInstance()
 	db, err := service.GetDB()
 	if err != nil || db == nil {
@@ -152,14 +255,21 @@ func (c *TypeController) Index(r *ghttp.Request) {
 		return
 	}
 
-	tbl := typeTable()
-	// 对齐 PHP: order='type_sort asc'，加载全部分类
-	// 当 mid > 0 时，仅加载该模块的分类
-	model := db.Model(tbl).OrderAsc("type_sort").OrderAsc("type_id")
+	var records []gdb.Record
 	if mid > 0 {
-		model = model.Where("type_mid", mid)
+		tbl := typeTableByMid(mid)
+		records, _ = db.Model(tbl).OrderAsc("type_sort").OrderAsc("type_id").All()
+	} else {
+		// 兼容无 mid：聚合所有模块分类表
+		for _, m := range []int{1, 2, 8, 9, 11, 12, 13} {
+			tbl := typeTableByMid(m)
+			rows, _ := db.Model(tbl).OrderAsc("type_sort").OrderAsc("type_id").All()
+			for _, row := range rows {
+				row["type_mid"] = gvar.New(m)
+				records = append(records, row)
+			}
+		}
 	}
-	records, _ := model.All()
 
 	// 构建扁平列表和父子映射
 	flatList := make(map[int]g.Map)
@@ -167,11 +277,15 @@ func (c *TypeController) Index(r *ghttp.Request) {
 	for _, record := range records {
 		id := record["type_id"].Int()
 		pid := record["type_pid"].Int()
+		typeMidVal := record["type_mid"].Int()
+		if typeMidVal <= 0 {
+			typeMidVal = mid
+		}
 		item := g.Map{
 			"type_id":         record["type_id"].String(),
 			"type_name":       record["type_name"].String(),
 			"type_pid":        record["type_pid"].String(),
-			"type_mid":        record["type_mid"].String(),
+			"type_mid":        fmt.Sprintf("%d", typeMidVal),
 			"type_tpl":        record["type_tpl"].String(),
 			"type_tpl_list":   record["type_tpl_list"].String(),
 			"type_tpl_detail": record["type_tpl_detail"].String(),
@@ -222,94 +336,48 @@ func (c *TypeController) Index(r *ghttp.Request) {
 		}
 	}
 
-	// 数据计数（对齐 PHP: 统计 Vod/Art/Actor/Website/Manga 各表数据量）
-	listCount := make(map[int]int)
-	vodTable := cfg.Database.Prefix + "vod"
-	countVod, _ := db.Model(vodTable).
-		Fields("type_id_1, type_id, count(*) as cc").
-		Group("type_id_1, type_id").
-		All()
-	for _, row := range countVod {
-		id1 := row["type_id_1"].Int()
-		id := row["type_id"].Int()
-		cc := row["cc"].Int()
-		listCount[id1] += cc
-		listCount[id] = cc
+	// 数据计数（按模块+分类ID统计，避免不同模块同ID分类计数串用）
+	listCount := make(map[string]int) // key: mid_typeId
+	addCount := func(moduleMid, id1, id, cc int) {
+		if id1 > 0 {
+			listCount[fmt.Sprintf("%d_%d", moduleMid, id1)] += cc
+		}
+		if id > 0 {
+			listCount[fmt.Sprintf("%d_%d", moduleMid, id)] += cc
+		}
 	}
-
-	artTable := cfg.Database.Prefix + "art"
-	countArt, _ := db.Model(artTable).
-		Fields("type_id_1, type_id, count(*) as cc").
-		Group("type_id_1, type_id").
-		All()
-	for _, row := range countArt {
-		id1 := row["type_id_1"].Int()
-		id := row["type_id"].Int()
-		cc := row["cc"].Int()
-		listCount[id1] += cc
-		listCount[id] = cc
+	countByTable := func(tableName string, moduleMid int) {
+		rows, _ := db.Model(tableName).
+			Fields("type_id_1, type_id, count(*) as cc").
+			Group("type_id_1, type_id").
+			All()
+		for _, row := range rows {
+			addCount(moduleMid, row["type_id_1"].Int(), row["type_id"].Int(), row["cc"].Int())
+		}
 	}
-
-	actorTable := cfg.Database.Prefix + "actor"
-	countActor, _ := db.Model(actorTable).
-		Fields("type_id_1, type_id, count(*) as cc").
-		Group("type_id_1, type_id").
-		All()
-	for _, row := range countActor {
-		id1 := row["type_id_1"].Int()
-		id := row["type_id"].Int()
-		cc := row["cc"].Int()
-		listCount[id1] += cc
-		listCount[id] = cc
-	}
-
-	websiteTable := cfg.Database.Prefix + "website"
-	countWebsite, _ := db.Model(websiteTable).
-		Fields("type_id_1, type_id, count(*) as cc").
-		Group("type_id_1, type_id").
-		All()
-	for _, row := range countWebsite {
-		id1 := row["type_id_1"].Int()
-		id := row["type_id"].Int()
-		cc := row["cc"].Int()
-		listCount[id1] += cc
-		listCount[id] = cc
-	}
-
-	mangaTable := cfg.Database.Prefix + "manga"
-	countManga, _ := db.Model(mangaTable).
-		Fields("type_id_1, type_id, count(*) as cc").
-		Group("type_id_1, type_id").
-		All()
-	for _, row := range countManga {
-		id1 := row["type_id_1"].Int()
-		id := row["type_id"].Int()
-		cc := row["cc"].Int()
-		listCount[id1] += cc
-		listCount[id] = cc
-	}
-
-	dramaTable := cfg.Database.Prefix + "drama"
-	countDrama, _ := db.Model(dramaTable).
-		Fields("type_id_1, type_id, count(*) as cc").
-		Group("type_id_1, type_id").
-		All()
-	for _, row := range countDrama {
-		id1 := row["type_id_1"].Int()
-		id := row["type_id"].Int()
-		cc := row["cc"].Int()
-		listCount[id1] += cc
-		listCount[id] = cc
-	}
+	countByTable(cfg.Database.Prefix+"vod", 1)
+	countByTable(cfg.Database.Prefix+"art", 2)
+	countByTable(cfg.Database.Prefix+"actor", 8)
+	countByTable(cfg.Database.Prefix+"website", 11)
+	countByTable(cfg.Database.Prefix+"manga", 12)
+	countByTable(cfg.Database.Prefix+"drama", 13)
 
 	// 将计数写入树形列表
 	for i, item := range treeList {
 		id := gconv.Int(item["type_id"])
-		treeList[i]["cc"] = listCount[id]
+		itemMid := gconv.Int(item["type_mid"])
+		if itemMid <= 0 {
+			itemMid = mid
+		}
+		treeList[i]["cc"] = listCount[fmt.Sprintf("%d_%d", itemMid, id)]
 		if children, ok := item["child"].([]g.Map); ok {
 			for j, child := range children {
 				cid := gconv.Int(child["type_id"])
-				children[j]["cc"] = listCount[cid]
+				childMid := gconv.Int(child["type_mid"])
+				if childMid <= 0 {
+					childMid = itemMid
+				}
+				children[j]["cc"] = listCount[fmt.Sprintf("%d_%d", childMid, cid)]
 			}
 		}
 	}
@@ -337,20 +405,33 @@ func (c *TypeController) Index(r *ghttp.Request) {
 func (c *TypeController) Info(r *ghttp.Request) {
 	id := r.Get("id").Int()
 	pid := r.Get("pid").Int()
-	mid := r.Get("mid").Int()
+	mid := typeMidFromRequest(r)
 
 	db, err := service.GetDB()
 
 	var info g.Map
 	if id > 0 && err == nil && db != nil {
-		tbl := typeTable()
-		record, _ := db.Model(tbl).Where("type_id", id).One()
+		var record gdb.Record
+		if mid > 0 {
+			record, _ = db.Model(typeTableByMid(mid)).Where("type_id", id).One()
+		} else {
+			for _, m := range []int{1, 2, 8, 9, 11, 12, 13} {
+				rec, _ := db.Model(typeTableByMid(m)).Where("type_id", id).One()
+				if rec != nil {
+					record = rec
+					mid = m
+					break
+				}
+			}
+		}
 		if record != nil {
+			if record["type_mid"].Int() <= 0 && mid > 0 {
+				record["type_mid"] = gvar.New(mid)
+			}
 			info = g.Map{}
 			for k, v := range record {
 				info[k] = v.String()
 			}
-			// 解析 type_extend JSON
 			info["type_extend"] = typeParseExtend(gconv.String(info["type_extend"]))
 		}
 	}
@@ -386,12 +467,18 @@ func (c *TypeController) Info(r *ghttp.Request) {
 	// 加载父分类信息（对齐 PHP $infop）
 	var infop g.Map
 	if pid > 0 && err == nil && db != nil {
-		tbl := typeTable()
-		record, _ := db.Model(tbl).Where("type_id", pid).One()
+		pmid := mid
+		if pmid <= 0 {
+			pmid = 1
+		}
+		record, _ := db.Model(typeTableByMid(pmid)).Where("type_id", pid).One()
 		if record != nil {
 			infop = g.Map{}
 			for k, v := range record {
 				infop[k] = v.String()
+			}
+			if infop["type_mid"] == "" && pmid > 0 {
+				infop["type_mid"] = fmt.Sprintf("%d", pmid)
 			}
 		}
 	}
@@ -404,15 +491,9 @@ func (c *TypeController) Info(r *ghttp.Request) {
 	}
 
 	// 加载父分类列表（对齐 PHP: type_pid=0, order by type_sort asc）
-	// 当 mid > 0 时，仅加载该模块的父分类
 	var parent []interface{}
-	if err == nil && db != nil {
-		tbl := typeTable()
-		parentModel := db.Model(tbl).Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id")
-		if mid > 0 {
-			parentModel = parentModel.Where("type_mid", mid)
-		}
-		records, _ := parentModel.All()
+	if err == nil && db != nil && mid > 0 {
+		records, _ := db.Model(typeTableByMid(mid)).Where("type_pid", 0).OrderAsc("type_sort").OrderAsc("type_id").All()
 		for _, record := range records {
 			parent = append(parent, g.Map{
 				"type_id":   record["type_id"].String(),
@@ -444,8 +525,6 @@ func (c *TypeController) Save(r *ghttp.Request) {
 		return
 	}
 
-	tbl := typeTable()
-
 	// 自动生成 type_en（对齐 PHP: empty(type_en) → Pinyin::get(type_name)）
 	typeEn := r.Get("type_en").String()
 	if typeEn == "" {
@@ -458,6 +537,10 @@ func (c *TypeController) Save(r *ghttp.Request) {
 	if mid > 0 {
 		typeMid = mid
 	}
+	if typeMid <= 0 {
+		typeMid = 1
+	}
+	tbl := typeTableByMid(typeMid)
 
 	data := g.Map{
 		"type_name":       r.Get("type_name").String(),
@@ -509,7 +592,6 @@ func (c *TypeController) Del(r *ghttp.Request) {
 			ids = []int{id}
 		}
 	}
-
 	if len(ids) == 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要删除的记录"})
 		return
@@ -521,49 +603,49 @@ func (c *TypeController) Del(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
 		return
 	}
+	mid := typeMidFromRequest(r)
+	if mid <= 0 {
+		// 兼容旧请求：尝试在各模块表中定位
+		for _, m := range []int{1, 2, 8, 9, 11, 12, 13} {
+			rec, _ := db.Model(typeTableByMid(m)).Where("type_id", ids[0]).One()
+			if rec != nil {
+				mid = m
+				break
+			}
+		}
+	}
+	if mid <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误：缺少模块类型"})
+		return
+	}
+	tbl := typeTableByMid(mid)
+	checkTable := ""
+	switch mid {
+	case 1:
+		checkTable = cfg.Database.Prefix + "vod"
+	case 2:
+		checkTable = cfg.Database.Prefix + "art"
+	case 8:
+		checkTable = cfg.Database.Prefix + "actor"
+	case 11:
+		checkTable = cfg.Database.Prefix + "website"
+	case 12:
+		checkTable = cfg.Database.Prefix + "manga"
+	case 13:
+		checkTable = cfg.Database.Prefix + "drama"
+	default:
+		checkTable = cfg.Database.Prefix + "vod"
+	}
 
-	tbl := typeTable()
-
-	// 检查每个分类是否有数据引用（对齐 PHP delData 逻辑）
 	for _, id := range ids {
-		// 获取分类信息
 		record, _ := db.Model(tbl).Where("type_id", id).One()
 		if record == nil {
 			continue
 		}
 		typeName := record["type_name"].String()
-		typeMid := record["type_mid"].Int()
-
-		// 根据 type_mid 选择检查的表
-		// type_mid: 1=视频(vod), 2=小说(art), 8=演员(actor),
-		//           11=网址(website), 12=漫画(manga), 13=短剧(drama)
-		var checkTable string
-		switch typeMid {
-		case 1:
-			checkTable = cfg.Database.Prefix + "vod"
-		case 2:
-			checkTable = cfg.Database.Prefix + "art"
-		case 8:
-			checkTable = cfg.Database.Prefix + "actor"
-		case 11:
-			checkTable = cfg.Database.Prefix + "website"
-		case 12:
-			checkTable = cfg.Database.Prefix + "manga"
-		case 13:
-			checkTable = cfg.Database.Prefix + "drama"
-		default:
-			checkTable = cfg.Database.Prefix + "vod"
-		}
-
-		// 检查 type_id 或 type_id_1 是否有引用
-		count, _ := db.Model(checkTable).
-			Where("(type_id = ? OR type_id_1 = ?)", id, id).
-			Count()
+		count, _ := db.Model(checkTable).Where("(type_id = ? OR type_id_1 = ?)", id, id).Count()
 		if count > 0 {
-			r.Response.WriteJson(g.Map{
-				"code": 0,
-				"msg":  fmt.Sprintf("删除失败：%s还有%d条数据，请先删除或转移", typeName, count),
-			})
+			r.Response.WriteJson(g.Map{"code": 0, "msg": fmt.Sprintf("删除失败：%s还有%d条数据，请先删除或转移", typeName, count)})
 			return
 		}
 	}
@@ -601,7 +683,12 @@ func (c *TypeController) Field(r *ghttp.Request) {
 		return
 	}
 
-	tbl := typeTable()
+	mid := typeMidFromRequest(r)
+	if mid <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误：缺少模块类型"})
+		return
+	}
+	tbl := typeTableByMid(mid)
 	idList := strings.Split(ids, ",")
 	_, err = db.Model(tbl).WhereIn("type_id", idList).Data(g.Map{col: val}).Update()
 	if err != nil {
@@ -627,7 +714,12 @@ func (c *TypeController) Batch(r *ghttp.Request) {
 		return
 	}
 
-	tbl := typeTable()
+	mid := typeMidFromRequest(r)
+	if mid <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误：缺少模块类型"})
+		return
+	}
+	tbl := typeTableByMid(mid)
 
 	for _, id := range ids {
 		typeName := r.Get("type_name_" + id).String()
@@ -670,7 +762,12 @@ func (c *TypeController) Move(r *ghttp.Request) {
 		return
 	}
 
-	tbl := typeTable()
+	mid := typeMidFromRequest(r)
+	if mid <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误：缺少模块类型"})
+		return
+	}
+	tbl := typeTableByMid(mid)
 
 	// 获取目标分类信息
 	targetRecord, _ := db.Model(tbl).Where("type_id", targetID).One()

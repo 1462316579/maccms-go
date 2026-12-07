@@ -479,9 +479,7 @@ func paymentNotifyURL(payType string) string {
 			base = strings.TrimSpace(gconv.String(cfg["site_url"]))
 		}
 	}
-	if base == "" {
-		base = "http://154.37.212.194:2005"
-	}
+	// no hardcoded fallback; configure site_url in backend settings
 	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
 		base = "http://" + base
 	}
@@ -884,7 +882,7 @@ func notifyOrder(orderCode, payType string, amount float64) error {
 		return fmt.Errorf("支付金额与订单金额不一致")
 	}
 
-	return db.Transaction(context.Background(), func(ctx context.Context, tx gdb.TX) error {
+	err = db.Transaction(context.Background(), func(ctx context.Context, tx gdb.TX) error {
 		order, err := tx.Model(prefix+"order").Where("order_code", orderCode).One()
 		if err != nil || order == nil || order.IsEmpty() {
 			return fmt.Errorf("订单不存在")
@@ -927,6 +925,11 @@ func notifyOrder(orderCode, payType string, amount float64) error {
 		}
 		return nil
 	})
+	// Rebuild after commit so order_paid_amount sees the paid order.
+	if err == nil {
+		appAnalyticsRebuildDay(time.Now().Format("2006-01-02"))
+	}
+	return err
 }
 
 func applyMemberUpgrade(ctx context.Context, tx gdb.TX, prefix string, uid int, orderCode, remarks string) error {
@@ -1103,7 +1106,7 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 				"goods_id":   record["mall_goods_id"].Int(),
 				"name":       record["mall_goods_name"].String(),
 				"points":     record["mall_goods_points"].Int(),
-				"stock":      record["mall_goods_stock"].Int(),
+				"price":      gconv.String(ext["price"]),
 				"group_id":   groupID,
 				"group_name": groupNames[groupID],
 				"days":       days,
@@ -1129,11 +1132,221 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 		}
 	}
 
+	goods := make([]g.Map, 0)
+	if err == nil && db != nil {
+		cfg := config.GetInstance()
+		prefix := cfg.Database.Prefix
+		records, _ := db.Model(prefix+"mall_goods").
+			WhereIn("mall_goods_type", []string{"points", "money"}).
+			Where("mall_goods_status", 1).
+			OrderAsc("mall_goods_sort").
+			OrderDesc("mall_goods_id").
+			All()
+		for _, record := range records {
+			ext := g.Map{}
+			if raw := record["mall_goods_ext"].String(); raw != "" {
+				_ = json.Unmarshal([]byte(raw), &ext)
+			}
+			goods = append(goods, g.Map{
+				"goods_id": record["mall_goods_id"].Int(),
+				"name":     record["mall_goods_name"].String(),
+				"type":     record["mall_goods_type"].String(),
+				"points":   record["mall_goods_points"].Int(),
+				"price":    gconv.String(ext["price"]),
+			})
+		}
+	}
+
 	c.writeAppJSON(r, 1, "success", g.Map{
 		"enabled": len(levels) > 0,
 		"levels":  levels,
+		"goods":   goods,
 		"current": current,
 	})
+}
+
+// RedeemCard POST /api/v1/user/card_redeem — 充值卡兑换（对接后台充值卡管理）。
+func (c *AppApiController) RedeemCard(r *ghttp.Request) {
+	uid := appUserID(r)
+	if uid <= 0 {
+		c.writeAppJSON(r, 0, "请先登录", nil)
+		return
+	}
+	code := strings.TrimSpace(r.Get("code").String())
+	pwd := strings.TrimSpace(r.Get("pwd").String())
+	// 兼容：用户输入卡密（card_pwd）或卡号（card_no）
+	if code == "" {
+		code = pwd
+	}
+	if code == "" {
+		c.writeAppJSON(r, 0, "请输入充值卡密", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	prefix := cfg.Database.Prefix
+	cardTable := prefix + "card"
+	card, _ := db.Model(cardTable).Where("card_pwd", code).One()
+	if card == nil {
+		card, _ = db.Model(cardTable).Where("card_no", code).One()
+	}
+	if card == nil {
+		c.writeAppJSON(r, 0, "充值卡不存在或卡密错误", nil)
+		return
+	}
+	if card["card_use_status"].Int() == 1 {
+		c.writeAppJSON(r, 0, "充值卡已使用", nil)
+		return
+	}
+	// 未售出卡不允许兑换
+	if card["card_sale_status"].Int() != 1 {
+		c.writeAppJSON(r, 0, "充值卡未售出", nil)
+		return
+	}
+	now := time.Now().Unix()
+	points := card["card_points"].Int()
+	_, err = db.Model(cardTable).Where("card_id", card["card_id"].Int()).Where("card_use_status", 0).Data(g.Map{
+		"card_use_status": 1,
+		"card_use_time":   now,
+		"user_id":         uid,
+	}).Update()
+	if err != nil {
+		c.writeAppJSON(r, 0, "兑换失败", nil)
+		return
+	}
+	if points > 0 {
+		_, _ = db.Model(prefix+"user").Where("user_id", uid).Increment("user_points", points)
+		// 记录积分日志（尽量兼容）
+		_, _ = db.Model(prefix+"plog").Data(g.Map{
+			"user_id":       uid,
+			"plog_type":     1,
+			"plog_points":   points,
+			"plog_time":     now,
+			"plog_remarks":  "充值卡兑换",
+		}).Insert()
+	}
+	c.writeAppJSON(r, 1, "兑换成功", g.Map{"points": points})
+}
+
+// MallBuy POST /api/v1/mall/buy — 积分商城购买（支持积分/金额价格展示；优先积分购买）。
+func (c *AppApiController) MallBuy(r *ghttp.Request) {
+	uid := appUserID(r)
+	if uid <= 0 {
+		c.writeAppJSON(r, 0, "请先登录", nil)
+		return
+	}
+	goodsID := r.Get("goods_id").Int()
+	payType := strings.TrimSpace(r.Get("pay_type").String()) // points|money
+	if goodsID <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	prefix := cfg.Database.Prefix
+	record, _ := db.Model(prefix+"mall_goods").Where("mall_goods_id", goodsID).Where("mall_goods_status", 1).One()
+	if record == nil {
+		c.writeAppJSON(r, 0, "商品不存在", nil)
+		return
+	}
+	typ := record["mall_goods_type"].String()
+	pointsPrice := record["mall_goods_points"].Int()
+	ext := g.Map{}
+	if raw := record["mall_goods_ext"].String(); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &ext)
+	}
+	moneyPrice := gconv.Float64(ext["price"])
+	if payType == "" {
+		if pointsPrice > 0 {
+			payType = "points"
+		} else if moneyPrice > 0 {
+			payType = "money"
+		}
+	}
+	if payType == "money" {
+		if moneyPrice <= 0 {
+			c.writeAppJSON(r, 0, "该商品不支持金额购买", nil)
+			return
+		}
+		// 复用现有支付下单接口逻辑：创建订单
+		orderCode := fmt.Sprintf("MALL%d%d", time.Now().UnixNano(), uid)
+		_, err = db.Model(prefix+"order").Data(g.Map{
+			"user_id":      uid,
+			"order_code":   orderCode,
+			"order_price":  moneyPrice,
+			"order_status": 0,
+			"order_time":   time.Now().Unix(),
+			"order_points": 0,
+			"order_remarks": fmt.Sprintf("mall_goods:%d:%s", goodsID, record["mall_goods_name"].String()),
+		}).Insert()
+		if err != nil {
+			c.writeAppJSON(r, 0, "创建订单失败", nil)
+			return
+		}
+		c.writeAppJSON(r, 1, "订单已创建，请前往支付", g.Map{"order_code": orderCode, "price": moneyPrice, "pay_type": "money"})
+		return
+	}
+	// points
+	if pointsPrice <= 0 {
+		c.writeAppJSON(r, 0, "该商品不支持积分购买", nil)
+		return
+	}
+	user, _ := db.Model(prefix+"user").Where("user_id", uid).One()
+	if user == nil {
+		c.writeAppJSON(r, 0, "用户不存在", nil)
+		return
+	}
+	if user["user_points"].Int() < pointsPrice {
+		c.writeAppJSON(r, 0, "积分不足", nil)
+		return
+	}
+	now := time.Now().Unix()
+	// deduct points
+	_, err = db.Model(prefix+"user").Where("user_id", uid).Where("user_points >= ?", pointsPrice).Decrement("user_points", pointsPrice)
+	if err != nil {
+		c.writeAppJSON(r, 0, "扣除积分失败", nil)
+		return
+	}
+	// apply effect
+	switch typ {
+	case "vip":
+		groupID := gconv.Int(ext["group_id"])
+		days := gconv.Int(ext["days"])
+		if groupID > 0 && days > 0 {
+			end := user["user_end_time"].Int64()
+			if end < now {
+				end = now
+			}
+			end = end + int64(days)*86400
+			_, _ = db.Model(prefix+"user").Where("user_id", uid).Data(g.Map{"group_id": groupID, "user_end_time": end}).Update()
+		}
+	case "points":
+		add := gconv.Int(ext["add_points"])
+		if add <= 0 {
+			add = gconv.Int(ext["points"])
+		}
+		if add > 0 {
+			_, _ = db.Model(prefix+"user").Where("user_id", uid).Increment("user_points", add)
+		}
+	case "money":
+		// 金额商品用积分购买时无额外发放逻辑（可按需扩展）
+	}
+	_, _ = db.Model(prefix+"plog").Data(g.Map{
+		"user_id":      uid,
+		"plog_type":    2,
+		"plog_points":  -pointsPrice,
+		"plog_time":    now,
+		"plog_remarks": fmt.Sprintf("积分商城购买:%s", record["mall_goods_name"].String()),
+	}).Insert()
+	c.writeAppJSON(r, 1, "购买成功", g.Map{"goods_id": goodsID})
 }
 
 // GetUserInfo GET /api/v1/user/info — 支付后刷新积分、用户组和 VIP 到期时间。
@@ -1159,6 +1372,11 @@ func (c *AppApiController) GetUserInfo(r *ghttp.Request) {
 		"user_name":      user["user_name"].String(),
 		"user_nick_name": user["user_nick_name"].String(),
 		"user_portrait":  user["user_portrait"].String(),
+		"user_phone":     user["user_phone"].String(),
+		"user_email":     user["user_email"].String(),
+		"user_qq":        user["user_qq"].String(),
+		"user_gender":    user["user_gender"].String(),
+		"user_birthday":  user["user_birthday"].String(),
 		"user_points":    gconv.Int(user["user_points"]),
 		"group_id":       user["group_id"].String(),
 		"user_end_time":  gconv.Int64(user["user_end_time"]),

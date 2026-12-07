@@ -13,7 +13,7 @@
                 <div class="layui-tab-item layui-show">
                     <div class="layui-btn-group">
                         <a data-href="{{url "content_del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
-                        <a data-href="{{url "content_del"}}?ids=1&all=1" class="layui-btn layui-btn-primary j-ajax" confirm="{{lang "clear_confirm"}}"><i class="layui-icon">&#xe640;</i>{{lang "clear"}}</a>
+                        <a data-href="{{url "content_del"}}?id={{.param.id}}&all=1" class="layui-btn layui-btn-primary j-ajax" confirm="{{lang "clear_confirm"}}"><i class="layui-icon">&#xe640;</i>{{lang "clear"}}</a>
                         <a data-href="{{url "content_into"}}?id={{.param.id}}" data-ajax="no" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe654;</i>{{lang "import"}}</a>
                         <a data-href="{{url "content_into"}}?id={{.param.id}}&all=1" data-ajax="no" data-checkbox="no" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe654;</i>{{lang "import_all"}}</a>
                     </div>
@@ -36,7 +36,7 @@
                             <td>{{index $vo "title"}}</td>
                             <td>{{index $vo "url"}}</td>
                             <td>
-                                <a class="layui-badge-rim j-iframe " data-href="" href="javascript:;" title="{{lang "view"}}">{{lang "view"}}</a>
+                                <a class="layui-badge-rim j-iframe " data-href="{{url "cj/show"}}?id={{index $vo "id"}}" href="javascript:;" title="{{lang "view"}}">{{lang "view"}}</a>
                             </td>
                         </tr>
                         {{end}}
@@ -55,7 +55,7 @@
 
 {{template "admin/public/foot.html" .}}
 <script type="text/javascript">
-    var curUrl="";
+    var curUrl="{{.cur_url}}";
     layui.use(['laypage', 'layer'], function() {
         var laypage = layui.laypage
                 , layer = layui.layer;

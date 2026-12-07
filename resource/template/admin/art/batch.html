@@ -20,7 +20,7 @@
                     <select name="type">
                         <option value="">{{lang "select_type"}}</option>
                         {{range $vo := .type_tree}}
-                        {{if eq (toint $vo.type_mid) 2}}
+                        {{if or (eq (toint $vo.type_mid) 2) (eq (toint $vo.type_mid) 0)}}
                         <option value="{{index $vo "type_id"}}" {{if eq (index .param "type") $vo.type_id}}selected {{end}}>
                             {{index $vo "type_name"}}</option>
                         {{range $ch := .vo.child}}
@@ -34,8 +34,6 @@
                 <div class="layui-input-inline w150">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
-                        <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>
-                            {{lang "reviewed_not"}}</option>
                         <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}
                         </option>
                     </select>
@@ -97,8 +95,7 @@
             <div class="layui-field-box">
                 <div class="layui-form-item">
                     <div class="layui-inline">
-                        <label class="layui-form-label"><input type="radio" lay-ignore value="1" name="ck_del">{{lang "admin/batch/del_recycle"}}</label>
-                        <label class="layui-form-label"><input type="radio" lay-ignore value="4" name="ck_del">{{lang "admin/batch/del_purge"}}</label>
+                        <label class="layui-form-label"><input type="radio" lay-ignore value="4" name="ck_del">{{lang "del"}}</label>
                     </div>
                 </div>
                 <div class="layui-form-item">
@@ -159,7 +156,6 @@
                         <div class="layui-input-inline" style="width: 100px;">
                             <select name="val_status">
                                 <option value="">{{lang "select_status"}}</option>
-                                <option value="0">{{lang "reviewed_not"}}</option>
                                 <option value="1">{{lang "reviewed"}}</option>
                             </select>
                         </div>

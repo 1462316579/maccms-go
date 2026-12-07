@@ -75,6 +75,11 @@ var migrations = []Migration{
 		Up:   migrateDramaVersionColumn,
 	},
 	{
+		ID:   "20261205_000016",
+		Name: "ensure_novel_categories_v2",
+		Up:   migrateNovelTypeExtendClass,
+	},
+	{
 		ID:   "20260401_000004",
 		Name: "ensure_idsapp_update_browser_download_url",
 		Up:   migrateIdsappUpdateColumns,
@@ -98,6 +103,11 @@ var migrations = []Migration{
 		ID:   "20261130_000008",
 		Name: "ensure_comment_score_column",
 		Up:   migrateCommentScoreColumn,
+	},
+	{
+		ID:   "20261205_000015",
+		Name: "ensure_idsapp_advert_platform_column",
+		Up:   migrateIdsappAdvertPlatformColumn,
 	},
 	{
 		ID:   "20261130_000009",
@@ -134,6 +144,51 @@ var migrations = []Migration{
 		Name: "ensure_independent_drama_table",
 		Up:   migrateIndependentDramaTable,
 	},
+	{
+		ID:   "20261203_000019",
+		Name: "split_type_table_per_module",
+		Up:   migrateSplitTypeTablePerModule,
+	},
+	{
+		ID:   "20261203_000020",
+		Name: "prefix_idsapp_tables",
+		Up:   migratePrefixIdsappTables,
+	},
+	{
+		ID:   "20261204_000021",
+		Name: "create_user_device_table",
+		Up:   migrateUserDeviceTable,
+	},
+	{
+		ID:   "20261206_000022",
+		Name: "seed_default_task_center_tasks",
+		Up:   migrateSeedDefaultTaskCenterTasks,
+	},
+	{
+		ID:   "20261206_000023",
+		Name: "normalize_member_groups_guest_vip",
+		Up:   migrateNormalizeMemberGroups,
+	},
+	{
+		ID:   "20261205_000022",
+		Name: "add_watch_room_synctv_columns",
+		Up:   migrateWatchRoomSyncTVColumns,
+	},
+	{
+		ID:   "20261205_000023",
+		Name: "add_watch_room_episode_index",
+		Up:   migrateWatchRoomEpisodeIndex,
+	},
+	{
+		ID:   "20261205_000024",
+		Name: "update_novel_type_extend_class",
+		Up:   migrateNovelTypeExtendClass,
+	},
+	{
+		ID:   "20261205_000025",
+		Name: "clear_drama_type_extend_area",
+		Up:   migrateClearDramaTypeExtendArea,
+	},
 }
 
 func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string) error {
@@ -167,12 +222,21 @@ func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string)
 		}
 		selects[i] = "v." + column
 	}
+	typeTable := prefix + "type"
+	typeWhere := "t.type_mid = 13"
+	if !tableExists(ctx, db, typeTable) {
+		typeTable = prefix + "drama_type"
+		typeWhere = "1=1"
+	}
+	if !tableExists(ctx, db, typeTable) {
+		return nil
+	}
 	_, err := db.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (%s)
 		SELECT %s
-		FROM %s v INNER JOIN %s t ON t.type_id = v.type_id AND t.type_mid = 13
+		FROM %s v INNER JOIN %s t ON t.type_id = v.type_id AND %s
 		WHERE NOT EXISTS (SELECT 1 FROM %s d WHERE d.vod_id = v.vod_id)`,
 		quoteIdentifier(dramaTable), columns, strings.Join(selects, ", "),
-		quoteIdentifier(prefix+"vod"), quoteIdentifier(prefix+"type"), quoteIdentifier(dramaTable)))
+		quoteIdentifier(prefix+"vod"), quoteIdentifier(typeTable), typeWhere, quoteIdentifier(dramaTable)))
 	return err
 }
 
@@ -365,24 +429,129 @@ func migrateTvLoginTicketTable(ctx context.Context, db gdb.DB, prefix string) er
 	return err
 }
 
-// migrateClearSeededTaskDefaults removes the demo tasks/milestones that older
-// installs shipped with. The task center is empty until administrators create
-// tasks in the backend, and all data comes from /v1/task/* at runtime.
-func migrateClearSeededTaskDefaults(ctx context.Context, db gdb.DB, prefix string) error {
-	statements := []string{
-		fmt.Sprintf("DELETE FROM %s WHERE task_action IN ('daily_sign','watch_vod','share_vod','post_comment','bind_phone','bind_email','set_portrait','complete_profile','first_pay')",
-			quoteIdentifier(prefix+"task")),
-		fmt.Sprintf("DELETE FROM %s WHERE milestone_name IN ('连续签到3天','连续签到10天','连续签到20天','连续签到35天','连续签到55天','连续签到85天')",
-			quoteIdentifier(prefix+"sign_milestone")),
+func migrateUserDeviceTable(ctx context.Context, db gdb.DB, prefix string) error {
+	table := quoteIdentifier(prefix + "user_device")
+	sql := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id int(10) unsigned NOT NULL DEFAULT 0,
+  token_hash char(64) NOT NULL DEFAULT '' COMMENT 'sha256(token)',
+  device_name varchar(128) NOT NULL DEFAULT '',
+  device_type varchar(32) NOT NULL DEFAULT '',
+  user_agent varchar(255) NOT NULL DEFAULT '',
+  login_ip bigint(20) NOT NULL DEFAULT 0,
+  last_active_time int(10) unsigned NOT NULL DEFAULT 0,
+  created_at int(10) unsigned NOT NULL DEFAULT 0,
+  is_revoked tinyint(3) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_user_id (user_id),
+  KEY idx_token_hash (token_hash),
+  KEY idx_user_revoked (user_id, is_revoked)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户登录设备'`, table)
+	_, err := db.Exec(ctx, sql)
+	return err
+}
+
+func migrateWatchRoomSyncTVColumns(ctx context.Context, db gdb.DB, prefix string) error {
+	t := prefix + "idsapp_watch_room"
+	if !tableExists(ctx, db, t) {
+		return nil
 	}
-	for _, stmt := range statements {
-		if _, err := db.Exec(ctx, stmt); err != nil {
+	if err := addColumnIfMissing(ctx, db, t, "sync_tv_room_id", "varchar(128) NOT NULL DEFAULT '' COMMENT 'SyncTV房间ID'"); err != nil {
+		return err
+	}
+	if err := addColumnIfMissing(ctx, db, t, "play_url", "text COMMENT '解析后的播放地址(可选缓存)'"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func migrateWatchRoomEpisodeIndex(ctx context.Context, db gdb.DB, prefix string) error {
+	t := prefix + "idsapp_watch_room"
+	if !tableExists(ctx, db, t) {
+		return nil
+	}
+	return addColumnIfMissing(ctx, db, t, "episode_index", "int(11) NOT NULL DEFAULT 0 COMMENT '当前集数索引'")
+}
+
+// migrateClearSeededTaskDefaults used to remove demo task defaults.
+// Keep as no-op so built-in tasks remain available (maccms10-compatible).
+func migrateClearSeededTaskDefaults(_ context.Context, _ gdb.DB, _ string) error {
+	return nil
+}
+
+// migrateSeedDefaultTaskCenterTasks restores maccms10 built-in task defaults
+// when task table is empty (or missing these default actions).
+func migrateSeedDefaultTaskCenterTasks(ctx context.Context, db gdb.DB, prefix string) error {
+	taskTable := quoteIdentifier(prefix + "task")
+	now := time.Now().Unix()
+	rows := []struct {
+		name    string
+		typ     int
+		action  string
+		desc    string
+		points  int
+		target  int
+		sort    int
+	}{
+		{"每日签到", 1, "daily_sign", "每天签到获得积分奖励", 5, 1, 1},
+		{"观看影片", 1, "watch_vod", "每日观看3部影片", 3, 3, 2},
+		{"分享影片", 1, "share_vod", "每日分享1次影片到社交平台", 2, 1, 3},
+		{"发表评论", 1, "post_comment", "每日发表1条评论", 2, 1, 4},
+		{"绑定手机", 2, "bind_phone", "绑定手机号码", 20, 1, 1},
+		{"绑定邮箱", 2, "bind_email", "绑定电子邮箱", 20, 1, 2},
+		{"设置头像", 2, "set_portrait", "上传个人头像", 10, 1, 3},
+		{"完善资料", 2, "complete_profile", "填写个人昵称等资料", 10, 1, 4},
+		{"首次充值", 2, "first_pay", "完成首次充值", 50, 1, 5},
+	}
+	for _, r := range rows {
+		// Insert only when action does not exist.
+		q := fmt.Sprintf("SELECT task_id FROM %s WHERE task_action=? LIMIT 1", taskTable)
+		exists, err := db.Query(ctx, q, r.action)
+		if err != nil {
+			return err
+		}
+		if len(exists) > 0 {
+			continue
+		}
+		_, err = db.Exec(ctx, fmt.Sprintf("INSERT INTO %s (task_name,task_type,task_action,task_desc,task_points,task_target,task_sort,task_status,task_time_add,task_time) VALUES (?,?,?,?,?,?,?,?,?,?)", taskTable),
+			r.name, r.typ, r.action, r.desc, r.points, r.target, r.sort, 1, now, now)
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+
+func migrateNormalizeMemberGroups(ctx context.Context, db gdb.DB, prefix string) error {
+	table := quoteIdentifier(prefix + "group")
+	// Ensure guest group exists (id=1).
+	_, _ = db.Exec(ctx, fmt.Sprintf("UPDATE %s SET group_name='游客', group_status=1 WHERE group_id=1", table))
+	// Remove default member group (name=默认会员) if it is not guest/vip special id.
+	_, _ = db.Exec(ctx, fmt.Sprintf("DELETE FROM %s WHERE group_name='默认会员' AND group_id<>1", table))
+	// Ensure VIP group exists.
+	rows, err := db.Query(ctx, fmt.Sprintf("SELECT group_id FROM %s WHERE group_name='VIP会员' LIMIT 1", table))
+	if err != nil {
+		return nil
+	}
+	if len(rows) == 0 {
+		// Reuse id=2 if free, else insert new.
+		id2, err2 := db.Query(ctx, fmt.Sprintf("SELECT group_id, group_name FROM %s WHERE group_id=2 LIMIT 1", table))
+		if err2 == nil && len(id2) == 0 {
+			_, _ = db.Exec(ctx, fmt.Sprintf("INSERT INTO %s (group_id, group_name, group_status, group_type, group_popedom, group_points_day, group_points_week, group_points_month, group_points_year) VALUES (2,'VIP会员',1,'', '',0,0,0,0)", table))
+		} else if err2 == nil && len(id2) > 0 {
+			name := strings.TrimSpace(id2[0]["group_name"].String())
+			if name == "" || name == "默认会员" {
+				_, _ = db.Exec(ctx, fmt.Sprintf("UPDATE %s SET group_name='VIP会员', group_status=1 WHERE group_id=2", table))
+			} else {
+				_, _ = db.Exec(ctx, fmt.Sprintf("INSERT INTO %s (group_name, group_status, group_type, group_popedom, group_points_day, group_points_week, group_points_month, group_points_year) VALUES ('VIP会员',1,'','',0,0,0,0)", table))
+			}
+		} else {
+			_, _ = db.Exec(ctx, fmt.Sprintf("INSERT INTO %s (group_name, group_status, group_type, group_popedom, group_points_day, group_points_week, group_points_month, group_points_year) VALUES ('VIP会员',1,'','',0,0,0,0)", table))
+		}
+	}
+	return nil
+}
 func loadAppliedMigrations(ctx context.Context, db gdb.DB, prefix string) (map[string]bool, error) {
 	table := quoteIdentifier(prefix + "migrations")
 	rows, err := db.Query(ctx, fmt.Sprintf("SELECT id FROM %s", table))
@@ -471,6 +640,11 @@ func migrateTaskProbabilityColumn(ctx context.Context, db gdb.DB, prefix string)
 }
 
 // migrateIdsappFeedbackColumns 统一 APP 反馈/催更表字段，保证后台可正常展示与回复。
+
+func migrateIdsappAdvertPlatformColumn(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "idsapp_advert"
+	return addColumnIfMissing(ctx, db, table, "platform", "varchar(32) NOT NULL DEFAULT '' COMMENT '平台:mobile,pc,tv 逗号分隔;空=全部'")
+}
 func migrateIdsappFeedbackColumns(ctx context.Context, db gdb.DB, prefix string) error {
 	suggest := prefix + "idsapp_user_suggest"
 	if tableExists(ctx, db, suggest) {
@@ -514,6 +688,9 @@ func migrateCommentScoreColumn(ctx context.Context, db gdb.DB, prefix string) er
 func migrateDramaCategories(ctx context.Context, db gdb.DB, prefix string) error {
 	table := prefix + "type"
 	if !tableExists(ctx, db, table) {
+		table = prefix + "drama_type"
+	}
+	if !tableExists(ctx, db, table) {
 		return nil
 	}
 
@@ -546,6 +723,9 @@ func migrateDramaCategories(ctx context.Context, db gdb.DB, prefix string) error
 // 只会处理旧迁移写入的固定 type_en 或目标分类名，不会动用户自建分类。
 func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) error {
 	table := prefix + "type"
+	if !tableExists(ctx, db, table) {
+		table = prefix + "drama_type"
+	}
 	if !tableExists(ctx, db, table) {
 		return nil
 	}
@@ -666,6 +846,319 @@ func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) e
 	}
 	if err := addColumnIfMissing(ctx, db, t, "update_platform", "int(2) NULL DEFAULT 1 COMMENT '0全部1安卓2苹果'"); err != nil {
 		return err
+	}
+	return nil
+}
+
+func migrateSplitTypeTablePerModule(ctx context.Context, db gdb.DB, prefix string) error {
+	modules := []struct {
+		mid   int
+		table string
+		data  string
+	}{
+		{1, prefix + "vod_type", prefix + "vod"},
+		{2, prefix + "art_type", prefix + "art"},
+		{8, prefix + "actor_type", prefix + "actor"},
+		{9, prefix + "role_type", prefix + "role"},
+		{11, prefix + "website_type", prefix + "website"},
+		{12, prefix + "manga_type", prefix + "manga"},
+		{13, prefix + "drama_type", prefix + "drama"},
+	}
+	for _, m := range modules {
+		if err := ensureModuleTypeTable(ctx, db, m.table, m.mid); err != nil {
+			return err
+		}
+	}
+
+	oldType := prefix + "type"
+	if !tableExists(ctx, db, oldType) {
+		return nil
+	}
+
+	for _, m := range modules {
+		rows, err := db.Model(oldType).Where("type_mid", m.mid).OrderAsc("type_id").All()
+		if err != nil || len(rows) == 0 {
+			continue
+		}
+		// Skip if target already has data (idempotent safety).
+		cnt, _ := db.Model(m.table).Count()
+		if cnt > 0 {
+			continue
+		}
+
+		// Build old->new id mapping in type_id order.
+		idMap := map[int]int{}
+		nextID := 1
+		for _, row := range rows {
+			oldID := row["type_id"].Int()
+			if oldID <= 0 {
+				continue
+			}
+			idMap[oldID] = nextID
+			nextID++
+		}
+
+		// Insert into module table with remapped IDs.
+		for _, row := range rows {
+			oldID := row["type_id"].Int()
+			newID := idMap[oldID]
+			if newID <= 0 {
+				continue
+			}
+			oldPID := row["type_pid"].Int()
+			newPID := 0
+			if oldPID > 0 {
+				if mapped, ok := idMap[oldPID]; ok {
+					newPID = mapped
+				}
+			}
+			data := g.Map{
+				"type_id":         newID,
+				"type_name":       row["type_name"].String(),
+				"type_en":         row["type_en"].String(),
+				"type_sort":       row["type_sort"].Int(),
+				"type_mid":        m.mid,
+				"type_pid":        newPID,
+				"type_status":     row["type_status"].Int(),
+				"type_tpl":        row["type_tpl"].String(),
+				"type_tpl_list":   row["type_tpl_list"].String(),
+				"type_tpl_detail": row["type_tpl_detail"].String(),
+				"type_tpl_play":   row["type_tpl_play"].String(),
+				"type_tpl_down":   row["type_tpl_down"].String(),
+				"type_key":        row["type_key"].String(),
+				"type_des":        row["type_des"].String(),
+				"type_title":      row["type_title"].String(),
+				"type_union":      row["type_union"].String(),
+				"type_extend":     row["type_extend"].String(),
+				"type_logo":       row["type_logo"].String(),
+				"type_pic":        row["type_pic"].String(),
+				"type_jumpurl":    row["type_jumpurl"].String(),
+			}
+			if _, err := db.Model(m.table).Data(data).Insert(); err != nil {
+				return fmt.Errorf("migrate type %s old_id=%d: %w", m.table, oldID, err)
+			}
+		}
+
+		// Remap content table type_id/type_id_1.
+		if tableExists(ctx, db, m.data) {
+			for oldID, newID := range idMap {
+				if oldID == newID {
+					continue
+				}
+				if _, err := db.Exec(ctx, fmt.Sprintf("UPDATE %s SET type_id=%d WHERE type_id=%d", quoteIdentifier(m.data), newID, oldID)); err != nil {
+					return err
+				}
+				if _, err := db.Exec(ctx, fmt.Sprintf("UPDATE %s SET type_id_1=%d WHERE type_id_1=%d", quoteIdentifier(m.data), newID, oldID)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func ensureModuleTypeTable(ctx context.Context, db gdb.DB, table string, mid int) error {
+	if tableExists(ctx, db, table) {
+		return nil
+	}
+	sql := fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s ("+
+		"`type_id` smallint(6) unsigned NOT NULL AUTO_INCREMENT,"+
+		"`type_name` varchar(60) NOT NULL DEFAULT '',"+
+		"`type_en` varchar(60) NOT NULL DEFAULT '',"+
+		"`type_sort` smallint(6) unsigned NOT NULL DEFAULT '0',"+
+		"`type_mid` smallint(6) unsigned NOT NULL DEFAULT '%d',"+
+		"`type_pid` smallint(6) unsigned NOT NULL DEFAULT '0',"+
+		"`type_status` tinyint(1) unsigned NOT NULL DEFAULT '1',"+
+		"`type_tpl` varchar(30) NOT NULL DEFAULT '',"+
+		"`type_tpl_list` varchar(30) NOT NULL DEFAULT '',"+
+		"`type_tpl_detail` varchar(30) NOT NULL DEFAULT '',"+
+		"`type_tpl_play` varchar(30) NOT NULL DEFAULT '',"+
+		"`type_tpl_down` varchar(30) NOT NULL DEFAULT '',"+
+		"`type_key` varchar(255) NOT NULL DEFAULT '',"+
+		"`type_des` varchar(255) NOT NULL DEFAULT '',"+
+		"`type_title` varchar(255) NOT NULL DEFAULT '',"+
+		"`type_union` varchar(255) NOT NULL DEFAULT '',"+
+		"`type_extend` text NOT NULL,"+
+		"`type_logo` varchar(255) NOT NULL DEFAULT '',"+
+		"`type_pic` varchar(1024) NOT NULL DEFAULT '',"+
+		"`type_jumpurl` varchar(150) NOT NULL DEFAULT '',"+
+		"PRIMARY KEY (`type_id`),"+
+		"KEY `type_sort` (`type_sort`),"+
+		"KEY `type_pid` (`type_pid`),"+
+		"KEY `type_name` (`type_name`),"+
+		"KEY `type_en` (`type_en`),"+
+		"KEY `type_mid` (`type_mid`)"+
+		") ENGINE=MyISAM DEFAULT CHARSET=utf8", quoteIdentifier(table), mid)
+	_, err := db.Exec(ctx, sql)
+	return err
+}
+
+func migratePrefixIdsappTables(ctx context.Context, db gdb.DB, prefix string) error {
+	if prefix == "" {
+		return nil
+	}
+	tables := []string{
+		"idsapp_advert",
+		"idsapp_config",
+		"idsapp_request_update",
+		"idsapp_update",
+		"idsapp_user",
+		"idsapp_user_find",
+		"idsapp_user_suggest",
+		"idsapp_vod_collect",
+		"idsapp_vod_comment",
+		"idsapp_vod_danmu",
+		"idsapp_mac_user_extra",
+		"idsapp_user_notice",
+		"idsapp_watch_reward_ad_logs",
+		"idsapp_vod_third_report",
+		"idsapp_invite_logs",
+		"idsapp_watch_room",
+		"idsapp_feedback",
+		"idsapp_custom_menu",
+		"idsapp_player_parse",
+		"idsapp_danmu",
+	}
+	for _, t := range tables {
+		oldName := t
+		newName := prefix + t
+		if oldName == newName {
+			continue
+		}
+		if tableExists(ctx, db, newName) || !tableExists(ctx, db, oldName) {
+			continue
+		}
+		if _, err := db.Exec(ctx, fmt.Sprintf("RENAME TABLE `%s` TO `%s`", oldName, newName)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func migrateNovelTypeExtendClass(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "art_type"
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+	names := []string{"爱情","都市","青春","奇幻","武侠","古装","科幻","猎奇","竞技","传奇","逆袭","军旅","家庭","喜剧","悬疑","谋权","革命","现实","刑侦","民国","IP改编","动作","犯罪","冒险","恐怖","动画","战争","灾难"}
+	emptyExt := `{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}`
+
+	// 仅当还是默认 男频/女频 结构时做替换，避免覆盖用户自定义分类
+	records, err := db.Model(table).OrderAsc("type_id").All()
+	if err != nil {
+		return err
+	}
+	isDefault := false
+	if len(records) == 2 {
+		n1 := strings.TrimSpace(records[0]["type_name"].String())
+		n2 := strings.TrimSpace(records[1]["type_name"].String())
+		if (n1 == "男频" && n2 == "女频") || (n1 == "爱情" && n2 == "都市") {
+			isDefault = true
+		}
+	}
+	if !isDefault {
+		// 非默认结构：只把扩展分类清空（按用户要求）
+		for _, rec := range records {
+			ext := strings.TrimSpace(rec["type_extend"].String())
+			m := map[string]interface{}{}
+			if ext != "" { _ = json.Unmarshal([]byte(ext), &m) }
+			if m == nil { m = map[string]interface{}{} }
+			m["class"] = ""
+			b, _ := json.Marshal(m)
+			_, _ = db.Model(table).Where("type_id", rec["type_id"].Int()).Data(g.Map{"type_extend": string(b)}).Update()
+		}
+		return nil
+	}
+
+	// 默认结构：复用前两个ID（保留已有文章关联），新增剩余分类
+	for i, name := range names {
+		id := i + 1
+		en := fmt.Sprintf("cat%d", id)
+		existing, _ := db.Model(table).Where("type_id", id).One()
+		if existing != nil {
+			_, _ = db.Model(table).Where("type_id", id).Data(g.Map{
+				"type_name": name,
+				"type_en": en,
+				"type_sort": id,
+				"type_extend": emptyExt,
+			}).Update()
+		} else {
+			_, _ = db.Model(table).Data(g.Map{
+				"type_id": id,
+				"type_name": name,
+				"type_en": en,
+				"type_sort": id,
+				"type_mid": 2,
+				"type_pid": 0,
+				"type_status": 1,
+				"type_tpl": "type.html",
+				"type_tpl_list": "show.html",
+				"type_tpl_detail": "detail.html",
+				"type_tpl_play": "play.html",
+				"type_tpl_down": "down.html",
+				"type_key": "",
+				"type_des": "",
+				"type_title": "",
+				"type_union": "",
+				"type_extend": emptyExt,
+				"type_logo": "",
+				"type_pic": "",
+				"type_jumpurl": "",
+			}).Insert()
+		}
+	}
+	// 若旧数据有多余行（不应出现），清空其extend.class
+	all, _ := db.Model(table).OrderAsc("type_id").All()
+	for _, rec := range all {
+		ext := strings.TrimSpace(rec["type_extend"].String())
+		m := map[string]interface{}{}
+		if ext != "" { _ = json.Unmarshal([]byte(ext), &m) }
+		if m == nil { m = map[string]interface{}{} }
+		if fmt.Sprint(m["class"]) != "" {
+			m["class"] = ""
+			b, _ := json.Marshal(m)
+			_, _ = db.Model(table).Where("type_id", rec["type_id"].Int()).Data(g.Map{"type_extend": string(b)}).Update()
+		}
+	}
+	return nil
+}
+
+func migrateClearDramaTypeExtendArea(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "drama_type"
+	if !tableExists(ctx, db, table) {
+		// legacy single-table installs
+		table = prefix + "type"
+		if !tableExists(ctx, db, table) {
+			return nil
+		}
+	}
+	q := db.Model(table)
+	if table == prefix+"type" {
+		q = q.Where("type_mid", 13)
+	}
+	records, err := q.All()
+	if err != nil {
+		return err
+	}
+	for _, rec := range records {
+		ext := strings.TrimSpace(rec["type_extend"].String())
+		if ext == "" {
+			continue
+		}
+		m := map[string]interface{}{}
+		if err := json.Unmarshal([]byte(ext), &m); err != nil {
+			continue
+		}
+		area, _ := m["area"].(string)
+		if strings.TrimSpace(area) == "" {
+			continue
+		}
+		m["area"] = ""
+		b, err := json.Marshal(m)
+		if err != nil {
+			continue
+		}
+		_, _ = db.Model(table).Where("type_id", rec["type_id"].Int()).Data(g.Map{"type_extend": string(b)}).Update()
 	}
 	return nil
 }

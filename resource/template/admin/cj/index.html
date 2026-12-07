@@ -26,7 +26,7 @@
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "nodeid"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "nodeid"}}</td>
                 <td>{{index $vo "name"}}</td>
-                <td>{{$vo.lastdate}}</td>
+                <td>{{index $vo "lastdate_text"}}</td>
                 <td>
                     <a class="layui-btn layui-btn-primary layui-btn-xs j-iframe" data-href="{{url "col_url"}}?id={{index $vo "nodeid"}}">{{lang "admin/cj/cj_url"}}</a>
                     <a class="layui-btn layui-btn-primary layui-btn-xs j-iframe" data-href="{{url "col_content"}}?id={{index $vo "nodeid"}}">{{lang "admin/cj/cj_content"}}</a>
