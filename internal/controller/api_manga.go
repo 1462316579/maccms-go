@@ -54,6 +54,32 @@ func buildMangaChapterList(record gdb.Record) []map[string]string {
 		record["manga_chapter_url"].String(), "", record["manga_chapter_note"].String()))
 }
 
+func enrichMangaChapterSources(db gdb.DB, cfgPrefix string, list []map[string]string) []map[string]string {
+	if db == nil || len(list) == 0 {
+		return list
+	}
+	cache := map[string]map[string]string{}
+	for i := range list {
+		from := strings.TrimSpace(list[i]["from"])
+		if from == "" {
+			continue
+		}
+		meta, ok := cache[from]
+		if !ok {
+			meta = map[string]string{"ps": "0", "parse": ""}
+			rec, err := db.Model(cfgPrefix + "mangasource").Where("`from`", from).Fields("ps,parse").One()
+			if err == nil && rec != nil {
+				meta["ps"] = rec["ps"].String()
+				meta["parse"] = rec["parse"].String()
+			}
+			cache[from] = meta
+		}
+		list[i]["ps"] = meta["ps"]
+		list[i]["parse"] = meta["parse"]
+	}
+	return list
+}
+
 // ApiMangaGetList returns a paginated list of manga with filtering.
 func (c *ApiController) ApiMangaGetList(r *ghttp.Request) {
 	page := r.Get("page").Int()
@@ -147,7 +173,7 @@ func (c *ApiController) ApiMangaGetDetail(r *ghttp.Request) {
 		data[k] = v
 	}
 	data["manga_time"] = utils.FormatTime(record["manga_time"].Int64())
-	data["manga_chapter_list"] = buildMangaChapterList(record)
+	data["manga_chapter_list"] = enrichMangaChapterSources(db, cfg.Database.Prefix, buildMangaChapterList(record))
 
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": data})
 }
@@ -166,13 +192,15 @@ func (c *ApiController) ApiMangaGetChapter(r *ghttp.Request) {
 
 			record, err := db.Model(tableName).Where("manga_id", id).One()
 			if err == nil && record != nil {
-				for _, source := range buildMangaChapterList(record) {
+				for _, source := range enrichMangaChapterSources(db, cfg.Database.Prefix, buildMangaChapterList(record)) {
 					list = append(list, g.Map{
 						"sid":    source["sid"],
 						"from":   source["from"],
 						"url":    source["url"],
 						"server": source["server"],
 						"note":   source["note"],
+						"ps":     source["ps"],
+						"parse":  source["parse"],
 					})
 				}
 			}

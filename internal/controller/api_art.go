@@ -42,6 +42,32 @@ func buildArtPlayList(record gdb.Record) []map[string]string {
 	return decodeParsedSourceList(ParseSourceListLegacy(from, url, server, note))
 }
 
+func enrichArtPlaySources(db gdb.DB, cfgPrefix string, list []map[string]string) []map[string]string {
+	if db == nil || len(list) == 0 {
+		return list
+	}
+	cache := map[string]map[string]string{}
+	for i := range list {
+		from := strings.TrimSpace(list[i]["from"])
+		if from == "" {
+			continue
+		}
+		meta, ok := cache[from]
+		if !ok {
+			meta = map[string]string{"ps": "0", "parse": ""}
+			rec, err := db.Model(cfgPrefix + "artsource").Where("`from`", from).Fields("ps,parse").One()
+			if err == nil && rec != nil {
+				meta["ps"] = rec["ps"].String()
+				meta["parse"] = rec["parse"].String()
+			}
+			cache[from] = meta
+		}
+		list[i]["ps"] = meta["ps"]
+		list[i]["parse"] = meta["parse"]
+	}
+	return list
+}
+
 // ApiArtGetList 小说列表
 func (c *ApiController) ApiArtGetList(r *ghttp.Request) {
 	offset := r.Get("offset").Int()
@@ -138,7 +164,7 @@ func (c *ApiController) ApiArtGetList(r *ghttp.Request) {
 			if err == nil {
 				rows := make([]g.Map, 0, len(records))
 				for _, record := range records {
-					playList := buildArtPlayList(record)
+					playList := enrichArtPlaySources(db, cfg.Database.Prefix, buildArtPlayList(record))
 					rows = append(rows, g.Map{
 						"art_id":           record["art_id"],
 						"art_name":         record["art_name"],
@@ -223,7 +249,7 @@ func (c *ApiController) ApiArtGetDetail(r *ghttp.Request) {
 					"art_time_add":   utils.FormatTime(record["art_time_add"].Int64()),
 				}
 
-				playList := buildArtPlayList(record)
+				playList := enrichArtPlaySources(db, cfg.Database.Prefix, buildArtPlayList(record))
 				info["art_play_list"] = playList
 				info["art_chapter_list"] = playList
 
@@ -299,7 +325,7 @@ func (c *ApiController) ApiArtGetHot(r *ghttp.Request) {
 			if err == nil {
 				rows := make([]g.Map, 0, len(records))
 				for _, record := range records {
-					playList := buildArtPlayList(record)
+					playList := enrichArtPlaySources(db, cfg.Database.Prefix, buildArtPlayList(record))
 					rows = append(rows, g.Map{
 						"art_id":           record["art_id"],
 						"art_name":         record["art_name"],
@@ -359,7 +385,7 @@ func (c *ApiController) ApiArtGetLatest(r *ghttp.Request) {
 			if err == nil {
 				rows := make([]g.Map, 0, len(records))
 				for _, record := range records {
-					playList := buildArtPlayList(record)
+					playList := enrichArtPlaySources(db, cfg.Database.Prefix, buildArtPlayList(record))
 					rows = append(rows, g.Map{
 						"art_id":           record["art_id"],
 						"art_name":         record["art_name"],
