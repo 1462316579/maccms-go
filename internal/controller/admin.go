@@ -2011,6 +2011,30 @@ func ensureCollectDefaults(rootMap g.Map) {
 				sectionMap[key] = ""
 			}
 		}
+
+		// Fix legacy broken defaults saved by old code (inrule forced to ",a", uprule forced to ",").
+		rules, ok := collectRuleDefaults[section]
+		if !ok {
+			continue
+		}
+		inrule, hasIn := sectionMap["inrule"].(string)
+		uprule, hasUp := sectionMap["uprule"].(string)
+		defIn := rules["inrule"]
+		defUp := rules["uprule"]
+		legacyIn := inrule == ",a"
+		legacyUp := uprule == ","
+		if hasIn && hasUp && legacyIn && legacyUp && (defIn != ",a" || defUp != ",") {
+			sectionMap["inrule"] = defIn
+			sectionMap["uprule"] = defUp
+			continue
+		}
+		// Partial legacy cases (one side still old broken default, other missing/empty).
+		if hasIn && legacyIn && defIn != ",a" && (!hasUp || strings.TrimSpace(uprule) == "") {
+			sectionMap["inrule"] = defIn
+		}
+		if hasUp && legacyUp && defUp != "," && (!hasIn || strings.TrimSpace(inrule) == "") {
+			sectionMap["uprule"] = defUp
+		}
 	}
 }
 
