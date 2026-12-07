@@ -2012,29 +2012,29 @@ func ensureCollectDefaults(rootMap g.Map) {
 			}
 		}
 
-		// Fix legacy broken defaults saved by old code (inrule forced to ",a", uprule forced to ",").
+		// Apply maccms10 defaults when rule config is missing/empty/legacy-broken.
 		rules, ok := collectRuleDefaults[section]
 		if !ok {
 			continue
 		}
-		inrule, hasIn := sectionMap["inrule"].(string)
-		uprule, hasUp := sectionMap["uprule"].(string)
-		defIn := rules["inrule"]
-		defUp := rules["uprule"]
-		legacyIn := inrule == ",a"
-		legacyUp := uprule == ","
-		if hasIn && hasUp && legacyIn && legacyUp && (defIn != ",a" || defUp != ",") {
-			sectionMap["inrule"] = defIn
-			sectionMap["uprule"] = defUp
-			continue
+		normalizeRuleDefault := func(key string) {
+			def := rules[key]
+			val, _ := sectionMap[key].(string)
+			val = strings.TrimSpace(val)
+			if val == "" {
+				sectionMap[key] = def
+				return
+			}
+			// Legacy broken global defaults.
+			if key == "inrule" && val == ",a" && def != ",a" {
+				sectionMap[key] = def
+			}
+			if key == "uprule" && val == "," && def != "," {
+				sectionMap[key] = def
+			}
 		}
-		// Partial legacy cases (one side still old broken default, other missing/empty).
-		if hasIn && legacyIn && defIn != ",a" && (!hasUp || strings.TrimSpace(uprule) == "") {
-			sectionMap["inrule"] = defIn
-		}
-		if hasUp && legacyUp && defUp != "," && (!hasIn || strings.TrimSpace(inrule) == "") {
-			sectionMap["uprule"] = defUp
-		}
+		normalizeRuleDefault("inrule")
+		normalizeRuleDefault("uprule")
 	}
 }
 
