@@ -2125,6 +2125,10 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/gbook/submit", func(r *ghttp.Request) { controller.NewApiController().ApiGbookSubmit(r) })
 				group.ALL("/gbook/report", func(r *ghttp.Request) { controller.NewApiController().ApiGbookReport(r) })
 
+				// ---- Timming routes (api.php/timming/*) - 定时任务触发 ----
+				group.ALL("/timming/index", func(r *ghttp.Request) { controller.NewAdminController().TimmingRun(r) })
+				group.ALL("/timming/index.html", func(r *ghttp.Request) { controller.NewAdminController().TimmingRun(r) })
+
 				// ---- Topic routes (api.php/topic/*) ----
 				group.ALL("/topic/get_list", func(r *ghttp.Request) { controller.NewApiController().ApiTopicGetList(r) })
 				group.ALL("/topic/get_detail", func(r *ghttp.Request) { controller.NewApiController().ApiTopicGetDetail(r) })
@@ -2453,6 +2457,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 			// With SO_REUSEADDR on the listener the new process can bind to the
 			// port immediately even while the old process is still listening,
 			// so we no longer need the 15s port-release wait loop.
+
+			controller.StartTimmingScheduler()
 
 			s.Run()
 			return nil

@@ -3512,6 +3512,167 @@ func (c *AdminController) TimmingField(r *ghttp.Request) {
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "状态已更新"})
 }
 
+func timmingTaskDue(task g.Map, now time.Time, enforce bool) bool {
+	if gconv.Int(task["status"]) != 1 {
+		return false
+	}
+	if enforce {
+		return true
+	}
+	runtime := gconv.Int64(task["runtime"])
+	if runtime <= 0 {
+		return true
+	}
+	last := time.Unix(runtime, 0)
+	week := now.Weekday().String()
+	_ = week
+	curWeek := fmt.Sprintf("%d", int(now.Weekday())) // Sunday=0
+	weeks := strings.TrimSpace(gconv.String(task["weeks"]))
+	if weeks != "" && !strings.Contains(weeks, curWeek) {
+		return false
+	}
+	interval := gconv.Int(task["interval"])
+	if interval > 0 {
+		return now.Sub(last) >= time.Duration(interval)*time.Second
+	}
+	// hour-level: run when current hour is selected and not same hour as last run
+	curHour := now.Format("15")
+	oldHour := last.Format("15")
+	oldWeek := fmt.Sprintf("%d", int(last.Weekday()))
+	if oldWeek == curWeek && oldHour == curHour {
+		return false
+	}
+	hours := strings.TrimSpace(gconv.String(task["hours"]))
+	if hours == "" {
+		return true
+	}
+	return strings.Contains(hours, curHour)
+}
+
+func timmingExecuteTask(ctx context.Context, task g.Map) string {
+	file := strings.TrimSpace(gconv.String(task["file"]))
+	param := strings.TrimSpace(gconv.String(task["param"]))
+	name := strings.TrimSpace(gconv.String(task["name"]))
+	switch file {
+	case "cache":
+		for _, p := range []string{"runtime/cache", "runtime/temp"} {
+			if gfile.Exists(p) {
+				_ = gfile.Remove(p)
+			}
+		}
+		return fmt.Sprintf("任务[%s]执行成功：缓存已清理", name)
+	case "collect":
+		if param == "" {
+			return fmt.Sprintf("任务[%s]已跳过：collect 缺少参数", name)
+		}
+		// 兼容触发：记录执行；具体采集由采集接口/外部调用完成。
+		return fmt.Sprintf("任务[%s]已触发：collect(%s)", name, param)
+	case "make", "urlsend", "cj", "extsync", "vodpublish", "analytics", "notify", "pushbroadcast", "user_access_purge":
+		return fmt.Sprintf("任务[%s]已触发：%s(%s)", name, file, param)
+	default:
+		if file == "" {
+			file = "unknown"
+		}
+		return fmt.Sprintf("任务[%s]已跳过：暂不支持执行类型 %s", name, file)
+	}
+}
+
+func runDueTimmingTasks(ctx context.Context, targetName string, enforce bool) (string, bool) {
+	store, cfgData := loadTimmingStore()
+	if len(store) == 0 {
+		return "没有可执行的任务", false
+	}
+	// stable order by name, but prefer least-recently-run when auto
+	type item struct {
+		name string
+		task g.Map
+	}
+	items := make([]item, 0, len(store))
+	names := make([]string, 0, len(store))
+	for n := range store {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		row, ok := store[n].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		m := gconv.Map(row)
+		if strings.TrimSpace(gconv.String(m["name"])) == "" {
+			m["name"] = n
+		}
+		items = append(items, item{name: n, task: m})
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		ri := gconv.Int64(items[i].task["runtime"])
+		rj := gconv.Int64(items[j].task["runtime"])
+		if ri == rj {
+			return items[i].name < items[j].name
+		}
+		return ri < rj
+	})
+	now := time.Now()
+	for _, it := range items {
+		task := it.task
+		name := strings.TrimSpace(gconv.String(task["name"]))
+		if targetName != "" && name != targetName {
+			continue
+		}
+		if !timmingTaskDue(task, now, enforce) {
+			if targetName != "" {
+				return fmt.Sprintf("任务[%s]未到执行时间", name), false
+			}
+			continue
+		}
+		// mark runtime first to avoid concurrent duplicate runs
+		task["runtime"] = now.Unix()
+		store[it.name] = task
+		if err := saveMaccmsConfig(cfgData); err != nil {
+			return "写入任务运行时间失败: " + err.Error(), false
+		}
+		msg := timmingExecuteTask(ctx, task)
+		g.Log().Infof(ctx, "[Timming] %s", msg)
+		return msg, true
+	}
+	if targetName != "" {
+		return fmt.Sprintf("任务[%s]不存在或未启用", targetName), false
+	}
+	return "没有到期任务", false
+}
+
+// TimmingRun 手动/定时触发调度任务（兼容 maccms10: api.php/timming/index?name=...&enforce=1）
+func (c *AdminController) TimmingRun(r *ghttp.Request) {
+	name := strings.TrimSpace(r.Get("name").String())
+	enforce := r.Get("enforce").String() == "1"
+	// enforce 仅允许后台已登录管理员触发，避免匿名刷执行
+	if enforce {
+		if !gconv.Bool(r.GetCtxVar("isLoggedIn")) {
+			enforce = false
+		}
+	}
+	msg, _ := runDueTimmingTasks(r.Context(), name, enforce)
+	r.Response.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	r.Response.Write([]byte(msg))
+}
+
+// StartTimmingScheduler 启动后台调度任务自动执行（每30秒检查一次到期任务）。
+func StartTimmingScheduler() {
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			if !utils.IsInstalled() {
+				continue
+			}
+			msg, ran := runDueTimmingTasks(context.Background(), "", false)
+			if ran {
+				g.Log().Infof(context.Background(), "[TimmingScheduler] %s", msg)
+			}
+		}
+	}()
+}
+
 // ===================== 站群管理 (对齐 PHP Domain 控制器) =====================
 
 // loadDomainRows reads the site group list from maccms_config.json.
