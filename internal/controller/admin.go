@@ -1667,7 +1667,7 @@ func (c *AdminController) ConfigCollect(r *ghttp.Request) {
 	// so nested `index (index (index .config X) section) key` in templates
 	// never fails with "index of untyped nil" on first load.
 	collectMap := ensureCfgTopLevel(cfgData, "collect")
-	ensureSectionDefaults(collectMap, collectSections, collectDefaults)
+	ensureCollectDefaults(collectMap)
 	apiMap := ensureCfgTopLevel(cfgData, "api")
 	ensureSectionDefaults(apiMap, apiSections, apiDefaults)
 	ifaceMap := ensureCfgTopLevel(cfgData, "interface")
@@ -1990,6 +1990,30 @@ func ensureSectionDefaults(rootMap g.Map, sections []string, defaults []string) 
 	}
 }
 
+func ensureCollectDefaults(rootMap g.Map) {
+	for _, section := range collectSections {
+		if _, has := rootMap[section]; !has {
+			rootMap[section] = g.Map{}
+		}
+		sectionMap, isMap := rootMap[section].(g.Map)
+		if !isMap {
+			sectionMap = g.Map{}
+			rootMap[section] = sectionMap
+		}
+		for _, key := range collectDefaults {
+			if _, hasKey := sectionMap[key]; !hasKey {
+				if rules, ok := collectRuleDefaults[section]; ok {
+					if dv, ok2 := rules[key]; ok2 {
+						sectionMap[key] = dv
+						continue
+					}
+				}
+				sectionMap[key] = ""
+			}
+		}
+	}
+}
+
 // ensureFlatDefaults ensures every key listed in `defaults` is present in
 // `rootMap` with an empty string default value.  Used for single-level maps
 // like .config.interface.
@@ -2010,6 +2034,16 @@ var (
 		"psesyn", "pseplayer", "psearea", "pselang", "pic", "sync_pic", "url",
 		"inrule", "uprule", "urlrole", "filter", "namewords", "thesaurus",
 		"playerwords", "areawords", "langwords", "words"}
+	// maccms10 default selections for collect inrule/uprule (per section).
+	collectRuleDefaults = map[string]map[string]string{
+		"vod":     {"inrule": ",f,g", "uprule": ",a"},
+		"art":     {"inrule": ",b", "uprule": ",a,d"},
+		"actor":   {"inrule": ",a", "uprule": ",a,b,c"},
+		"role":    {"inrule": ",a", "uprule": ",a,b,c"},
+		"website": {"inrule": ",a", "uprule": ","},
+		"comment": {"inrule": ",b", "uprule": ","},
+		"manga":   {"inrule": ",a", "uprule": ",a"},
+	}
 	apiSections = []string{"vod", "art", "actor", "role", "website", "manga", "publicapi"}
 	apiDefaults = []string{"status", "charge", "pagesize", "imgurl", "typefilter",
 		"datafilter", "cachetime", "auth", "detail_inc_hits", "from"}
@@ -3739,23 +3773,19 @@ func mergeCollectPostConfig(r *ghttp.Request, existing g.Map) g.Map {
 			case []string:
 				joined := "," + strings.Join(typed, ",")
 				if joined == "," && (key == "inrule" || key == "uprule") {
-					if key == "inrule" {
-						joined = ",a"
-					} else {
-						joined = ","
-					}
+					joined = ""
 				}
 				sectionMap[key] = joined
 			default:
 				sectionMap[key] = typed
 			}
 		}
-		// PHP turns an empty inrule checkbox list into ",a"; uprule into ",".
+		// Match maccms10: missing/unchecked rule list means no selection.
 		if _, ok := sectionMap["inrule"]; !ok {
-			sectionMap["inrule"] = ",a"
+			sectionMap["inrule"] = ""
 		}
 		if _, ok := sectionMap["uprule"]; !ok {
-			sectionMap["uprule"] = ","
+			sectionMap["uprule"] = ""
 		}
 		result[section] = sectionMap
 	}
