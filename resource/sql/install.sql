@@ -1116,7 +1116,9 @@ CREATE TABLE `{prefix}drama_type` (
   KEY `type_name` (`type_name`),
   KEY `type_en` (`type_en`),
   KEY `type_mid` (`type_mid`)
-) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+) ENGINE=MyISAM AUTO_INCREMENT=3 DEFAULT CHARSET=utf8;
+INSERT INTO `{prefix}drama_type` VALUES ('1', '真人剧', 'zhenrenju', '1', '13', '0', '1', '', '', '', '', '', '', '', '', '', '', '', '', '');
+INSERT INTO `{prefix}drama_type` VALUES ('2', '漫剧', 'manju', '2', '13', '0', '1', '', '', '', '', '', '', '', '', '', '', '', '', '');
 
 
 -- ----------------------------
