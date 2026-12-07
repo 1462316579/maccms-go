@@ -5055,8 +5055,8 @@ func resolveExternalJiexiURL(playerCode string) string {
 			if !ok2 {
 				return ""
 			}
-			for _, k := range []string{"parse_external_jiexi", "jiexi", "external_parse", "jx"} {
-				if u := gconv.String(m[k]); u != "" {
+			for _, k := range []string{"parse_external_jiexi", "jiexi", "external_parse", "jx", "parse"} {
+				if u := strings.TrimSpace(gconv.String(m[k])); u != "" {
 					return u
 				}
 			}
