@@ -186,6 +186,178 @@
                             <input type="number" name="cache_time_page" value="{{.config.app.cache_time_page}}" class="layui-input">
                         </div>
                     </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/pathinfo_depr"}}</label>
+                        <div class="layui-input-inline">
+                            <select class="w150" name="pathinfo_depr">
+                                <option value="/" {{if eq (printf "%v" .config.app.pathinfo_depr) "/"}}selected{{end}}>{{lang "admin/system/config/xg"}}</option>
+                                <option value="-" {{if eq (printf "%v" .config.app.pathinfo_depr) "-"}}selected{{end}}>{{lang "admin/system/config/zhx"}}</option>
+                                <option value="_" {{if eq (printf "%v" .config.app.pathinfo_depr) "_"}}selected{{end}}>{{lang "admin/system/config/xhx"}}</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/suffix"}}</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="suffix" value="{{.config.app.suffix}}" class="layui-input w150">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/search"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="search" value="0" title="{{lang "close"}}" {{if ne (printf "%v" .config.app.search) "1"}}checked{{end}}>
+                            <input type="radio" name="search" value="1" title="{{lang "open"}}" {{if eq (printf "%v" .config.app.search) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/search_verify"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="search_verify" value="0" title="{{lang "close"}}" {{if ne (printf "%v" .config.app.search_verify) "1"}}checked{{end}}>
+                            <input type="radio" name="search_verify" value="1" title="{{lang "open"}}" {{if eq (printf "%v" .config.app.search_verify) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/show"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="show" value="0" title="{{lang "close"}}" {{if ne (printf "%v" .config.app.show) "1"}}checked{{end}}>
+                            <input type="radio" name="show" value="1" title="{{lang "open"}}" {{if eq (printf "%v" .config.app.show) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/ajax_page"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="ajax_page" value="0" title="{{lang "close"}}" {{if ne (printf "%v" .config.app.ajax_page) "1"}}checked{{end}}>
+                            <input type="radio" name="ajax_page" value="1" title="{{lang "open"}}" {{if eq (printf "%v" .config.app.ajax_page) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/input_type"}}</label>
+                        <div class="layui-input-inline">
+                            <select name="input_type">
+                                <option value="get" {{if eq (printf "%v" .config.app.input_type) "get"}}selected{{end}}>GET</option>
+                                <option value="post" {{if eq (printf "%v" .config.app.input_type) "post"}}selected{{end}}>POST</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/copyright_status"}}</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="copyright_status" value="0" title="{{lang "close"}}" {{if or (eq (printf "%v" .config.app.copyright_status) "0") (eq (printf "%v" .config.app.copyright_status) "")}}checked{{end}}>
+                            <input type="radio" name="copyright_status" value="1" title="{{lang "admin/system/config/copyright_status_1"}}" {{if eq (printf "%v" .config.app.copyright_status) "1"}}checked{{end}}>
+                            <input type="radio" name="copyright_status" value="2" title="{{lang "admin/system/config/copyright_status_2"}}" {{if eq (printf "%v" .config.app.copyright_status) "2"}}checked{{end}}>
+                            <input type="radio" name="copyright_status" value="3" title="{{lang "admin/system/config/copyright_status_3"}}" {{if eq (printf "%v" .config.app.copyright_status) "3"}}checked{{end}}>
+                            <input type="radio" name="copyright_status" value="4" title="{{lang "admin/system/config/copyright_status_4"}}" {{if eq (printf "%v" .config.app.copyright_status) "4"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/copyright_notice"}}</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="copyright_notice" value="{{.config.app.copyright_notice}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/browser_junmp"}}</label>
+                        <div class="layui-input-inline">
+                            <input type="radio" name="browser_junmp" value="0" title="{{lang "close"}}" {{if ne (printf "%v" .config.app.browser_junmp) "1"}}checked{{end}}>
+                            <input type="radio" name="browser_junmp" value="1" title="{{lang "open"}}" {{if eq (printf "%v" .config.app.browser_junmp) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/page_404"}}</label>
+                        <div class="layui-input-inline">
+                            <input type="text" name="page_404" value="{{.config.app.page_404}}" class="layui-input w150">
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/config/page_404_tip"}}</div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/player_sort"}}</label>
+                        <div class="layui-input-inline">
+                            <input type="radio" name="player_sort" value="0" title="{{lang "admin/system/config/player_sort_0"}}" {{if ne (printf "%v" .config.app.player_sort) "1"}}checked{{end}}>
+                            <input type="radio" name="player_sort" value="1" title="{{lang "admin/system/config/player_sort_1"}}" {{if eq (printf "%v" .config.app.player_sort) "1"}}checked{{end}}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/encrypt"}}</label>
+                        <div class="layui-input-inline">
+                            <select style="width:150px;" name="encrypt">
+                                <option value="0">{{lang "admin/system/config/encrypt_not"}}</option>
+                                <option value="1" {{if eq (printf "%v" .config.app.encrypt) "1"}}selected{{end}}>{{lang "admin/system/config/encrypt_bot"}}</option>
+                                <option value="2" {{if eq (printf "%v" .config.app.encrypt) "2"}}selected{{end}}>{{lang "admin/system/config/encrypt_all"}}</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/search_hot"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="search_hot" value="{{.config.site.search_hot}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/art_extend_class"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="art_extend_class" value="{{.config.app.art_extend_class}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/vod_extend_class"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="vod_extend_class" value="{{.config.app.vod_extend_class}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/vod_extend_state"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="vod_extend_state" value="{{.config.app.vod_extend_state}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/vod_extend_version"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="vod_extend_version" value="{{.config.app.vod_extend_version}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/vod_extend_area"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="vod_extend_area" value="{{.config.app.vod_extend_area}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/vod_extend_lang"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="vod_extend_lang" value="{{.config.app.vod_extend_lang}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/vod_extend_year"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="vod_extend_year" value="{{.config.app.vod_extend_year}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/vod_extend_weekday"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="vod_extend_weekday" value="{{.config.app.vod_extend_weekday}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/actor_extend_area"}}</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="actor_extend_area" value="{{.config.app.actor_extend_area}}" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/filter_words"}}</label>
+                        <div class="layui-input-block">
+                            <textarea name="filter_words" class="layui-textarea" placeholder="{{lang "admin/system/config/filter_words_tip"}}">{{.config.app.filter_words}}</textarea>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/config/extra_var"}}</label>
+                        <div class="layui-input-block">
+                            <textarea name="extra_var" class="layui-textarea" placeholder="{{lang "admin/system/config/extra_var_tip"}}">{{.config.app.extra_var}}</textarea>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- 后台设置 -->
