@@ -1116,9 +1116,7 @@ CREATE TABLE `{prefix}drama_type` (
   KEY `type_name` (`type_name`),
   KEY `type_en` (`type_en`),
   KEY `type_mid` (`type_mid`)
-) ENGINE=MyISAM AUTO_INCREMENT=3 DEFAULT CHARSET=utf8;
-INSERT INTO `{prefix}drama_type` VALUES ('1', '真人剧', 'zhenrenju', '1', '13', '0', '1', '', '', '', '', '', '', '', '', '', '', '', '', '');
-INSERT INTO `{prefix}drama_type` VALUES ('2', '漫剧', 'manju', '2', '13', '0', '1', '', '', '', '', '', '', '', '', '', '', '', '', '');
+) ENGINE=MyISAM AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
 
 
 -- ----------------------------
@@ -2832,4 +2830,3 @@ INSERT INTO `{prefix}art_type` VALUES ('27', '战争', 'cat27', '27', '2', '0', 
 INSERT INTO `{prefix}art_type` VALUES ('28', '灾难', 'cat28', '28', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
 INSERT INTO `{prefix}drama_type` VALUES ('1', '真人剧', 'zhenrenju', '1', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"爱情,年代,逆袭,传奇,成长,家庭,家族,萌宝,悬疑,惊悚,恐怖,志怪,古装,玄幻,奇幻,都市,青春,喜剧,科幻,灾难,战争,综艺,剧情,动作,冒险","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
 INSERT INTO `{prefix}drama_type` VALUES ('2', '漫剧', 'manju', '2', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
-INSERT INTO `{prefix}drama_type` VALUES ('3', 'AI漫剧', 'aiju', '3', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"玄幻,剧情,奇幻,科幻,冒险,动作,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}','','','');
