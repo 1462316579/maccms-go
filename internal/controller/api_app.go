@@ -1438,6 +1438,7 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 		playerURL := ""
 		playerShow := from
 		playerReferer := ""
+		playerPS := 0
 		if pc, ok := playerCfg[from]; ok {
 			parseURL := gconv.String(pc["parse"])
 			ps := gconv.String(pc["ps"])
@@ -1448,6 +1449,9 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 			}
 			if show != "" {
 				playerShow = show
+			}
+			if ps == "1" {
+				playerPS = 1
 			}
 			if parseURL != "" && ps == "1" {
 				playerType = "json"
@@ -1461,6 +1465,8 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 			"show":     playerShow,
 			"type":     playerType,
 			"url":      playerURL,
+			"parse":    playerURL,
+			"ps":       playerPS,
 			"referer":  playerReferer,
 			"episodes": episodes,
 			"server":   server,
@@ -4968,10 +4974,15 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 	}
 
-	// Proxy to external jiexi.php when configured for video players.
+	// Proxy to external jiexi.php when configured for video players/sources.
 	if external := resolveExternalJiexiURL(playerCode); external != "" {
 		if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
 			writeResp(200, "解析成功", resolved, content)
+			return
+		}
+		// 解析接口无法返回直链时，回退为拼接后的解析页地址（网页端可 iframe 播放）。
+		if joined := joinParseURL(external, urlStr); joined != "" {
+			writeResp(200, "解析接口回退", joined)
 			return
 		}
 	}
@@ -4980,6 +4991,10 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		if external := resolveExternalJiexiURL("*"); external != "" {
 			if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
 				writeResp(200, "解析成功", resolved, content)
+				return
+			}
+			if joined := joinParseURL(external, urlStr); joined != "" {
+				writeResp(200, "解析接口回退", joined)
 				return
 			}
 		}
@@ -5093,6 +5108,25 @@ func resolveExternalJiexiURL(playerCode string) string {
 	return ""
 }
 
+func joinParseURL(parseURL, targetURL string) string {
+	p := strings.TrimSpace(parseURL)
+	u := strings.TrimSpace(targetURL)
+	if p == "" || u == "" {
+		return ""
+	}
+	if strings.Contains(p, "__URL__") {
+		return strings.ReplaceAll(p, "__URL__", url.QueryEscape(u))
+	}
+	lower := strings.ToLower(p)
+	if strings.HasSuffix(lower, "url=") || strings.HasSuffix(lower, "jx=") || strings.HasSuffix(lower, "u=") || strings.HasSuffix(lower, "api=") || strings.HasSuffix(p, "?") || strings.HasSuffix(p, "&") {
+		return p + url.QueryEscape(u)
+	}
+	if strings.Contains(p, "?") {
+		return p + "&url=" + url.QueryEscape(u)
+	}
+	return p + "?url=" + url.QueryEscape(u)
+}
+
 // proxyToJiexi forwards the URL to a jiexi.php endpoint (same wire format as
 // the PHP jiexi.php we ship) and returns the resolved media URL or error.
 func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
@@ -5121,16 +5155,63 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	var out struct {
-		Code    int    `json:"code"`
-		URL     string `json:"url"`
-		Content string `json:"content"`
+	var out map[string]interface{}
+	if err := json.Unmarshal(b, &out); err == nil {
+		code := gconv.Int(out["code"])
+		urlVal := strings.TrimSpace(gconv.String(out["url"]))
+		if urlVal == "" {
+			urlVal = strings.TrimSpace(gconv.String(out["play_url"]))
+		}
+		contentVal := strings.TrimSpace(gconv.String(out["content"]))
+		if contentVal == "" {
+			contentVal = strings.TrimSpace(gconv.String(out["text"]))
+		}
+		// common nested shapes: {data:{url:...}} / {data:"..."}
+		if urlVal == "" || contentVal == "" {
+			if dataMap, ok := out["data"].(map[string]interface{}); ok {
+				if urlVal == "" {
+					urlVal = strings.TrimSpace(gconv.String(dataMap["url"]))
+					if urlVal == "" {
+						urlVal = strings.TrimSpace(gconv.String(dataMap["play_url"]))
+					}
+				}
+				if contentVal == "" {
+					contentVal = strings.TrimSpace(gconv.String(dataMap["content"]))
+					if contentVal == "" {
+						contentVal = strings.TrimSpace(gconv.String(dataMap["text"]))
+					}
+				}
+			} else if dataStr := strings.TrimSpace(gconv.String(out["data"])); dataStr != "" && dataStr != "<nil>" {
+				if strings.HasPrefix(dataStr, "http") || strings.HasPrefix(dataStr, "//") {
+					if urlVal == "" {
+						urlVal = dataStr
+					}
+				} else if contentVal == "" && (strings.Contains(dataStr, "<") || strings.Contains(dataStr, "\n")) {
+					contentVal = dataStr
+				}
+			}
+		}
+		okCode := code == 200 || code == 1 || code == 0
+		if (urlVal != "" || contentVal != "") && (okCode || !hasJSONKey(out, "code")) {
+			return urlVal, contentVal, nil
+		}
+		// Some APIs use "success"/"msg" without numeric code.
+		msg := strings.ToLower(strings.TrimSpace(gconv.String(out["msg"])))
+		if (urlVal != "" || contentVal != "") && (msg == "success" || msg == "ok" || msg == "") {
+			return urlVal, contentVal, nil
+		}
 	}
-	_ = json.Unmarshal(b, &out)
-	if out.Code == 200 && (out.URL != "" || out.Content != "") {
-		return out.URL, out.Content, nil
+	// Plain-text URL response.
+	bodyStr := strings.TrimSpace(string(b))
+	if strings.HasPrefix(bodyStr, "http://") || strings.HasPrefix(bodyStr, "https://") || strings.HasPrefix(bodyStr, "//") {
+		return bodyStr, "", nil
 	}
-	return "", "", fmt.Errorf("jiexi code=%d body=%s", out.Code, string(b))
+	return "", "", fmt.Errorf("jiexi parse failed body=%s", bodyStr)
+}
+
+func hasJSONKey(m map[string]interface{}, key string) bool {
+	_, ok := m[key]
+	return ok
 }
 
 // resolveCycaniSectionURL 调用次元城的 play-url 接口，把 cycani_section:<sid> 解析成真实媒体直链。
