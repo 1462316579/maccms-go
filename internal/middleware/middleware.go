@@ -15,6 +15,7 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
+	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
 )
 
@@ -238,9 +239,12 @@ func vpnCheckEnabled() bool {
 	enabled := false
 	cfg := config.GetInstance()
 	if cfg != nil && strings.TrimSpace(cfg.Database.Prefix) != "" {
-		record, err := g.DB().Model(cfg.Database.Prefix+"idsapp_config").Where("param_name", "system_vpn_check").One()
-		if err == nil && !record.IsEmpty() {
-			enabled = gconv.String(record["value"]) == "1"
+		db, err := service.GetDB()
+		if err == nil && db != nil {
+			record, err := db.Model(cfg.Database.Prefix + "idsapp_config").Where("param_name", "system_vpn_check").One()
+			if err == nil && !record.IsEmpty() {
+				enabled = gconv.String(record["value"]) == "1"
+			}
 		}
 	}
 

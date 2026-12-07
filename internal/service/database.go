@@ -20,13 +20,17 @@ func GetDB() (gdb.DB, error) {
 	}
 
 	cfg := config.GetInstance()
-	d, err := gdb.New(gdb.ConfigNode{
+	node := gdb.ConfigNode{
 		Type: "mysql",
 		Link: fmt.Sprintf("mysql:%s:%s@tcp(%s:%d)/%s?charset=%s&parseTime=true&loc=Local",
 			cfg.Database.User, cfg.Database.Password, cfg.Database.Host, cfg.Database.Port,
 			cfg.Database.Database, cfg.Database.Charset),
 		Debug: cfg.App.Debug,
-	})
+	}
+	// Ensure global g.DB() also works (some code paths use it).
+	gdb.SetConfigGroup("default", gdb.ConfigGroup{node})
+
+	d, err := gdb.New(node)
 	if err != nil {
 		return nil, err
 	}
