@@ -1439,10 +1439,16 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 		playerShow := from
 		playerReferer := ""
 		playerPS := 0
+		parseMode := "0"
+		conditions := ""
+		exclude := ""
 		if pc, ok := playerCfg[from]; ok {
 			parseURL := gconv.String(pc["parse"])
 			ps := gconv.String(pc["ps"])
 			show := gconv.String(pc["show"])
+			parseMode = strings.TrimSpace(gconv.String(pc["parse_mode"]))
+			conditions = gconv.String(pc["conditions"])
+			exclude = gconv.String(pc["exclude"])
 			playerReferer = gconv.String(pc["referer"])
 			if playerReferer == "" {
 				playerReferer = gconv.String(pc["parse_referer"])
@@ -1454,23 +1460,30 @@ func parsePlaySources(fromStr, urlStr, serverStr, noteStr string) []interface{} 
 				playerPS = 1
 			}
 			if parseURL != "" && ps == "1" {
-				playerType = "json"
+				if parseMode == "1" {
+					playerType = "sniff"
+				} else {
+					playerType = "json"
+				}
 				playerURL = parseURL
 			}
 		}
 
 		list = append(list, g.Map{
-			"source":   from,
-			"player":   from,
-			"show":     playerShow,
-			"type":     playerType,
-			"url":      playerURL,
-			"parse":    playerURL,
-			"ps":       playerPS,
-			"referer":  playerReferer,
-			"episodes": episodes,
-			"server":   server,
-			"note":     note,
+			"source":     from,
+			"player":     from,
+			"show":       playerShow,
+			"type":       playerType,
+			"url":        playerURL,
+			"parse":      playerURL,
+			"ps":         playerPS,
+			"parse_mode": parseMode,
+			"conditions": conditions,
+			"exclude":    exclude,
+			"referer":    playerReferer,
+			"episodes":   episodes,
+			"server":     server,
+			"note":       note,
 		})
 	}
 

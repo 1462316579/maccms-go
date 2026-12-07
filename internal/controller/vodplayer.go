@@ -91,15 +91,19 @@ func (c *VodPlayerController) Info(r *ghttp.Request) {
 	cfgData := loadMaccmsConfig()
 	// Initialize info with default empty values to avoid nil comparisons in template
 	info := g.Map{
-		"from":   "",
-		"show":   "",
-		"des":    "",
-		"status": "0",
-		"ps":     "0",
-		"target": "_self",
-		"parse":  "",
-		"sort":   "0",
-		"tip":    "",
+		"from":       "",
+		"show":       "",
+		"des":        "",
+		"status":     "0",
+		"ps":         "0",
+		"parse_mode": "0",
+		"target":     "_self",
+		"parse":      "",
+		"sort":       "0",
+		"tip":        "",
+		"header":     "",
+		"exclude":    "",
+		"conditions": "{\"m3u8\":\".m3u8\",\"mp4\":\".mp4\",\"flv\":\".flv\"}",
 	}
 	if cfgData != nil {
 		players, _ := cfgData[c.ConfigKey].(map[string]interface{})
@@ -154,7 +158,7 @@ func (c *VodPlayerController) Save(r *ghttp.Request) {
 
 	// Build player data from form
 	playerData := g.Map{}
-	for _, field := range []string{"show", "des", "status", "ps", "target", "parse", "sort", "tip"} {
+	for _, field := range []string{"show", "des", "status", "ps", "parse_mode", "target", "parse", "sort", "tip", "header", "exclude", "conditions"} {
 		if v := r.Get(field); v != nil {
 			playerData[field] = v.String()
 		}
@@ -165,6 +169,9 @@ func (c *VodPlayerController) Save(r *ghttp.Request) {
 	}
 	if _, ok := playerData["ps"]; !ok {
 		playerData["ps"] = "0"
+	}
+	if _, ok := playerData["parse_mode"]; !ok {
+		playerData["parse_mode"] = "0"
 	}
 	if _, ok := playerData["target"]; !ok {
 		playerData["target"] = "_self"
