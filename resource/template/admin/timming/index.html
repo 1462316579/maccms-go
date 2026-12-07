@@ -18,7 +18,7 @@
                 <th width="80">{{lang "name"}}</th>
                 <th width="150">{{lang "description"}}</th>
                 <th width="80">{{lang "run"}}</th>
-                <th width="90">{{lang "admin/timming/exec_interval"}}</th>
+                <th width="120">执行周期</th>
                 <th width="80">{{lang "status"}}</th>
                 <th width="80">{{lang "last_run_time"}}</th>
                 <th width="100">{{lang "opt"}}</th>
@@ -30,7 +30,7 @@
                 <td>{{$vo.name}}</td>
                 <td>{{$vo.des}}</td>
                 <td>{{index $vo "file"}}</td>
-                <td>{{if and (index $vo "interval") (gt (toint (index $vo "interval")) 0)}}{{index $vo "interval"}}s{{else}}—{{end}}</td>
+                <td>{{index $vo "interval_text"}}</td>
                 <td>
                     <input type="checkbox" name="status" {{if eq (toint (index $vo "status")) 1}}checked{{end}} value="{{index $vo "status"}}" lay-skin="switch" lay-filter="switchStatus" lay-text="{{lang "open"}}|{{lang "close"}}" data-href="">
                 </td>

@@ -3331,6 +3331,24 @@ func loadTimmingStore() (map[string]interface{}, g.Map) {
 	return store, cfgData
 }
 
+func timmingIntervalText(seconds int) string {
+	if seconds <= 0 {
+		return "—"
+	}
+	h := seconds / 3600
+	m := (seconds % 3600) / 60
+	if h > 0 && m > 0 {
+		return fmt.Sprintf("%d小时%d分钟", h, m)
+	}
+	if h > 0 {
+		return fmt.Sprintf("%d小时", h)
+	}
+	if m > 0 {
+		return fmt.Sprintf("%d分钟", m)
+	}
+	return fmt.Sprintf("%d秒", seconds)
+}
+
 func timmingRows() []g.Map {
 	store, _ := loadTimmingStore()
 	names := make([]string, 0, len(store))
@@ -3347,7 +3365,9 @@ func timmingRows() []g.Map {
 		if gconv.String(row["name"]) == "" {
 			row["name"] = name
 		}
-		rows = append(rows, gconv.Map(row))
+		m := gconv.Map(row)
+		m["interval_text"] = timmingIntervalText(gconv.Int(m["interval"]))
+		rows = append(rows, m)
 	}
 	return rows
 }
@@ -3367,6 +3387,12 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 		if info["name"] == nil || info["name"] == "" {
 			info["name"] = name
 		}
+		sec := gconv.Int(info["interval"])
+		if sec < 0 {
+			sec = 0
+		}
+		info["interval_hour"] = sec / 3600
+		info["interval_minute"] = (sec % 3600) / 60
 		RenderAdminTpl(r, "admin/timming/info.html", g.Map{"info": info, "title": "调度任务"})
 		return
 	}
@@ -3402,6 +3428,21 @@ func (c *AdminController) TimmingSave(r *ghttp.Request) {
 	store, cfgData := loadTimmingStore()
 	weeks := strings.Join(formStringValues(r, "weeks"), ",")
 	hours := strings.Join(formStringValues(r, "hours"), ",")
+	interval := gconv.Int(r.Get("interval").String())
+	if r.Get("interval_hour").String() != "" || r.Get("interval_minute").String() != "" {
+		ih := gconv.Int(r.Get("interval_hour").String())
+		im := gconv.Int(r.Get("interval_minute").String())
+		if ih < 0 {
+			ih = 0
+		}
+		if im < 0 {
+			im = 0
+		}
+		interval = ih*3600 + im*60
+	}
+	if interval > 0 && interval < 60 {
+		interval = 60
+	}
 	store[name] = g.Map{
 		"name":     name,
 		"des":      r.Get("des").String(),
@@ -3409,7 +3450,7 @@ func (c *AdminController) TimmingSave(r *ghttp.Request) {
 		"param":    r.Get("param").String(),
 		"weeks":    weeks,
 		"hours":    hours,
-		"interval": gconv.Int(r.Get("interval").String()),
+		"interval": interval,
 		"status":   gconv.Int(r.Get("status").String()),
 	}
 	if err := saveMaccmsConfig(cfgData); err != nil {

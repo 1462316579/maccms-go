@@ -1,4 +1,4 @@
-﻿﻿{{template "admin/public/head.html" .}}
+﻿{{template "admin/public/head.html" .}}
 <div class="page-container p10">
     <form class="layui-form layui-form-pane" method="post" action="{{url "save"}}">
         <input type="hidden" name="__token__" value="{{.Request.token}}" />
@@ -36,6 +36,7 @@
                                 <option value="analytics" {{if eq (index .info "file") "analytics"}}selected{{end}}>{{lang "admin/timming/analytics"}}</option>
                                 <option value="notify" {{if eq (index .info "file") "notify"}}selected{{end}}>{{lang "admin/timming/notify"}}</option>
                                 <option value="pushbroadcast" {{if eq (index .info "file") "pushbroadcast"}}selected{{end}}>{{lang "admin/timming/pushbroadcast"}}</option>
+                                <option value="user_access_purge" {{if eq (index .info "file") "user_access_purge"}}selected{{end}}>{{lang "admin/timming/user_access_purge"}}</option>
                             </select>
                         </div>
                     </div>
@@ -46,11 +47,16 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/timming/exec_interval_sec"}}：</label>
-                        <div class="layui-input-inline w500">
-                            <input type="number" min="0" step="1" class="layui-input" value="{{.info.interval}}" placeholder="0" id="interval" name="interval">
+                        <label class="layui-form-label">执行周期：</label>
+                        <div class="layui-input-inline" style="width:120px;">
+                            <input type="number" min="0" step="1" class="layui-input" value="{{index .info "interval_hour"}}" placeholder="0" id="interval_hour" name="interval_hour">
                         </div>
-                        <div class="layui-form-mid layui-word-aux">{{lang "admin/timming/exec_interval_tip"}}</div>
+                        <div class="layui-form-mid">小时</div>
+                        <div class="layui-input-inline" style="width:120px;">
+                            <input type="number" min="0" step="1" class="layui-input" value="{{index .info "interval_minute"}}" placeholder="0" id="interval_minute" name="interval_minute">
+                        </div>
+                        <div class="layui-form-mid">分钟</div>
+                        <div class="layui-form-mid layui-word-aux">最低支持1分钟（小时为0、分钟为1即1分钟）</div>
                     </div>
 
                     <div class="layui-form-item">
