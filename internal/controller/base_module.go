@@ -849,13 +849,16 @@ func (c *TaskController) Data(r *ghttp.Request) {
 // Info 任务编辑页
 func (c *TaskController) Info(r *ghttp.Request) {
 	id := r.Get("task_id").String()
+	if id == "" {
+		id = r.Get("id").String()
+	}
 	data := g.Map{"task_id": id}
 	if id != "" {
 		if v := baseFindOne("task", "task_id", id); v != nil {
 			data = v
 		}
 	}
-	RenderAdminTpl(r, "admin/task/info.html", data)
+	RenderAdminTpl(r, "admin/task/info.html", g.Map{"info": data})
 }
 
 // Save 保存任务
@@ -866,6 +869,9 @@ func (c *TaskController) Save(r *ghttp.Request) {
 		return
 	}
 	id := r.Get("task_id").String()
+	if id == "" {
+		id = r.Get("id").String()
+	}
 	fields := g.Map{
 		"task_name":        r.Get("task_name").String(),
 		"task_action":      r.Get("task_action").String(),
