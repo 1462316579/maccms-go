@@ -3,13 +3,6 @@
 <div class="page-container">
     <form class="layui-form layui-form-pane" action="">
         <input type="hidden" name="__token__" value="{{.Request.token}}" />
-        <div class="layui-form-item">
-            <label class="layui-form-label">支付总开关：</label>
-            <div class="layui-input-block">
-                <input type="radio" name="pay[open]" value="0" title="关闭" {{if ne (toint .config.pay.open) 1}}checked{{end}}>
-                <input type="radio" name="pay[open]" value="1" title="开启" {{if eq (toint .config.pay.open) 1}}checked{{end}}>
-            </div>
-        </div>
         <div class="layui-tab maccms-inner-tab-vertical" lay-filter="tb1">
             <ul class="layui-tab-title">
                 <li class="layui-this" lay-id="configpay_1">{{lang "admin/system/configpay/title"}}</li>
@@ -30,23 +23,11 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configpay/notify"}}：</label>
                         <div class="layui-input-inline w400">
-                        <input type="text" readonly="readonly"
+                            <input type="text" readonly="readonly"
                                 value="{{.config.site.site_url}}/payment/notify/{pay_type}"
                                 class="layui-input">
                         </div>
                         <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configpay/notify_tip"}}</div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">支付宝回调地址：</label>
-                        <div class="layui-input-inline w400"><input type="text" readonly value="{{.config.site.site_url}}/payment/notify/alipay_f2f" class="layui-input"></div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">回调域名：</label>
-                        <div class="layui-input-inline w400">
-                            <input type="text" name="pay[notify_url]" placeholder="https://your-domain"
-                                value="{{index .config.pay "notify_url"}}" class="layui-input">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">留空则使用站点地址</div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configpay/min"}}：</label>
