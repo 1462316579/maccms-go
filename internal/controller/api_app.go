@@ -5303,12 +5303,22 @@ func joinParseURL(parseURL, targetURL string) string {
 // proxyToJiexi forwards the URL to a jiexi.php endpoint (same wire format as
 // the PHP jiexi.php we ship) and returns the resolved media URL or error.
 func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
-	if !strings.Contains(jiexiBase, "?") {
-		jiexiBase += "?url="
-	} else if !strings.HasSuffix(jiexiBase, "url=") && !strings.HasSuffix(jiexiBase, "&") {
-		jiexiBase += "&url="
+	base := strings.TrimSpace(jiexiBase)
+	target := strings.TrimSpace(targetURL)
+	full := ""
+	switch {
+	case strings.Contains(base, "__URL__"):
+		full = strings.ReplaceAll(base, "__URL__", url.QueryEscape(target))
+	case strings.Contains(base, "?"):
+		if strings.HasSuffix(base, "=") || strings.HasSuffix(base, "&") || strings.HasSuffix(base, "?") {
+			// 酷秒/常见MacCMS解析接口: 直接拼接原始URL/token
+			full = base + target
+		} else {
+			full = base + "&url=" + url.QueryEscape(target)
+		}
+	default:
+		full = base + "?url=" + url.QueryEscape(target)
 	}
-	full := jiexiBase + url.QueryEscape(targetURL)
 
 	ctx := context.Background()
 	_ = ctx
