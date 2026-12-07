@@ -34,9 +34,12 @@
   function playVideo(url) {
     clear(); hideMsg(); video.style.display = 'block';
     if (poster) video.poster = poster;
+    video.onerror = function(){ showMsg('播放失败'); };
     var lower = String(url || '').toLowerCase();
     if (lower.indexOf('.m3u8') > -1 && window.Hls && window.Hls.isSupported()) {
-      var hls = new window.Hls(); hls.loadSource(url); hls.attachMedia(video); video._hls = hls;
+      var hls = new window.Hls();
+      hls.on(window.Hls.Events.ERROR, function(_, data){ if(data && data.fatal) showMsg('播放失败'); });
+      hls.loadSource(url); hls.attachMedia(video); video._hls = hls;
     } else { video.src = url; }
     var p = video.play(); if (p && p.catch) p.catch(function () {});
   }
@@ -50,7 +53,7 @@
     return p + '?url=' + encodeURIComponent(u);
   }
   function playResolved(url) {
-    if (!url) { showMsg('无可用播放地址'); return; }
+    if (!url) { showMsg('播放失败'); return; }
     if (looksDirectMedia(url)) { playVideo(url); return; }
     playIframe(url);
   }
@@ -77,8 +80,8 @@
     }
   }
   function start() {
-    if (!rawUrl) { showMsg('无可用播放地址'); return; }
-    showMsg(mode === 'sniff' ? '嗅探中...' : '解析中...');
+    if (!rawUrl) { showMsg('播放失败'); return; }
+    showMsg('加载中...');
     setActiveMode();
 
     // 解析状态关闭：直连播放（但用户仍可手动切嗅探）
