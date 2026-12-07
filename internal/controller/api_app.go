@@ -4980,21 +4980,12 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 			writeResp(200, "解析成功", resolved, content)
 			return
 		}
-		// 解析接口无法返回直链时，回退为拼接后的解析页地址（网页端可 iframe 播放）。
-		if joined := joinParseURL(external, urlStr); joined != "" {
-			writeResp(200, "解析接口回退", joined)
-			return
-		}
 	}
 	// fallback: wildcard jiexi config
 	if playerCode != "*" {
 		if external := resolveExternalJiexiURL("*"); external != "" {
 			if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
 				writeResp(200, "解析成功", resolved, content)
-				return
-			}
-			if joined := joinParseURL(external, urlStr); joined != "" {
-				writeResp(200, "解析接口回退", joined)
 				return
 			}
 		}
@@ -5108,6 +5099,21 @@ func resolveExternalJiexiURL(playerCode string) string {
 	return ""
 }
 
+func sniffPlayableURL(body string) string {
+	patterns := []string{
+		`https?://[^"'\s<>\\]+\.m3u8[^"'\s<>\\]*`,
+		`https?://[^"'\s<>\\]+\.mp4[^"'\s<>\\]*`,
+		`https?://[^"'\s<>\\]+\.flv[^"'\s<>\\]*`,
+	}
+	for _, p := range patterns {
+		re := regexp.MustCompile(p)
+		if m := re.FindString(body); m != "" {
+			return strings.ReplaceAll(m, `\/`, `/`)
+		}
+	}
+	return ""
+}
+
 func joinParseURL(parseURL, targetURL string) string {
 	p := strings.TrimSpace(parseURL)
 	u := strings.TrimSpace(targetURL)
@@ -5205,6 +5211,10 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 	bodyStr := strings.TrimSpace(string(b))
 	if strings.HasPrefix(bodyStr, "http://") || strings.HasPrefix(bodyStr, "https://") || strings.HasPrefix(bodyStr, "//") {
 		return bodyStr, "", nil
+	}
+	// 尝试从 JSON/HTML 中提取可播放媒体地址（兼容非标准解析接口返回）
+	if m := sniffPlayableURL(bodyStr); m != "" {
+		return m, "", nil
 	}
 	return "", "", fmt.Errorf("jiexi parse failed body=%s", bodyStr)
 }
