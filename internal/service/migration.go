@@ -190,6 +190,11 @@ var migrations = []Migration{
 		Name: "rename_legacy_vod_prefix_columns_for_manga_art",
 		Up:   migrateLegacyVodPrefixColumnsForMangaArt,
 	},
+	{
+		ID:   "20261208_000027",
+		Name: "enlarge_novel_manga_chapter_columns",
+		Up:   migrateEnlargeNovelMangaChapterColumns,
+	},
 }
 
 func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string) error {
@@ -1244,6 +1249,29 @@ func migrateLegacyVodPrefixColumnsForMangaArt(ctx context.Context, db gdb.DB, pr
 				continue
 			}
 			g.Log().Infof(ctx, "migration renamed column %s.%s -> %s", p.table, oldName, newName)
+		}
+	}
+	return nil
+}
+
+func migrateEnlargeNovelMangaChapterColumns(ctx context.Context, db gdb.DB, prefix string) error {
+	alter := []struct {
+		table  string
+		column string
+		def    string
+	}{
+		{prefix + "art", "art_chapter_from", "MEDIUMTEXT NULL COMMENT '小说源(JSON格式)'"},
+		{prefix + "art", "art_chapter_url", "MEDIUMTEXT NULL COMMENT '小说章节地址(兼容字段)'"},
+		{prefix + "art", "art_chapter_note", "MEDIUMTEXT NULL COMMENT '小说源备注(兼容字段)'"},
+		{prefix + "manga", "manga_chapter_from", "MEDIUMTEXT NULL COMMENT '章节来源'"},
+	}
+	for _, a := range alter {
+		if !tableExists(ctx, db, a.table) || !tableHasColumn(ctx, db, a.table, a.column) {
+			continue
+		}
+		sql := fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s", quoteIdentifier(a.table), quoteIdentifier(a.column), a.def)
+		if _, err := db.Exec(ctx, sql); err != nil {
+			g.Log().Warningf(ctx, "migration enlarge column %s.%s failed: %v", a.table, a.column, err)
 		}
 	}
 	return nil
