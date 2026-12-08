@@ -2307,7 +2307,33 @@ func mergePlayURLs(existFrom, existURL, existServer, existNote, newFrom, newURL,
 	return strings.Join(oldFroms, "$$$"), strings.Join(oldURLs, "$$$"), strings.Join(oldServers, "$$$"), strings.Join(oldNotes, "$$$"), changed
 }
 
+// Timing renders the auto-task (timed collection/generation) page.
+func (c *CollectController) Timing(r *ghttp.Request) {
+	typeIDs := ""
+	db, ok := dbOK()
+	if ok {
+		now := time.Now()
+		start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Unix()
+		recs, err := db.Model(vodTable()).Fields("DISTINCT type_id").Where("vod_time >=", start).All()
+		if err == nil {
+			parts := []string{}
+			for _, rec := range recs {
+				id := gconv.String(rec["type_id"])
+				if id != "" && id != "0" {
+					parts = append(parts, id)
+				}
+			}
+			typeIDs = strings.Join(parts, ",")
+		}
+	}
+	RenderAdminTpl(r, "admin/collect/timing.html", g.Map{
+		"title":              "定时挂机",
+		"vod_type_ids_today": typeIDs,
+	})
+}
+
 func collectTimespan() int {
+
 	cfg := loadMaccmsConfig()
 	if cfg != nil {
 		if app, ok := cfg["app"].(map[string]interface{}); ok {

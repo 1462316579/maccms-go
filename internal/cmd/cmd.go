@@ -1430,6 +1430,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						adminGroup.ALL("/collect/api", func(r *ghttp.Request) {
 							collectCtrl.Api(r)
 						})
+						adminGroup.ALL("/collect/timing", func(r *ghttp.Request) { collectCtrl.Timing(r) })
 						adminGroup.ALL("/collect/healthtoggle", func(r *ghttp.Request) { collectCtrl.HealthToggle(r) })
 						adminGroup.ALL("/collect/healthlog", func(r *ghttp.Request) { collectCtrl.HealthLog(r) })
 

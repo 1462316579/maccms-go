@@ -9,6 +9,7 @@
             <a data-href="{{url "collect/del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
             <a data-href="{{url "collect/clearbind"}}" class="layui-btn layui-btn-primary j-page-btns confirm" data-checkbox="false" data-ajax="yes"><i class="layui-icon">&#xe640;</i>{{lang "admin/collect/clear_bind"}}</a>
             <a href="{{url "collect/healthlog"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe60e;</i>{{lang "admin/collect_health/log_title"}}</a>
+            <a href="{{url "collect/timing"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe637;</i>定时挂机</a>
 
             {{if ne .collect_break_vod ""}}<a href="{{url "collect/load"}}?flag=vod" class="layui-btn layui-btn-danger ">【进入视频断点采集】</a>{{end}}
             {{if ne .collect_break_art ""}}<a href="{{url "collect/load"}}?flag=art" class="layui-btn layui-btn-danger ">【进入文章断点采集】</a>{{end}}
