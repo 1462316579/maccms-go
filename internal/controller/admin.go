@@ -576,6 +576,44 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		} else {
 			appMap["debug"] = debugValue
 		}
+		// maccms10-compatible normalization for common multi-select/rule fields.
+		joinIfArray := func(key string) {
+			if arr := r.Get(key).Strings(); len(arr) > 0 {
+				appMap[key] = strings.Join(arr, "|")
+				return
+			}
+			if arr := r.Get("app[" + key + "]").Strings(); len(arr) > 0 {
+				appMap[key] = strings.Join(arr, "|")
+			}
+		}
+		joinIfArray("search_vod_rule")
+		joinIfArray("search_art_rule")
+		joinIfArray("vod_search_optimise")
+		joinIfArray("copyright_type")
+		if v := strings.TrimSpace(gconv.String(appMap["vod_search_optimise_cache_minutes"])); v == "" {
+			// keep existing
+		} else {
+			appMap["vod_search_optimise_cache_minutes"] = fmt.Sprintf("%d", gconv.Int(v))
+		}
+		// Default content language (maccms10-like).
+		contentLangKnown := map[string]bool{"zh-cn":true,"zh-tw":true,"en-us":true,"ja-jp":true,"ko-kr":true,"de-de":true,"fr-fr":true,"es-es":true,"pt-pt":true}
+		defLang := strings.TrimSpace(gconv.String(appMap["content_lang_default"]))
+		if defLang == "" || !contentLangKnown[defLang] {
+			appMap["content_lang_default"] = "zh-cn"
+			defLang = "zh-cn"
+		}
+		if arr := r.Get("content_lang_list").Strings(); len(arr) > 0 {
+			found := false
+			for _, x := range arr { if x == defLang { found = true; break } }
+			if !found { arr = append(arr, defLang) }
+			appMap["content_lang_list"] = strings.Join(arr, "|")
+		} else if arr := r.Get("app[content_lang_list]").Strings(); len(arr) > 0 {
+			found := false
+			for _, x := range arr { if x == defLang { found = true; break } }
+			if !found { arr = append(arr, defLang) }
+			appMap["content_lang_list"] = strings.Join(arr, "|")
+		}
+
 		cfgData["app"] = appMap
 
 		// Security settings live in config.yaml, not in maccms_config.json.
@@ -687,6 +725,9 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		"langs":        langs,
 		"editors":      editors,
 		"tab":          r.Get("tab").String(),
+		"config_merge_tab": r.Get("tab").String(),
+		"audit_crypto_gcm_supported": 0,
+		"api_jwt_secret_strong": 1,
 		"form_action_configseo": config.GetInstance().GetAdminPath()+"/system/configseo",
 		"form_action_configaiseo": config.GetInstance().GetAdminPath()+"/system/configaiseo",
 		"form_action_configaicover": config.GetInstance().GetAdminPath()+"/system/configaicover",
