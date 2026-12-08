@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"fmt"
 	"html/template"
 	"io/fs"
 	"mime"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
@@ -494,7 +497,51 @@ func normalizeWebAssetURL(raw string) string {
 	return "/" + v
 }
 
+type frontDataCacheEntry struct {
+	val any
+	at  time.Time
+}
+
+var (
+	frontDataCacheMu sync.Mutex
+	frontDataCache   = map[string]frontDataCacheEntry{}
+)
+
+func frontCacheGet(key string, ttl time.Duration) (any, bool) {
+	frontDataCacheMu.Lock()
+	defer frontDataCacheMu.Unlock()
+	e, ok := frontDataCache[key]
+	if !ok || time.Since(e.at) > ttl {
+		if ok {
+			delete(frontDataCache, key)
+		}
+		return nil, false
+	}
+	return e.val, true
+}
+
+func frontCacheSet(key string, val any) {
+	frontDataCacheMu.Lock()
+	frontDataCache[key] = frontDataCacheEntry{val: val, at: time.Now()}
+	// simple cap
+	if len(frontDataCache) > 500 {
+		now := time.Now()
+		for k, e := range frontDataCache {
+			if now.Sub(e.at) > 5*time.Minute {
+				delete(frontDataCache, k)
+			}
+		}
+	}
+	frontDataCacheMu.Unlock()
+}
+
 func loadTypeListForMid(mid int) []g.Map {
+	key := fmt.Sprintf("types:mid:%d", mid)
+	if v, ok := frontCacheGet(key, 60*time.Second); ok {
+		if vv, ok2 := v.([]g.Map); ok2 {
+			return vv
+		}
+	}
 	db, ok := dbOK()
 	if !ok {
 		return []g.Map{}
@@ -507,10 +554,17 @@ func loadTypeListForMid(mid int) []g.Map {
 	for _, rec := range recs {
 		out = append(out, recordToVod(rec))
 	}
+	frontCacheSet(key, out)
 	return out
 }
 
 func loadVodList(typeID int64, order string, limit, offset int) []g.Map {
+	key := fmt.Sprintf("vods:%d:%s:%d:%d", typeID, order, limit, offset)
+	if v, ok := frontCacheGet(key, 30*time.Second); ok {
+		if vv, ok2 := v.([]g.Map); ok2 {
+			return vv
+		}
+	}
 	db, ok := dbOK()
 	if !ok {
 		return []g.Map{}
@@ -531,6 +585,7 @@ func loadVodList(typeID int64, order string, limit, offset int) []g.Map {
 	for _, rec := range recs {
 		out = append(out, recordToVod(rec))
 	}
+	frontCacheSet(key, out)
 	return out
 }
 
