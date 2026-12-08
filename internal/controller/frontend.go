@@ -419,16 +419,25 @@ func siteTitle() string {
 func frontTheme() string {
 	theme := activeTemplateDir()
 	if !safeDirName(theme) {
-		theme = "mxpro"
+		theme = ""
 	}
-	if templateDisabledSet()[theme] {
-		theme = "mxpro"
+	if theme != "" && templateDisabledSet()[theme] {
+		theme = ""
 	}
 	// allow built-in embedded templates (no external template dir required)
-	if frontThemeOnDisk(theme) || frontThemeExists(theme) {
+	if theme != "" && (frontThemeOnDisk(theme) || frontThemeExists(theme)) {
 		return theme
 	}
-	return "mxpro"
+	// Fallback: prefer complete built-in themes.
+	for _, cand := range []string{"mxtheme", "mxpro"} {
+		if templateDisabledSet()[cand] {
+			continue
+		}
+		if frontThemeOnDisk(cand) || frontThemeExists(cand) {
+			return cand
+		}
+	}
+	return "mxtheme"
 }
 
 // ---- data loading ----
