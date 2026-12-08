@@ -195,6 +195,11 @@ var migrations = []Migration{
 		Name: "enlarge_novel_manga_chapter_columns",
 		Up:   migrateEnlargeNovelMangaChapterColumns,
 	},
+	{
+		ID:   "20261208_000028",
+		Name: "enlarge_novel_manga_chapter_columns_to_longtext",
+		Up:   migrateNovelMangaChapterColumnsToLongtext,
+	},
 }
 
 func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string) error {
@@ -1249,6 +1254,35 @@ func migrateLegacyVodPrefixColumnsForMangaArt(ctx context.Context, db gdb.DB, pr
 				continue
 			}
 			g.Log().Infof(ctx, "migration renamed column %s.%s -> %s", p.table, oldName, newName)
+		}
+	}
+	return nil
+}
+
+func migrateNovelMangaChapterColumnsToLongtext(ctx context.Context, db gdb.DB, prefix string) error {
+	alter := []struct {
+		table  string
+		column string
+		def    string
+	}{
+		{prefix + "art", "art_play_from", "LONGTEXT NULL COMMENT '小说播放源(JSON格式)'"},
+		{prefix + "art", "art_play_url", "LONGTEXT NULL COMMENT '小说章节地址(兼容字段)'"},
+		{prefix + "art", "art_play_server", "LONGTEXT NULL COMMENT '小说播放源服务器(兼容字段)'"},
+		{prefix + "art", "art_play_note", "LONGTEXT NULL COMMENT '小说播放源备注(兼容字段)'"},
+		{prefix + "art", "art_chapter_from", "LONGTEXT NULL COMMENT '小说源(JSON格式)'"},
+		{prefix + "art", "art_chapter_url", "LONGTEXT NULL COMMENT '小说章节地址(兼容字段)'"},
+		{prefix + "art", "art_chapter_note", "LONGTEXT NULL COMMENT '小说源备注(兼容字段)'"},
+		{prefix + "manga", "manga_chapter_from", "LONGTEXT NULL COMMENT '章节来源'"},
+		{prefix + "manga", "manga_chapter_url", "LONGTEXT NULL COMMENT '章节URL列表'"},
+		{prefix + "manga", "manga_chapter_note", "LONGTEXT NULL COMMENT '章节备注(采集)'"},
+	}
+	for _, a := range alter {
+		if !tableExists(ctx, db, a.table) || !tableHasColumn(ctx, db, a.table, a.column) {
+			continue
+		}
+		sql := fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s", quoteIdentifier(a.table), quoteIdentifier(a.column), a.def)
+		if _, err := db.Exec(ctx, sql); err != nil {
+			return fmt.Errorf("migration enlarge column %s.%s failed: %w", a.table, a.column, err)
 		}
 	}
 	return nil

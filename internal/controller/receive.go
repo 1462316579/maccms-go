@@ -36,25 +36,8 @@ func (c *ReceiveController) writeResp(r *ghttp.Request, code int, msg string) {
 	r.Response.WriteJson(receiveResponse{Code: code, Msg: msg})
 }
 
-// postGet safely retrieves a POST parameter:
-// 1. From GoFrame parsed values (r.Get) for simple types
-// 2. Falls back to raw PostForm for PHP-style array names like interface[pass] or mmkey with $ chars
 func postGet(r *ghttp.Request, key string) string {
-	// Try GoFrame's parsed values first (handles most simple cases)
-	val := r.Get(key).String()
-	if val != "" {
-		return val
-	}
-	// Fallback to raw net/http PostForm to bypass GoFrame's nested-map parsing
-	if r.Request.PostForm == nil {
-		_ = r.Request.ParseMultipartForm(32 << 20)
-	}
-	if r.Request.PostForm != nil {
-		if vals, ok := r.Request.PostForm[key]; ok && len(vals) > 0 {
-			return vals[0]
-		}
-	}
-	return ""
+	return postGetFull(r, key)
 }
 
 // checkPass verifies the collection password against the interface.pass config.
@@ -196,38 +179,16 @@ func (c *ReceiveController) receiveData(r *ghttp.Request, urlType string) {
 	// ---------- 4) Fallback: parse individual POST form fields (single item) ----------
 	// This is the main mode used by 喵物动漫 caiji.php / jcy cms-style crawlers
 	if len(items) == 0 {
-		// Try multiple parsing methods
-		if r.Request.PostForm == nil {
-			_ = r.Request.ParseMultipartForm(32 << 20)
-		}
-		if r.Request.PostForm == nil {
-			_ = r.Request.ParseForm()
-		}
-
+		formValues := receiveFormValues(r)
 		item := g.Map{}
-		if r.Request.PostForm != nil {
-			g.Log().Debugf(r.GetCtx(), "[Receive] PostForm has %d fields", len(r.Request.PostForm))
-			for k, vals := range r.Request.PostForm {
-				// Skip control keys that aren't data
-				if k == "pass" || k == "mmkey" || k == "data" || k == "mid" || k == "ac" {
-					continue
-				}
-				if len(vals) > 0 && vals[0] != "" {
-					item[k] = vals[0]
-				}
-			}
-		}
-		// Supplement from GoFrame's parsed fields (catches ones with numeric names etc.)
-		for k, v := range r.GetMap() {
-			if _, exists := item[k]; exists {
-				continue
-			}
+		g.Log().Debugf(r.GetCtx(), "[Receive] form has %d fields", len(formValues))
+		for k, vals := range formValues {
+			// Skip control keys that aren't data
 			if k == "pass" || k == "mmkey" || k == "data" || k == "mid" || k == "ac" {
 				continue
 			}
-			strVal := gconv.String(v)
-			if strVal != "" {
-				item[k] = strVal
+			if len(vals) > 0 && vals[0] != "" {
+				item[k] = vals[0]
 			}
 		}
 		g.Log().Debugf(r.GetCtx(), "[Receive] Parsed item with %d fields, name=%v", len(item), item["vod_name"])

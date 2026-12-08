@@ -135,6 +135,9 @@ var (
 
 			s.SetDumpRouterMap(false)
 			s.SetServerRoot(".")
+			// Chapter payloads can exceed framework defaults; impose no application
+			// request-body cap. Reverse proxies must also disable their body cap.
+			s.SetClientMaxBodySize(0)
 
 			s.Group("/", func(group *ghttp.RouterGroup) {
 				// The site root has no admin or installer handler.

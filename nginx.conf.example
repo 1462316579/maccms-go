@@ -6,7 +6,8 @@ server {
     # 放在 server{} 或 http{}，不要放在 location{}。
     client_header_buffer_size 32k;
     large_client_header_buffers 8 32k;
-    client_max_body_size 100m;
+    # 小说/漫画章节可能很大；0 表示不在 Nginx 层限制请求体大小。
+    client_max_body_size 0;
 
     # 单文件程序，模板与静态资源已嵌入二进制，全部交给 Go 处理。
     location / {
