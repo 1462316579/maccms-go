@@ -8,7 +8,7 @@
             <a data-href="{{url "collect/info"}}" class="layui-btn layui-btn-primary j-iframe" data-width="800px" data-height="610px"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
             <a data-href="{{url "collect/del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
             <a data-href="{{url "collect/clearbind"}}" class="layui-btn layui-btn-primary j-page-btns confirm" data-checkbox="false" data-ajax="yes"><i class="layui-icon">&#xe640;</i>{{lang "admin/collect/clear_bind"}}</a>
-            <a href="{{url "collect/healthlog"}}" class="layui-btn layui-btn-primary"><i class="layui-icon">&#xe60e;</i>{{lang "admin/collect_health/log_title"}}</a>
+
 
             {{if ne .collect_break_vod ""}}<a href="{{url "collect/load"}}?flag=vod" class="layui-btn layui-btn-danger ">【进入视频断点采集】</a>{{end}}
             {{if ne .collect_break_art ""}}<a href="{{url "collect/load"}}?flag=art" class="layui-btn layui-btn-danger ">【进入文章断点采集】</a>{{end}}
@@ -47,12 +47,12 @@
                     {{$h := index $vo "health"}}
                     {{if $h}}
                         {{if ne (toString (index $h "status")) "1"}}
-                        <a class="layui-badge" href="{{url "collect/healthlog"}}?key={{index $vo "health_key"}}">{{lang "admin/collect_health/st_disabled"}}</a>
+                        <span class="layui-badge">{{lang "admin/collect_health/st_disabled"}}</span>
                         {{else}}
-                        <a class="layui-badge layui-bg-green" href="{{url "collect/healthlog"}}?key={{index $vo "health_key"}}">{{lang "admin/collect_health/st_enabled"}}</a>
+                        <span class="layui-badge layui-bg-green">{{lang "admin/collect_health/st_enabled"}}</span>
                         {{end}}
                     {{else}}
-                    <a class="layui-badge layui-bg-green" href="{{url "collect/healthlog"}}?key={{index $vo "health_key"}}">{{lang "admin/collect_health/st_enabled"}}</a>
+                    <span class="layui-badge layui-bg-green">{{lang "admin/collect_health/st_enabled"}}</span>
                     {{end}}
                 </td>
                 <td>
@@ -64,8 +64,8 @@
                     <a class="layui-badge-rim j-iframe" data-href="{{url "collect/info"}}?id={{index $vo "collect_id"}}" data-width="800px" data-height="610px" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
                     {{$h := index $vo "health"}}
                     {{if and $h (ne (toString (index $h "status")) "1")}}
-                    <a class="layui-badge-rim j-health-toggle" href="javascript:;" data-url="{{index $vo "collect_url"}}" data-name="{{index $vo "collect_name"}}" data-source="custom" data-status="1" style="color:#16b777">{{lang "admin/collect_health/btn_enable"}}</a>
-                    {{else}}
+                    <a class="layui-badge-rim j-health-toggle" href="javascript:;" data-url="{{index $vo "collect_url"}}" data-name="{{index $vo "collect_name"}}" data-source="custom" data-status="1" style="color:#16b777">{{lang "admin/collect_health/btn_enable"}}</span>
+                        {{else}}
                     <a class="layui-badge-rim j-health-toggle" href="javascript:;" data-url="{{index $vo "collect_url"}}" data-name="{{index $vo "collect_name"}}" data-source="custom" data-status="0" style="color:#ff5722">{{lang "admin/collect_health/btn_disable"}}</a>
                     {{end}}
                     <a class="layui-badge-rim j-tr-del" data-href="{{url "collect/del"}}?ids={{index $vo "collect_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
