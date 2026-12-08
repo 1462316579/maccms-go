@@ -3712,6 +3712,23 @@ func timmingTaskDue(task g.Map, now time.Time, enforce bool) bool {
 	return strings.Contains(hours, curHour)
 }
 
+func timmingSetParams(r *ghttp.Request, param string) {
+	values, err := url.ParseQuery(strings.TrimPrefix(param, "?"))
+	if err != nil {
+		return
+	}
+	q := r.URL.Query()
+	for k, vs := range values {
+		for _, v := range vs {
+			q.Set(k, v)
+		}
+	}
+	r.URL.RawQuery = q.Encode()
+	if r.Request != nil && r.Request.URL != nil {
+		r.Request.URL.RawQuery = r.URL.RawQuery
+	}
+}
+
 func timmingExecuteTask(r *ghttp.Request, task g.Map) string {
 	file := strings.TrimSpace(gconv.String(task["file"]))
 	param := strings.TrimSpace(gconv.String(task["param"]))
@@ -3729,23 +3746,23 @@ func timmingExecuteTask(r *ghttp.Request, task g.Map) string {
 			return fmt.Sprintf("任务[%s]已跳过：collect 缺少参数", name)
 		}
 		if r != nil {
-			adminPath := config.GetInstance().GetAdminPath()
-			target := adminPath + "/collect/api?" + strings.TrimPrefix(param, "?")
-			r.Response.RedirectTo(target)
+			timmingSetParams(r, param)
+			NewCollectController().Api(r)
 			return "__HANDLED__"
 		}
 		return fmt.Sprintf("任务[%s]已触发：collect(%s)", name, param)
 	case "make":
 		if r != nil && param != "" {
-			adminPath := config.GetInstance().GetAdminPath()
-			r.Response.RedirectTo(adminPath + "/make/make?" + strings.TrimPrefix(param, "?"))
+			timmingSetParams(r, param)
+			NewMakeController().Make(r)
 			return "__HANDLED__"
 		}
 		return fmt.Sprintf("任务[%s]已触发：%s(%s)", name, file, param)
 	case "cj":
 		if r != nil && param != "" {
-			adminPath := config.GetInstance().GetAdminPath()
-			r.Response.RedirectTo(adminPath + "/cj/index?" + strings.TrimPrefix(param, "?"))
+			timmingSetParams(r, param)
+			// maccms10 cj() calls admin/cj col_all; route to cj index handler
+			NewCjController().Index(r)
 			return "__HANDLED__"
 		}
 		return fmt.Sprintf("任务[%s]已触发：%s(%s)", name, file, param)
@@ -3842,6 +3859,7 @@ func (c *AdminController) TimmingRun(r *ghttp.Request) {
 }
 
 // StartTimmingScheduler 启动后台调度任务自动执行（每30秒检查一次到期任务）。
+// 与 maccms10 一样通过访问 timming API 触发；这里用本地回环请求复用同一执行链路。
 func StartTimmingScheduler() {
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
@@ -3850,10 +3868,14 @@ func StartTimmingScheduler() {
 			if !utils.IsInstalled() {
 				continue
 			}
-			msg, ran := runDueTimmingTasks(nil, "", false)
-			if ran {
-				g.Log().Infof(context.Background(), "[TimmingScheduler] %s", msg)
+			port := consts.DefaultPort
+			url := fmt.Sprintf("http://127.0.0.1:%d/api.php/timming/index", port)
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			r, err := g.Client().Get(ctx, url)
+			if err == nil && r != nil {
+				_ = r.Close()
 			}
+			cancel()
 		}
 	}()
 }
