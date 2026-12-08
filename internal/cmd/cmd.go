@@ -332,6 +332,15 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl.Select(r)
 						})
 
+						adminGroup.ALL("/index/checkcache", func(r *ghttp.Request) {
+							ctrl := controller.NewAdminController()
+							ctrl.CheckCache(r)
+						})
+						adminGroup.ALL("/index/checkcache.html", func(r *ghttp.Request) {
+							ctrl := controller.NewAdminController()
+							ctrl.CheckCache(r)
+						})
+
 						adminGroup.ALL("/checkcache", func(r *ghttp.Request) {
 							ctrl := controller.NewAdminController()
 							ctrl.CheckCache(r)

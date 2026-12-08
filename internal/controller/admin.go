@@ -2598,6 +2598,7 @@ func buildWelcomeSystemStatus() g.Map {
 }
 
 // CheckCache 检查是否存在配置缓存（AJAX）
+// 返回值兼容后台 index 页轮询：有缓存返回 "haved"，否则返回 "no"。
 func (c *AdminController) CheckCache(r *ghttp.Request) {
 	exists := false
 	for _, p := range []string{"runtime/cache", "runtime/temp"} {
@@ -2606,7 +2607,11 @@ func (c *AdminController) CheckCache(r *ghttp.Request) {
 			break
 		}
 	}
-	r.Response.WriteJson(g.Map{"code": 1, "exists": exists})
+	if exists {
+		r.Response.Write("haved")
+		return
+	}
+	r.Response.Write("no")
 }
 
 // ClearCache 清理运行时缓存（AJAX）

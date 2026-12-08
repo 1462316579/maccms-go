@@ -647,15 +647,28 @@ func RenderAdminTpl(r *ghttp.Request, tplPath string, data ...g.Map) {
 
 	cfg := config.GetInstance()
 
-	// Load full maccms config so all config keys (site, app, user, etc.) are available
+	// Load full maccms config so all config keys (site, app, user, etc.) are available.
+	// Clone before mutation: loadMaccmsConfig() returns a shared cached map.
 	cfgData := loadMaccmsConfig()
 	if cfgData == nil {
 		cfgData = g.Map{}
+	} else {
+		cloned := make(g.Map, len(cfgData))
+		for k, v := range cfgData {
+			cloned[k] = v
+		}
+		cfgData = cloned
 	}
 	// Ensure dynamic values are up to date
 	appCfg, _ := cfgData["app"].(map[string]interface{})
 	if appCfg == nil {
 		appCfg = map[string]interface{}{}
+	} else {
+		clonedApp := make(map[string]interface{}, len(appCfg))
+		for k, v := range appCfg {
+			clonedApp[k] = v
+		}
+		appCfg = clonedApp
 	}
 	appCfg["lang"] = cfg.App.Lang
 	appCfg["admin_login_verify"] = cfg.App.AdminLoginVerify
