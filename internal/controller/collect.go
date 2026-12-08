@@ -2458,7 +2458,15 @@ func buildCjURL(param g.Map) (string, error) {
 // (e.g. api.ffzyapi.com) reject Go's default "Go-http-client" User-Agent.
 const collectUserAgent = "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/45.0.2454.101 Safari/537.36"
 
+// collectFetchTimeout bounds the complete request, including reading a slowly
+// streamed response body. Collection APIs sometimes need longer than 30s.
+const collectFetchTimeout = 120 * time.Second
+
 func fetchURL(rawURL string) (string, error) {
+	return fetchURLWithTimeout(rawURL, collectFetchTimeout)
+}
+
+func fetchURLWithTimeout(rawURL string, timeout time.Duration) (string, error) {
 	if err := checkCjURL(rawURL); err != nil {
 		return "", err
 	}
@@ -2471,7 +2479,7 @@ func fetchURL(rawURL string) (string, error) {
 	req.Header.Set("Referer", rawURL)
 	// PHP mac_curl_get(): no redirect following when verify_ssl=true.
 	client := &http.Client{
-		Timeout: 30 * time.Second,
+		Timeout: timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
