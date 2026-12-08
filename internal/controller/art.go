@@ -3,6 +3,8 @@ package controller
 import (
 	"fmt"
 	"math/rand"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -364,6 +366,45 @@ func (c *ArtController) Save(r *ghttp.Request) {
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 }
 
+// artIDsFromRequest accepts LayUI's ids[] checkboxes, comma-separated ids,
+// repeated ids values, ids[] compatibility, or a single id. Only positive
+// numeric article IDs are passed to the database.
+func artIDsFromRequest(r *ghttp.Request) []int {
+	rawValues := r.Get("ids").Strings()
+	if r.Request != nil && r.Request.PostForm != nil {
+		rawValues = append(rawValues, r.Request.PostForm["ids"]...)
+		rawValues = append(rawValues, r.Request.PostForm["ids[]"]...)
+	}
+	if len(rawValues) == 0 {
+		rawValues = r.Get("ids[]").Strings()
+	}
+
+	idList := make([]int, 0, len(rawValues))
+	seen := make(map[int]bool)
+	appendIDs := func(raw string) {
+		for _, part := range strings.Split(raw, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			id, err := strconv.Atoi(part)
+			if err != nil || id <= 0 || seen[id] {
+				continue
+			}
+			seen[id] = true
+			idList = append(idList, id)
+		}
+	}
+	for _, raw := range rawValues {
+		appendIDs(raw)
+	}
+	if len(idList) == 0 {
+		appendIDs(r.Get("id").String())
+	}
+	sort.Ints(idList)
+	return idList
+}
+
 // Del 删除小说（镜像 PHP Art::del）。
 // ids 方式: 回收站或彻底删除（purge=1）。
 // repeat 方式: 按 tmpart 重名表删除，retain=max 保留一条，否则全删。
@@ -376,14 +417,35 @@ func (c *ArtController) Del(r *ghttp.Request) {
 	}
 	tableName := cfg.Database.Prefix + "art"
 
-	ids := r.Get("ids").String()
-	if ids == "" {
-		ids = r.Get("id").String()
-	}
-
-	if ids != "" {
-		idList := strings.Split(ids, ",")
-		_, _ = db.Model(tableName).WhereIn("art_id", idList).Delete()
+	idList := artIDsFromRequest(r)
+	if len(idList) > 0 {
+		result, err := db.Model(tableName).WhereIn("art_id", idList).Delete()
+		if err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
+			return
+		}
+		if result == nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: 数据库未返回结果"})
+			return
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
+			return
+		}
+		if affected == 0 {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: 没有找到要删除的小说"})
+			return
+		}
+		remaining, err := db.Model(tableName).WhereIn("art_id", idList).Count()
+		if err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除校验失败: " + err.Error()})
+			return
+		}
+		if remaining != 0 {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": fmt.Sprintf("删除失败: 仍有 %d 条小说未删除", remaining)})
+			return
+		}
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "操作成功"})
 		return
 	}
