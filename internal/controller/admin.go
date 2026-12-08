@@ -1130,18 +1130,23 @@ func ensureConfigSections(cfgData g.Map, keys ...string) g.Map {
 
 // getAvailableTemplates returns list of available template directories
 func getAvailableTemplates() []string {
-	tplPath := gfile.Pwd() + string(filepath.Separator) + ".." + string(filepath.Separator) + "maccms10-master" + string(filepath.Separator) + "template"
-	if !gfile.Exists(tplPath) {
+	root := templateRootPath()
+	dirs, err := os.ReadDir(root)
+	if err != nil {
 		return []string{"default"}
 	}
-	dirs, _ := gfile.ScanDir(tplPath, "*", true)
 	result := make([]string, 0, len(dirs))
 	for _, d := range dirs {
-		name := gfile.Basename(d)
-		if gfile.IsDir(d) {
+		if !d.IsDir() {
+			continue
+		}
+		name := d.Name()
+		// A usable frontend template should have an html directory.
+		if isDir(filepath.Join(root, name, "html")) {
 			result = append(result, name)
 		}
 	}
+	sort.Strings(result)
 	if len(result) == 0 {
 		return []string{"default"}
 	}
