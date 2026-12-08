@@ -1052,12 +1052,14 @@ func fixTemplateAction(action string) string {
 
 	// 0. Convert dot-notation config access to nested index calls.
 	// .config.key1.key2.key3 -> (index (index (index .config "key1") "key2") "key3")
+	// $.config.key1.key2 -> (index (index $.config "key1") "key2") (preserve root $)
 	// This is needed because config is map[string]interface{}, so dot access fails.
-	reDotConfig := regexp.MustCompile(`\.config((?:\.\w+)+)`)
+	reDotConfig := regexp.MustCompile(`(\$)?\.config((?:\.\w+)+)`)
 	result = reDotConfig.ReplaceAllStringFunc(result, func(match string) string {
 		sub := reDotConfig.FindStringSubmatch(match)
-		parts := strings.Split(strings.TrimPrefix(sub[1], "."), ".")
-		expr := ".config"
+		prefix := sub[1]
+		parts := strings.Split(strings.TrimPrefix(sub[2], "."), ".")
+		expr := prefix + ".config"
 		for _, p := range parts {
 			expr = `(index ` + expr + ` "` + p + `")`
 		}
