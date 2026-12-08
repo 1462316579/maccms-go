@@ -5060,24 +5060,6 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 	}
 
-	// Fallback: parse API failed to return direct media URL; try WebView sniff on parse page (NBY etc.)
-	if ext := resolveExternalJiexiURL(playerCode); ext != "" {
-		sniffURL := joinParseURL(ext, originalURL)
-		if sniffURL != "" {
-			if m := serverSideSniff(sniffURL, nil, ""); m != "" {
-				writeResp(200, "嗅探成功", m)
-				return
-			}
-			r.Response.WriteJson(g.Map{"code": 200, "msg": "sniff", "url": sniffURL, "Type": 1, "Conditions": g.Map{"m3u8": ".m3u8", "mp4": ".mp4", "flv": ".flv"}})
-			return
-		}
-	}
-	// also try sniffing original URL when no external parse but mode hinted
-	if mode == "sniff" && (strings.HasPrefix(originalURL, "http://") || strings.HasPrefix(originalURL, "https://")) {
-		r.Response.WriteJson(g.Map{"code": 200, "msg": "sniff", "url": originalURL, "Type": 1, "Conditions": g.Map{"m3u8": ".m3u8", "mp4": ".mp4", "flv": ".flv"}})
-		return
-	}
-
 	// Step 5: Do NOT pass through unresolved http(s) pages as code=200. media_kit
 	// would try to open HTML/JSON as media and report "Failed to recognize file
 	// format." Return an explicit failure so the APP can show a clear message.
