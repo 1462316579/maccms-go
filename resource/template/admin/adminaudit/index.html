@@ -64,7 +64,13 @@
 {{template "admin/public/foot.html" .}}
 
 <script type="text/javascript">
-    var curUrl = "";
+    var curUrl = (function () {
+        var params = new URLSearchParams(window.location.search);
+        params.delete('page');
+        params.delete('limit');
+        var query = params.toString();
+        return window.location.pathname + '?' + (query ? query + '&' : '') + 'page=%7Bpage%7D&limit=%7Blimit%7D';
+    })();
     layui.use(['laypage', 'layer'], function () {
         var laypage = layui.laypage;
         laypage.render({
