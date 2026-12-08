@@ -3831,7 +3831,11 @@ func runDueTimmingTasks(r *ghttp.Request, targetName string, enforce bool) (stri
 			return "写入任务运行时间失败: " + err.Error(), false
 		}
 		msg := timmingExecuteTask(r, task)
-		g.Log().Infof(r.Context(), "[Timming] %s", msg)
+		logCtx := context.Background()
+		if r != nil {
+			logCtx = r.Context()
+		}
+		g.Log().Infof(logCtx, "[Timming] %s", msg)
 		return msg, true
 	}
 	if targetName != "" {
