@@ -1744,7 +1744,7 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 	r.Response.Flush()
 
 	collectIDStr := gconv.String(param["id"])
-	timespan := 0 // 入库完成后立马跳转（原为3秒延迟）
+	timespan := collectTimespan()
 
 	if ac == "cjsel" {
 		// cjsel: single page done, redirect back to list (or referer like PHP)
@@ -1943,7 +1943,7 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 	r.Response.Write("<hr>")
 	r.Response.Flush()
 	collectIDStr := gconv.String(param["id"])
-	timespan := 0 // 入库完成后立马跳转
+	timespan := collectTimespan()
 	if ac == "cjsel" {
 		r.Response.Write("<span>采集完成</span><br>")
 		r.Response.Flush()
@@ -2140,7 +2140,7 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 	r.Response.Write("<hr>")
 	r.Response.Flush()
 	collectIDStr := gconv.String(param["id"])
-	timespan := 0 // 入库完成后立马跳转
+	timespan := collectTimespan()
 	if ac == "cjsel" {
 		r.Response.Write("<span>采集完成</span><br>")
 		r.Response.Flush()
@@ -2305,6 +2305,19 @@ func mergePlayURLs(existFrom, existURL, existServer, existNote, newFrom, newURL,
 	}
 
 	return strings.Join(oldFroms, "$$$"), strings.Join(oldURLs, "$$$"), strings.Join(oldServers, "$$$"), strings.Join(oldNotes, "$$$"), changed
+}
+
+func collectTimespan() int {
+	cfg := loadMaccmsConfig()
+	if cfg != nil {
+		if app, ok := cfg["app"].(map[string]interface{}); ok {
+			v := gconv.Int(app["collect_timespan"])
+			if v > 0 {
+				return v
+			}
+		}
+	}
+	return 1
 }
 
 // buildCollectRedirectURL builds a URL for the collect/api endpoint, preserving
