@@ -736,19 +736,17 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 	downNote := normalizeUrl(gconv.String(item["vod_down_note"]))
 	downUrl := normalizeUrl(gconv.String(item["vod_down_url"]))
 
-	// External imports obey the same player-code filter. If no source has a
-	// configured player, do not import a video with empty play fields.
+	// 站外入库：有播放器配置时优先按配置过滤；若过滤后为空则保留原始播放数据，避免外部推送被误拦截。
 	originalPlayFrom := playFrom
 	filtered := filterCollectPlayData(
 		playFrom, playUrl, playServer, playNote,
 		downFrom, downUrl, downServer, downNote,
 	)
-	playFrom, playUrl = filtered.PlayFrom, filtered.PlayURL
-	playServer, playNote = filtered.PlayServer, filtered.PlayNote
-	downFrom, downUrl = filtered.DownFrom, filtered.DownURL
-	downServer, downNote = filtered.DownServer, filtered.DownNote
-	if originalPlayFrom != "" && playFrom == "" {
-		return errPlayerNotConfigured
+	if strings.TrimSpace(filtered.PlayFrom) != "" || strings.TrimSpace(originalPlayFrom) == "" {
+		playFrom, playUrl = filtered.PlayFrom, filtered.PlayURL
+		playServer, playNote = filtered.PlayServer, filtered.PlayNote
+		downFrom, downUrl = filtered.DownFrom, filtered.DownURL
+		downServer, downNote = filtered.DownServer, filtered.DownNote
 	}
 
 	typeID, typeID1 := resolveReceiveTypeID(db, "1", item)
@@ -874,17 +872,17 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 	downNote := normalizeUrl(gconv.String(item["vod_down_note"]))
 	downUrl := normalizeUrl(gconv.String(item["vod_down_url"]))
 
+	// 站外入库：有播放器配置时优先按配置过滤；若过滤后为空则保留原始播放数据，避免外部推送被误拦截。
 	originalPlayFrom := playFrom
 	filtered := filterCollectPlayData(
 		playFrom, playUrl, playServer, playNote,
 		downFrom, downUrl, downServer, downNote,
 	)
-	playFrom, playUrl = filtered.PlayFrom, filtered.PlayURL
-	playServer, playNote = filtered.PlayServer, filtered.PlayNote
-	downFrom, downUrl = filtered.DownFrom, filtered.DownURL
-	downServer, downNote = filtered.DownServer, filtered.DownNote
-	if originalPlayFrom != "" && playFrom == "" {
-		return errPlayerNotConfigured
+	if strings.TrimSpace(filtered.PlayFrom) != "" || strings.TrimSpace(originalPlayFrom) == "" {
+		playFrom, playUrl = filtered.PlayFrom, filtered.PlayURL
+		playServer, playNote = filtered.PlayServer, filtered.PlayNote
+		downFrom, downUrl = filtered.DownFrom, filtered.DownURL
+		downServer, downNote = filtered.DownServer, filtered.DownNote
 	}
 
 	typeID, typeID1 := resolveReceiveTypeID(db, "13", item)
@@ -984,13 +982,14 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 	chapterUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
 	chapterNote := normalizeUrl(gconv.String(item["vod_play_note"]))
 
-	// 站外入库与采集一致：小说源不存在时不入库
+	// 站外入库：若本地配置了小说源则按源过滤；未配置/未匹配时保留原始章节数据，避免外部推送被误拦截。
 	if strings.TrimSpace(chapterFrom) != "" {
-		keptFrom, keptURL, _, keptNote, _ := filterCollectGroupSet(chapterFrom, chapterUrl, "", chapterNote, loadConfigMapByKey("artsource"))
-		if strings.TrimSpace(keptFrom) == "" {
-			return errArtSourceNotConfigured
+		if srcCfg := loadConfigMapByKey("artsource"); len(srcCfg) > 0 {
+			keptFrom, keptURL, _, keptNote, _ := filterCollectGroupSet(chapterFrom, chapterUrl, "", chapterNote, srcCfg)
+			if strings.TrimSpace(keptFrom) != "" {
+				chapterFrom, chapterUrl, chapterNote = keptFrom, keptURL, keptNote
+			}
 		}
-		chapterFrom, chapterUrl, chapterNote = keptFrom, keptURL, keptNote
 	}
 
 	typeID, typeID1 := resolveReceiveTypeID(db, "2", item)
@@ -1056,13 +1055,14 @@ func (c *ReceiveController) importMangaData(db gdb.DB, cfg *config.Config, item 
 	chapterUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
 	chapterNote := normalizeUrl(gconv.String(item["vod_play_note"]))
 
-	// 站外入库与采集一致：漫画源不存在时不入库
+	// 站外入库：若本地配置了漫画源则按源过滤；未配置/未匹配时保留原始章节数据，避免外部推送被误拦截。
 	if strings.TrimSpace(chapterFrom) != "" {
-		keptFrom, keptURL, _, keptNote, _ := filterCollectGroupSet(chapterFrom, chapterUrl, "", chapterNote, loadConfigMapByKey("mangasource"))
-		if strings.TrimSpace(keptFrom) == "" {
-			return errMangaSourceNotConfigured
+		if srcCfg := loadConfigMapByKey("mangasource"); len(srcCfg) > 0 {
+			keptFrom, keptURL, _, keptNote, _ := filterCollectGroupSet(chapterFrom, chapterUrl, "", chapterNote, srcCfg)
+			if strings.TrimSpace(keptFrom) != "" {
+				chapterFrom, chapterUrl, chapterNote = keptFrom, keptURL, keptNote
+			}
 		}
-		chapterFrom, chapterUrl, chapterNote = keptFrom, keptURL, keptNote
 	}
 
 	typeID, typeID1 := resolveReceiveTypeID(db, "12", item)

@@ -2365,6 +2365,19 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/watch/close", watchApi.CloseRoom)
 			})
 
+			// Compatibility aliases: /api.php/receive/* (maccms10-style path)
+			s.Group("/api.php", func(group *ghttp.RouterGroup) {
+				group.Middleware(middleware.CorsMiddleware)
+				group.Middleware(middleware.VPNBlockMiddleware)
+				group.ALL("/receive/vod", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveVod(r) })
+				group.ALL("/receive/art", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveArt(r) })
+				group.ALL("/receive/actor", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveActor(r) })
+				group.ALL("/receive/role", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveRole(r) })
+				group.ALL("/receive/manga", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveManga(r) })
+				group.ALL("/receive/website", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveWebsite(r) })
+				group.ALL("/receive/drama", func(r *ghttp.Request) { controller.NewReceiveController().ReceiveDrama(r) })
+			})
+
 			// Serve static files from embedded filesystem
 			// This allows serving without extracting files to disk
 			// Use custom handler for embedded static files
