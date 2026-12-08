@@ -185,6 +185,11 @@ var migrations = []Migration{
 		Name: "clear_drama_type_extend_area",
 		Up:   migrateClearDramaTypeExtendArea,
 	},
+	{
+		ID:   "20261208_000026",
+		Name: "rename_legacy_vod_prefix_columns_for_manga_art",
+		Up:   migrateLegacyVodPrefixColumnsForMangaArt,
+	},
 }
 
 func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string) error {
@@ -1155,6 +1160,91 @@ func migrateClearDramaTypeExtendArea(ctx context.Context, db gdb.DB, prefix stri
 			continue
 		}
 		_, _ = db.Model(table).Where("type_id", rec["type_id"].Int()).Data(g.Map{"type_extend": string(b)}).Update()
+	}
+	return nil
+}
+
+func migrateLegacyVodPrefixColumnsForMangaArt(ctx context.Context, db gdb.DB, prefix string) error {
+	// Fix legacy installs where manga/art tables were created with vod_* column names.
+	type pair struct {
+		table  string
+		oldPre string
+		newPre string
+	}
+	pairs := []pair{
+		{table: prefix + "manga", oldPre: "vod_", newPre: "manga_"},
+		{table: prefix + "art", oldPre: "vod_", newPre: "art_"},
+	}
+	for _, p := range pairs {
+		if !tableExists(ctx, db, p.table) {
+			continue
+		}
+		rows, err := db.Query(ctx,
+			"SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME LIKE ? ORDER BY ORDINAL_POSITION",
+			p.table, p.oldPre+"%")
+		if err != nil || len(rows) == 0 {
+			continue
+		}
+		for _, row := range rows {
+			oldName := row["COLUMN_NAME"].String()
+			if !strings.HasPrefix(oldName, p.oldPre) {
+				continue
+			}
+			newName := p.newPre + strings.TrimPrefix(oldName, p.oldPre)
+			if tableHasColumn(ctx, db, p.table, newName) {
+				continue
+			}
+			colType := row["COLUMN_TYPE"].String()
+			if colType == "" {
+				continue
+			}
+			nullable := "NOT NULL"
+			if strings.ToUpper(row["IS_NULLABLE"].String()) == "YES" {
+				nullable = "NULL"
+			}
+			def := ""
+			if v, ok := row["COLUMN_DEFAULT"]; ok && v != nil {
+				d := v.String()
+				// keep DEFAULT NULL / numeric / string defaults
+				if strings.EqualFold(d, "NULL") {
+					def = " DEFAULT NULL"
+				} else if d != "" {
+					// numeric?
+					if _, err := fmt.Sscanf(d, "%f", new(float64)); err == nil && !strings.ContainsAny(d, "'\\") {
+						def = " DEFAULT " + d
+					} else {
+						def = " DEFAULT '" + strings.ReplaceAll(d, "'", "''") + "'"
+					}
+				}
+			} else if nullable == "NULL" {
+				def = " DEFAULT NULL"
+			}
+			extra := strings.ToUpper(row["EXTRA"].String())
+			extraSQL := ""
+			if strings.Contains(extra, "AUTO_INCREMENT") {
+				extraSQL = " AUTO_INCREMENT"
+			}
+			comment := row["COLUMN_COMMENT"].String()
+			commentSQL := ""
+			if comment != "" {
+				commentSQL = " COMMENT '" + strings.ReplaceAll(comment, "'", "''") + "'"
+			}
+			sql := fmt.Sprintf("ALTER TABLE %s CHANGE COLUMN %s %s %s %s%s%s%s",
+				quoteIdentifier(p.table),
+				quoteIdentifier(oldName),
+				quoteIdentifier(newName),
+				colType,
+				nullable,
+				def,
+				extraSQL,
+				commentSQL,
+			)
+			if _, err := db.Exec(ctx, sql); err != nil {
+				g.Log().Warningf(ctx, "migration rename %s.%s -> %s failed: %v", p.table, oldName, newName, err)
+				continue
+			}
+			g.Log().Infof(ctx, "migration renamed column %s.%s -> %s", p.table, oldName, newName)
+		}
 	}
 	return nil
 }
