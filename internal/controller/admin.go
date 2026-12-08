@@ -474,51 +474,79 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			cfgData = g.Map{}
 		}
 
-		// Update site config from form
-		siteKeys := []string{"site_name", "site_url", "site_wapurl", "site_keywords", "site_description",
-			"search_hot",
-			"site_icp", "site_qq", "site_email", "install_dir", "site_logo", "site_waplogo",
-			"template_dir", "mob_template_dir", "html_dir", "mob_html_dir", "site_tj",
-			"site_status", "site_close_tip", "ads_dir", "mob_ads_dir"}
-		siteKeys = append(siteKeys, "admin_path")
+		// Generic merge: for any submitted form field that matches an existing
+		// key in a top-level config section, update that section value.
+		// This keeps all sections/tabs (site/app/upload/interface/play/seo/etc.)
+		// editable instead of only a hardcoded whitelist.
+		formMap := r.GetFormMap()
+		skipKeys := map[string]bool{
+			"__token__": true, "security_submit": true, "app_key": true,
+			"image_hosts": true, "ws_origins": true, "regenerate_app_key": true,
+			"admin_path": true, "domain": true,
+		}
+		for sectionName, sectionVal := range cfgData {
+			sectionMap, ok := sectionVal.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			for k := range sectionMap {
+				if skipKeys[k] {
+					continue
+				}
+				if v := r.Get(sectionName + "[" + k + "]"); v != nil && strings.TrimSpace(v.String()) != "" {
+					sectionMap[k] = strings.TrimSpace(v.String())
+					continue
+				}
+				if v := r.Get(sectionName + "." + k); v != nil && strings.TrimSpace(v.String()) != "" {
+					sectionMap[k] = strings.TrimSpace(v.String())
+					continue
+				}
+				if raw, exists := formMap[k]; exists {
+					sectionMap[k] = strings.TrimSpace(gconv.String(raw))
+				}
+			}
+			cfgData[sectionName] = sectionMap
+		}
+		// Also accept flat keys that belong to known sections even if missing from current config.
+		knownSectionByKey := map[string]string{}
+		for sectionName, sectionVal := range cfgData {
+			sectionMap, ok := sectionVal.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			for k := range sectionMap {
+				knownSectionByKey[k] = sectionName
+			}
+		}
+		for k, raw := range formMap {
+			if skipKeys[k] {
+				continue
+			}
+			sec, ok := knownSectionByKey[k]
+			if !ok {
+				continue
+			}
+			sectionMap, _ := cfgData[sec].(map[string]interface{})
+			if sectionMap == nil {
+				sectionMap = map[string]interface{}{}
+			}
+			sectionMap[k] = strings.TrimSpace(gconv.String(raw))
+			cfgData[sec] = sectionMap
+		}
+
 		siteMap, _ := cfgData["site"].(map[string]interface{})
 		if siteMap == nil {
 			siteMap = map[string]interface{}{}
 		}
-		for _, k := range siteKeys {
-			if k == "admin_path" {
-				continue
-			}
-			if k == "search_hot" {
-				// 允许清空搜索热词
-				if v := r.Get("search_hot"); v != nil {
-					siteMap[k] = strings.TrimSpace(v.String())
-				}
-				continue
-			}
-			if v := systemConfigFormValue(r, "site", k); v != "" {
-				siteMap[k] = v
-			}
-		}
 		if v := r.Get("domain").String(); v != "" {
-			siteMap["site_url"] = v
+			siteMap["site_url"] = strings.TrimSpace(v)
 		}
-		cfgData["site"] = siteMap
 		siteMap["admin_path"] = validatedAdminPath
+		cfgData["site"] = siteMap
 
-		// Update app config from form
-		appKeys := []string{"pathinfo_depr", "suffix", "cache_type", "cache_time", "cache_flag",
-			"cache_core", "cache_page", "cache_time_page", "show", "show_verify",
-			"search", "search_verify", "search_timespan", "copyright_status", "copyright_notice",
-			"page_404", "input_type", "ajax_page", "admin_login_verify"}
 		appMap, _ := cfgData["app"].(map[string]interface{})
 		if appMap == nil {
 			appMap = map[string]interface{}{}
-		}
-		for _, k := range appKeys {
-			if v := systemConfigFormValue(r, "app", k); v != "" {
-				appMap[k] = v
-			}
 		}
 		// Redis is the only cache backend in the Go build. Keep all three
 		// displayed fields consistent and generate an identifier when blank.
@@ -543,7 +571,9 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			appMap["lang"] = newLang
 		}
 		debugValue := systemConfigFormValue(r, "app", "debug")
-		if debugValue != "" {
+		if debugValue == "" {
+			debugValue = gconv.String(appMap["debug"])
+		} else {
 			appMap["debug"] = debugValue
 		}
 		cfgData["app"] = appMap
