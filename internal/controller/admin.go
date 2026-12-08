@@ -3712,7 +3712,7 @@ func timmingTaskDue(task g.Map, now time.Time, enforce bool) bool {
 	return strings.Contains(hours, curHour)
 }
 
-func timmingExecuteTask(ctx context.Context, task g.Map) string {
+func timmingExecuteTask(r *ghttp.Request, task g.Map) string {
 	file := strings.TrimSpace(gconv.String(task["file"]))
 	param := strings.TrimSpace(gconv.String(task["param"]))
 	name := strings.TrimSpace(gconv.String(task["name"]))
@@ -3728,9 +3728,28 @@ func timmingExecuteTask(ctx context.Context, task g.Map) string {
 		if param == "" {
 			return fmt.Sprintf("任务[%s]已跳过：collect 缺少参数", name)
 		}
-		// 兼容触发：记录执行；具体采集由采集接口/外部调用完成。
+		if r != nil {
+			adminPath := config.GetInstance().GetAdminPath()
+			target := adminPath + "/collect/api?" + strings.TrimPrefix(param, "?")
+			r.Response.RedirectTo(target)
+			return "__HANDLED__"
+		}
 		return fmt.Sprintf("任务[%s]已触发：collect(%s)", name, param)
-	case "make", "urlsend", "cj", "extsync", "vodpublish", "analytics", "notify", "pushbroadcast", "user_access_purge":
+	case "make":
+		if r != nil && param != "" {
+			adminPath := config.GetInstance().GetAdminPath()
+			r.Response.RedirectTo(adminPath + "/make/make?" + strings.TrimPrefix(param, "?"))
+			return "__HANDLED__"
+		}
+		return fmt.Sprintf("任务[%s]已触发：%s(%s)", name, file, param)
+	case "cj":
+		if r != nil && param != "" {
+			adminPath := config.GetInstance().GetAdminPath()
+			r.Response.RedirectTo(adminPath + "/cj/index?" + strings.TrimPrefix(param, "?"))
+			return "__HANDLED__"
+		}
+		return fmt.Sprintf("任务[%s]已触发：%s(%s)", name, file, param)
+	case "urlsend", "extsync", "vodpublish", "analytics", "notify", "pushbroadcast", "user_access_purge":
 		return fmt.Sprintf("任务[%s]已触发：%s(%s)", name, file, param)
 	default:
 		if file == "" {
@@ -3740,7 +3759,7 @@ func timmingExecuteTask(ctx context.Context, task g.Map) string {
 	}
 }
 
-func runDueTimmingTasks(ctx context.Context, targetName string, enforce bool) (string, bool) {
+func runDueTimmingTasks(r *ghttp.Request, targetName string, enforce bool) (string, bool) {
 	store, cfgData := loadTimmingStore()
 	if len(store) == 0 {
 		return "没有可执行的任务", false
@@ -3794,8 +3813,8 @@ func runDueTimmingTasks(ctx context.Context, targetName string, enforce bool) (s
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			return "写入任务运行时间失败: " + err.Error(), false
 		}
-		msg := timmingExecuteTask(ctx, task)
-		g.Log().Infof(ctx, "[Timming] %s", msg)
+		msg := timmingExecuteTask(r, task)
+		g.Log().Infof(r.Context(), "[Timming] %s", msg)
 		return msg, true
 	}
 	if targetName != "" {
@@ -3814,7 +3833,10 @@ func (c *AdminController) TimmingRun(r *ghttp.Request) {
 			enforce = false
 		}
 	}
-	msg, _ := runDueTimmingTasks(r.Context(), name, enforce)
+	msg, _ := runDueTimmingTasks(r, name, enforce)
+	if msg == "__HANDLED__" {
+		return
+	}
 	r.Response.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	r.Response.Write([]byte(msg))
 }
@@ -3828,7 +3850,7 @@ func StartTimmingScheduler() {
 			if !utils.IsInstalled() {
 				continue
 			}
-			msg, ran := runDueTimmingTasks(context.Background(), "", false)
+			msg, ran := runDueTimmingTasks(nil, "", false)
 			if ran {
 				g.Log().Infof(context.Background(), "[TimmingScheduler] %s", msg)
 			}
