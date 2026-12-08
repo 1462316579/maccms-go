@@ -5114,8 +5114,17 @@ func looksLikeParseAPIURL(s string) bool {
 		return false
 	}
 	lower := strings.ToLower(raw)
-	return (strings.Contains(lower, "url=") || strings.Contains(lower, "jx=")) &&
-		(strings.Contains(lower, "/api") || strings.Contains(lower, "parse") || strings.Contains(lower, "jiexi") || strings.Contains(lower, "key="))
+	decodedLower := lower
+	if decoded, err := url.QueryUnescape(raw); err == nil {
+		decodedLower = strings.ToLower(decoded)
+	}
+	hasMatch := func(value string) bool {
+		return strings.Contains(lower, value) || strings.Contains(decodedLower, value)
+	}
+	query := u.Query()
+	queryHasTarget := query.Has("url") || query.Has("jx") || query.Has("u") || query.Has("api")
+	return (hasMatch("url=") || hasMatch("jx=") || queryHasTarget) &&
+		(hasMatch("/api") || hasMatch("parse") || hasMatch("jiexi") || hasMatch("key=") || hasMatch("解析"))
 }
 
 func fetchParseAPIResponse(full string) (string, string, error) {
