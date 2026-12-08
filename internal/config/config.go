@@ -403,6 +403,29 @@ func (c *Config) UpdateCacheSettings(cacheType string, cacheTime int, cacheFlag,
 	return c.saveLocked()
 }
 
+// UpdateRedisSettings persists Redis connection settings (same as install page config).
+func (c *Config) UpdateRedisSettings(host string, port int, password string, db int) error {
+	mu.Lock()
+	defer mu.Unlock()
+	host = strings.TrimSpace(host)
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	if port <= 0 {
+		port = 6379
+	}
+	if db < 0 {
+		db = 0
+	}
+	c.Redis.Host = host
+	c.Redis.Port = port
+	c.Redis.Password = password
+	c.Redis.DB = db
+	c.Redis.Enabled = true
+	c.App.CacheType = "redis"
+	return c.saveLocked()
+}
+
 // UpdateAdminLoginVerify persists whether administrator login requires CAPTCHA.
 func (c *Config) UpdateAdminLoginVerify(enabled bool) error {
 	mu.Lock()

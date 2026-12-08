@@ -614,6 +614,32 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			appMap["content_lang_list"] = strings.Join(arr, "|")
 		}
 
+		// Redis-only build: persist redis connection from system config (same source as install page config).
+		cacheHost := systemConfigFormValue(r, "app", "cache_host")
+		if cacheHost == "" {
+			cacheHost = config.GetInstance().Redis.Host
+		}
+		cachePort := gconv.Int(systemConfigFormValue(r, "app", "cache_port"))
+		if cachePort <= 0 {
+			cachePort = config.GetInstance().Redis.Port
+		}
+		if cachePort <= 0 {
+			cachePort = 6379
+		}
+		cachePass := systemConfigFormValue(r, "app", "cache_password")
+		if cachePass == "" {
+			// empty password is valid; keep as-is
+			cachePass = r.Get("app[cache_password]").String()
+		}
+		cacheDB := gconv.Int(systemConfigFormValue(r, "app", "cache_db"))
+		if cacheDB < 0 {
+			cacheDB = 0
+		}
+		appMap["cache_type"] = "redis"
+		appMap["cache_host"] = cacheHost
+		appMap["cache_port"] = fmt.Sprintf("%d", cachePort)
+		appMap["cache_password"] = cachePass
+		appMap["cache_db"] = fmt.Sprintf("%d", cacheDB)
 		cfgData["app"] = appMap
 
 		// Security settings live in config.yaml, not in maccms_config.json.
@@ -632,6 +658,12 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 				return
 			}
 		}
+
+		if err := config.GetInstance().UpdateRedisSettings(cacheHost, cachePort, cachePass, cacheDB); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "Redis配置保存失败: " + err.Error()})
+			return
+		}
+		_ = config.GetInstance().UpdateCacheSettings("redis", cacheTime, cacheFlag, gconv.String(appMap["cache_core"]), gconv.String(appMap["cache_page"]), cacheTimePage)
 
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
@@ -681,6 +713,17 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		appSection["admin_login_verify"] = v
 		cfgData["app"] = appSection
 	}
+	// Redis-only build: always show real Redis config from config.yaml (install page config).
+	rc := config.GetInstance().Redis
+	appSection["cache_type"] = "redis"
+	appSection["cache_host"] = rc.Host
+	appSection["cache_port"] = fmt.Sprintf("%d", rc.Port)
+	appSection["cache_password"] = rc.Password
+	appSection["cache_db"] = fmt.Sprintf("%d", rc.DB)
+	if strings.TrimSpace(gconv.String(appSection["cache_flag"])) == "" {
+		appSection["cache_flag"] = generateCacheFlag()
+	}
+	cfgData["app"] = appSection
 	cfgData["App"] = appSection
 	if cfgData["AppName"] == nil {
 		siteSection, _ := cfgData["site"].(map[string]interface{})

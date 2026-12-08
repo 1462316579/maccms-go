@@ -329,28 +329,12 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label">{:lang('admin/system/config/cache_type')}：</label>
                         <div class="layui-input-block">
-                            <input type="radio" name="app[cache_type]" lay-filter="cache_type" value="file" title="file"
-                                {if
-                                condition="$config['app']['cache_type'] eq '0' || $config['app']['cache_type'] eq 'file' "
-                                }checked {/if} form="form_config_main">
-                            <input type="radio" name="app[cache_type]" lay-filter="cache_type" value="memcache"
-                                title="memcache" {if
-                                condition="$config['app']['cache_type'] eq '1' || $config['app']['cache_type'] eq 'memcache'"
-                                }checked {/if} form="form_config_main">
-                            <input type="radio" name="app[cache_type]" lay-filter="cache_type" value="redis"
-                                title="redis" {if
-                                condition="$config['app']['cache_type'] eq '2' || $config['app']['cache_type'] eq 'redis'"
-                                }checked {/if} form="form_config_main">
-                            <input type="radio" name="app[cache_type]" lay-filter="cache_type" value="memcached"
-                                title="memcached" {if
-                                condition="$config['app']['cache_type'] eq '3' || $config['app']['cache_type'] eq 'memcached'"
-                                }checked {/if} form="form_config_main">
+                            <input type="radio" name="app[cache_type]" lay-filter="cache_type" value="redis" title="redis" checked form="form_config_main">
+                            <div class="layui-form-mid layui-word-aux" style="float:none;padding:6px 0 0;">本版本仅支持 Redis（与安装页面 Redis 配置共用）</div>
                         </div>
                     </div>
 
-                    <div class="layui-form-item row_cache_server " {if
-                        condition="$config['app']['cache_type'] eq '0' || $config['app']['cache_type'] eq 'file'" }
-                        style="display:none;" {/if}>
+                    <div class="layui-form-item row_cache_server ">
                         <label class="layui-form-label">{:lang('admin/system/config/cache_host')}：</label>
                         <div class="layui-input-inline w150">
                             <input type="text" name="app[cache_host]"
