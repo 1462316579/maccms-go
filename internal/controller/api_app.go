@@ -2348,6 +2348,54 @@ func (c *AppApiController) AddScore(r *ghttp.Request) {
 // ==================== User APIs ====================
 
 // Login POST /v1/user/login
+func (c *AppApiController) loginAppAsAdmin(r *ghttp.Request, db gdb.DB, cfg *config.Config, admin *localAdminAccount, existingUserID int) {
+	adminID := int(admin.ID)
+	r.Session.Set("admin_id", admin.ID)
+	r.Session.Set("admin_name", admin.Name)
+
+	appUID := existingUserID
+	tableName := cfg.Database.Prefix + "user"
+	if appUID <= 0 {
+		if rec, uerr := db.Model(tableName).Where("user_name", admin.Name).One(); uerr == nil && rec != nil {
+			appUID = gconv.Int(rec["user_id"])
+		}
+	}
+	if appUID <= 0 {
+		now := time.Now().Unix()
+		hashedPwd, _ := utils.HashPassword(fmt.Sprintf("admin-sync-%d-%d", admin.ID, now))
+		res, ierr := db.Model(tableName).Data(g.Map{
+			"user_name":      admin.Name,
+			"user_pwd":       hashedPwd,
+			"user_nick_name": admin.Name,
+			"user_status":    1,
+			"user_reg_time":  now,
+			"user_reg_ip":    ipToLong(r.GetClientIp()),
+		}).Insert()
+		if ierr == nil {
+			id, _ := res.LastInsertId()
+			appUID = int(id)
+		}
+	}
+	appToken := ""
+	if appUID > 0 {
+		r.Session.Set("user_id", appUID)
+		r.Session.Set("user_name", admin.Name)
+		appToken = issueAppToken(appUID)
+		appRecordUserDevice(db, cfg.Database.Prefix, appUID, appToken, r)
+	} else {
+		appToken = issueAdminAppToken(adminID)
+	}
+
+	c.writeAppJSON(r, 1, "登录成功", g.Map{
+		"user_id":   appUID,
+		"admin_id":  adminID,
+		"is_admin":  true,
+		"role":      "admin",
+		"token":     appToken,
+		"user_name": admin.Name,
+	})
+}
+
 func (c *AppApiController) Login(r *ghttp.Request) {
 	username := r.Get("username").String()
 	if username == "" {
@@ -2376,54 +2424,19 @@ func (c *AppApiController) Login(r *ghttp.Request) {
 		// cannot collide with maccms_admin names, so checking the admin table
 		// when no frontend user matches is unambiguous.
 		if admin, aerr := verifyLocalAdmin(username, password); aerr == nil {
-			adminID := int(admin.ID)
-			r.Session.Set("admin_id", admin.ID)
-			r.Session.Set("admin_name", admin.Name)
-
-			// 为管理员同步/关联一个前台用户，便于移动端任务/积分等用户功能可用。
-			appUID := 0
-			appToken := ""
-			if rec, uerr := db.Model(tableName).Where("user_name", admin.Name).One(); uerr == nil && rec != nil {
-				appUID = gconv.Int(rec["user_id"])
-			} else {
-				now := time.Now().Unix()
-				hashedPwd, _ := utils.HashPassword(fmt.Sprintf("admin-sync-%d-%d", admin.ID, now))
-				res, ierr := db.Model(tableName).Data(g.Map{
-					"user_name":      admin.Name,
-					"user_pwd":       hashedPwd,
-					"user_nick_name": admin.Name,
-					"user_status":    1,
-					"user_reg_time":  now,
-					"user_reg_ip":    ipToLong(r.GetClientIp()),
-				}).Insert()
-				if ierr == nil {
-					id, _ := res.LastInsertId()
-					appUID = int(id)
-				}
-			}
-			if appUID > 0 {
-				r.Session.Set("user_id", appUID)
-				r.Session.Set("user_name", admin.Name)
-				appToken = issueAppToken(appUID)
-				appRecordUserDevice(db, cfg.Database.Prefix, appUID, appToken, r)
-			} else {
-				appToken = issueAdminAppToken(adminID)
-			}
-
-			c.writeAppJSON(r, 1, "登录成功", g.Map{
-				"user_id":   appUID,
-				"admin_id":  adminID,
-				"is_admin":  true,
-				"role":      "admin",
-				"token":     appToken,
-				"user_name": admin.Name,
-			})
+			c.loginAppAsAdmin(r, db, cfg, admin, 0)
 			return
 		}
 		c.writeAppJSON(r, 0, "用户名或密码错误", nil)
 		return
 	}
 	if !utils.VerifyPassword(password, gconv.String(record["user_pwd"])) {
+		// Allow backend admin account login even when a synced frontend user row exists
+		// (that row may have a random placeholder password).
+		if admin, aerr := verifyLocalAdmin(username, password); aerr == nil {
+			c.loginAppAsAdmin(r, db, cfg, admin, gconv.Int(record["user_id"]))
+			return
+		}
 		c.writeAppJSON(r, 0, "用户名或密码错误", nil)
 		return
 	}
