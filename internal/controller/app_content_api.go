@@ -150,6 +150,9 @@ func (c *AppApiController) NovelList(r *ghttp.Request) {
 		}
 		model = model.WhereIn("type_id", typeIDs)
 	}
+	if level := strings.TrimSpace(r.Get("level").String()); level != "" {
+		model = model.Where("art_level", level)
+	}
 	if wd := strings.TrimSpace(r.Get("wd").String()); wd != "" {
 		model = model.WhereLike("art_name", "%"+wd+"%")
 	} else if kw := strings.TrimSpace(r.Get("keyword").String()); kw != "" {
@@ -158,7 +161,7 @@ func (c *AppApiController) NovelList(r *ghttp.Request) {
 
 	total, _ = model.Count()
 	records, err := model.
-		Fields("art_id", "art_name", "art_pic", "art_blurb", "art_author", "art_hits", "art_time", "art_status", "type_id").
+		Fields("art_id", "art_name", "art_pic", "art_blurb", "art_author", "art_hits", "art_time", "art_status", "type_id", "art_level").
 		OrderDesc("art_time").
 		Limit(limit).Offset((page - 1) * limit).
 		All()
@@ -173,6 +176,7 @@ func (c *AppApiController) NovelList(r *ghttp.Request) {
 				"art_hits":   record["art_hits"],
 				"art_time":   record["art_time"],
 				"art_status": record["art_status"],
+				"art_level":  record["art_level"],
 				"type_id":    record["type_id"],
 			})
 		}
@@ -300,6 +304,9 @@ func (c *AppApiController) ComicList(r *ghttp.Request) {
 		}
 		model = model.WhereIn("type_id", typeIDs)
 	}
+	if level := strings.TrimSpace(r.Get("level").String()); level != "" {
+		model = model.Where("manga_level", level)
+	}
 	if wd := strings.TrimSpace(r.Get("wd").String()); wd != "" {
 		model = model.WhereLike("manga_name", "%"+wd+"%")
 	} else if kw := strings.TrimSpace(r.Get("keyword").String()); kw != "" {
@@ -308,7 +315,7 @@ func (c *AppApiController) ComicList(r *ghttp.Request) {
 
 	total, _ = model.Count()
 	records, err := model.
-		Fields("manga_id", "manga_name", "manga_pic", "manga_blurb", "manga_author", "manga_hits", "manga_time", "manga_status", "type_id", "manga_remarks").
+		Fields("manga_id", "manga_name", "manga_pic", "manga_blurb", "manga_author", "manga_hits", "manga_time", "manga_status", "type_id", "manga_remarks", "manga_level").
 		OrderDesc("manga_time").
 		Limit(limit).Offset((page - 1) * limit).
 		All()
@@ -324,6 +331,7 @@ func (c *AppApiController) ComicList(r *ghttp.Request) {
 				"manga_time":    record["manga_time"],
 				"manga_status":  record["manga_status"],
 				"manga_remarks": record["manga_remarks"],
+				"manga_level":   record["manga_level"],
 				"type_id":       record["type_id"],
 			})
 		}
