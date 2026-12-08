@@ -420,6 +420,10 @@ func applyAppCacheDefaults(result map[string]interface{}) {
 	if v, ok := app["cache_time_page"].(string); !ok || v == "" {
 		app["cache_time_page"] = "3600"
 	}
+	// Default to 1 (user requirement); maccms10 default is 3.
+	if v := strings.TrimSpace(gconv.String(app["collect_timespan"])); v == "" {
+		app["collect_timespan"] = "1"
+	}
 }
 
 // systemConfigFormValue reads a config field from either a flat form name
