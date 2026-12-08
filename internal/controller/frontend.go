@@ -2,6 +2,7 @@ package controller
 
 import (
 	"html/template"
+	"io/fs"
 	"mime"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
+	fronttpl "maccms-go/template"
 )
 
 // FrontendController renders public-facing pages from the active theme in
@@ -25,6 +27,29 @@ type FrontendController struct{}
 
 func NewFrontendController() *FrontendController { return &FrontendController{} }
 
+func embeddedFrontThemeFS(theme string) (fs.FS, bool) {
+	sub, err := fs.Sub(fronttpl.Files, theme)
+	if err != nil {
+		return nil, false
+	}
+	// basic sanity check
+	if _, err := fs.Stat(sub, "html"); err != nil {
+		return nil, false
+	}
+	return sub, true
+}
+
+func frontThemeOnDisk(theme string) bool {
+	return isDir(filepath.Join(templateRootPath(), theme, "html"))
+}
+
+func frontThemeExists(theme string) bool {
+	if frontThemeOnDisk(theme) {
+		return true
+	}
+	_, ok := embeddedFrontThemeFS(theme)
+	return ok
+}
 
 // ---- rendering ----
 
@@ -99,6 +124,13 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 	pageRel := strings.TrimSuffix(filepath.ToSlash(page), ".html")
 	pageFile := filepath.Join(htmlRoot, filepath.FromSlash(pageRel)+".html")
 	if _, err := os.Stat(pageFile); err != nil {
+		// Prefer embedded template for the selected theme (built-in mode).
+		if efs, ok := embeddedFrontThemeFS(theme); ok {
+			if _, err2 := fs.Stat(efs, "html/"+pageRel+".html"); err2 == nil {
+				renderFrontEmbedded(r, theme, page, data)
+				return
+			}
+		}
 		// Fall back to the built-in MxPro theme when an enabled template
 		// does not provide a Go-template page (e.g. legacy ThinkPHP themes).
 		const fallbackTheme = "mxpro"
@@ -109,6 +141,12 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 				renderFront(r, fallbackTheme, page, data)
 				return
 			}
+			if efs, ok := embeddedFrontThemeFS(fallbackTheme); ok {
+				if _, err2 := fs.Stat(efs, "html/"+pageRel+".html"); err2 == nil {
+					renderFrontEmbedded(r, fallbackTheme, page, data)
+					return
+				}
+			}
 		}
 		// As a last resort, serve the built-in index page for home requests.
 		if pageRel == "index/index" {
@@ -117,6 +155,12 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 			if _, err2 := os.Stat(altFile); err2 == nil {
 				renderFront(r, fallbackTheme, "index/index", data)
 				return
+			}
+			if efs, ok := embeddedFrontThemeFS(fallbackTheme); ok {
+				if _, err2 := fs.Stat(efs, "html/index/index.html"); err2 == nil {
+					renderFrontEmbedded(r, fallbackTheme, "index/index", data)
+					return
+				}
 			}
 			// No frontend theme installed: show a simple built-in home page.
 			r.Response.WriteHeader(200)
@@ -200,6 +244,83 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 	}
 }
 
+func renderFrontEmbedded(r *ghttp.Request, theme, page string, data g.Map) {
+	efs, ok := embeddedFrontThemeFS(theme)
+	if !ok {
+		r.Response.WriteStatus(404)
+		r.Response.Write("template not found: " + page)
+		return
+	}
+	pageRel := strings.TrimSuffix(filepath.ToSlash(page), ".html")
+	// ensure page exists
+	if _, err := fs.Stat(efs, "html/"+pageRel+".html"); err != nil {
+		r.Response.WriteStatus(404)
+		r.Response.Write("template not found: " + pageRel)
+		return
+	}
+
+	adsDir := adsDirForEmbedded(theme, efs)
+	tmpl := template.New("front").Funcs(frontFuncs(theme, adsDir))
+
+	_ = fs.WalkDir(efs, "html", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d == nil || d.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(strings.ToLower(p), ".html") {
+			return nil
+		}
+		rel, err := filepath.Rel("html", p)
+		if err != nil {
+			return nil
+		}
+		name := strings.TrimSuffix(filepath.ToSlash(rel), ".html")
+		b, err := fs.ReadFile(efs, p)
+		if err != nil {
+			return nil
+		}
+		t := tmpl.New(name)
+		_, _ = t.Parse(string(b))
+		return nil
+	})
+
+	if data == nil {
+		data = g.Map{}
+	}
+	if _, ok := data["site"]; !ok {
+		data["site"] = siteMap()
+	}
+	if _, ok := data["maccms"]; !ok {
+		data["maccms"] = siteMap()
+	}
+	if _, ok := data["theme"]; !ok {
+		data["theme"] = themeMap()
+	}
+	if _, ok := data["title"]; !ok {
+		data["title"] = siteTitle()
+	}
+
+	r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := tmpl.ExecuteTemplate(r.Response.Writer, pageRel, data); err != nil {
+		r.Response.Write("<hr>template error: " + err.Error())
+	}
+}
+
+func adsDirForEmbedded(theme string, efs fs.FS) string {
+	// read info.ini from embedded fs
+	b, err := fs.ReadFile(efs, "info.ini")
+	if err == nil {
+		ini := parseInfoIniBytes(b)
+		ads := ini["adsdir"]
+		if ads == "" {
+			ads = ini["ads_dir"]
+		}
+		if ads != "" {
+			return ads
+		}
+	}
+	return filepath.ToSlash(filepath.Join("html", "ads"))
+}
+
 // ---- ads ----
 
 func adsDirFor(theme string) string {
@@ -235,16 +356,30 @@ func adsHTML(theme, adsDir, slot string) string {
 	} else {
 		base, _ = safeJoin(templateRootPath(), filepath.ToSlash(filepath.Join(theme, adsClean)))
 	}
-	if base == "" {
-		return ""
+	if base != "" {
+		target, ok := safeJoin(base, name)
+		if ok {
+			if b, err := os.ReadFile(target); err == nil {
+				// Strip leftover PHP/Think tags for safety in Go rendering.
+				return string(b)
+			}
+		}
 	}
-	target, ok := safeJoin(base, name)
-	if !ok {
-		return ""
-	}
-	if b, err := os.ReadFile(target); err == nil {
-		// Strip leftover PHP/Think tags for safety in Go rendering.
-		return string(b)
+	// Embedded fallback
+	if efs, ok := embeddedFrontThemeFS(theme); ok {
+		p := strings.TrimPrefix(adsClean, theme+"/")
+		if p == "" || p == adsClean && !strings.HasPrefix(adsClean, "html/") {
+			p = filepath.ToSlash(filepath.Join(adsClean, name))
+		} else {
+			p = filepath.ToSlash(filepath.Join(p, name))
+		}
+		if b, err := fs.ReadFile(efs, p); err == nil {
+			return string(b)
+		}
+		// common case: html/ads/xxx.html
+		if b, err := fs.ReadFile(efs, "html/ads/"+name); err == nil {
+			return string(b)
+		}
 	}
 	return ""
 }
@@ -281,16 +416,16 @@ func siteTitle() string {
 func frontTheme() string {
 	theme := activeTemplateDir()
 	if !safeDirName(theme) {
-		return "mxpro"
+		theme = "mxpro"
 	}
-	if !isDir(filepath.Join(templateRootPath(), theme, "html")) {
-		return "mxpro"
-	}
-	// disabled templates fall back
 	if templateDisabledSet()[theme] {
-		return "mxpro"
+		theme = "mxpro"
 	}
-	return theme
+	// allow built-in embedded templates (no external template dir required)
+	if frontThemeOnDisk(theme) || frontThemeExists(theme) {
+		return theme
+	}
+	return "mxpro"
 }
 
 // ---- data loading ----
@@ -785,6 +920,27 @@ func (c *FrontendController) Asset(r *ghttp.Request, rest string) {
 				data = b
 				found = abs
 				break
+			}
+		}
+	}
+	if data == nil {
+		// Embedded fallback
+		if efs, ok := embeddedFrontThemeFS(theme); ok {
+			embedCandidates := []string{
+				"asset/" + filepath.ToSlash(sub),
+				"static/" + filepath.ToSlash(sub),
+				filepath.ToSlash(sub),
+			}
+			for _, p := range embedCandidates {
+				p = strings.TrimPrefix(filepath.Clean(p), "/")
+				if p == "." || p == "" {
+					continue
+				}
+				if b, err := fs.ReadFile(efs, p); err == nil {
+					data = b
+					found = p
+					break
+				}
 			}
 		}
 	}

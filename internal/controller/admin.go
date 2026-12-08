@@ -13,6 +13,7 @@ import (
 	"html"
 	"html/template"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -35,6 +36,7 @@ import (
 	"maccms-go/internal/i18n"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
+	fronttpl "maccms-go/template"
 )
 
 // ------- maccms_config.json cache with hot-reload invalidation ------------
@@ -1130,22 +1132,44 @@ func ensureConfigSections(cfgData g.Map, keys ...string) g.Map {
 
 // getAvailableTemplates returns list of available template directories
 func getAvailableTemplates() []string {
+	seen := map[string]bool{}
+	result := make([]string, 0, 4)
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" || seen[name] {
+			return
+		}
+		seen[name] = true
+		result = append(result, name)
+	}
+
+	// Built-in embedded frontend templates (no external template dir required).
+	if entries, err := fs.ReadDir(fronttpl.Files, "."); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			name := e.Name()
+			if _, err := fs.Stat(fronttpl.Files, name+"/html"); err == nil {
+				add(name)
+			}
+		}
+	}
+
+	// Optional external template dir (dev/override).
 	root := templateRootPath()
-	dirs, err := os.ReadDir(root)
-	if err != nil {
-		return []string{"default"}
-	}
-	result := make([]string, 0, len(dirs))
-	for _, d := range dirs {
-		if !d.IsDir() {
-			continue
-		}
-		name := d.Name()
-		// A usable frontend template should have an html directory.
-		if isDir(filepath.Join(root, name, "html")) {
-			result = append(result, name)
+	if dirs, err := os.ReadDir(root); err == nil {
+		for _, d := range dirs {
+			if !d.IsDir() {
+				continue
+			}
+			name := d.Name()
+			if isDir(filepath.Join(root, name, "html")) {
+				add(name)
+			}
 		}
 	}
+
 	sort.Strings(result)
 	if len(result) == 0 {
 		return []string{"default"}

@@ -85,11 +85,15 @@ func safeDirName(s string) bool {
 // ---- info.ini ----
 
 func loadInfoIni(path string) map[string]string {
-	out := map[string]string{}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return out
+		return map[string]string{}
 	}
+	return parseInfoIniBytes(b)
+}
+
+func parseInfoIniBytes(b []byte) map[string]string {
+	out := map[string]string{}
 	content := strings.TrimPrefix(string(b), "\uFEFF")
 	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)
