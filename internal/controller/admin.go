@@ -424,6 +424,13 @@ func applyAppCacheDefaults(result map[string]interface{}) {
 	if v := strings.TrimSpace(gconv.String(app["collect_timespan"])); v == "" {
 		app["collect_timespan"] = "1"
 	}
+	// Follow install/redis: when Redis is the backend, enable data/page cache by default.
+	if v := strings.TrimSpace(gconv.String(app["cache_core"])); v == "" {
+		app["cache_core"] = "1"
+	}
+	if v := strings.TrimSpace(gconv.String(app["cache_page"])); v == "" {
+		app["cache_page"] = "1"
+	}
 }
 
 // systemConfigFormValue reads a config field from either a flat form name

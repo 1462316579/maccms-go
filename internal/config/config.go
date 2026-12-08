@@ -423,6 +423,12 @@ func (c *Config) UpdateRedisSettings(host string, port int, password string, db 
 	c.Redis.DB = db
 	c.Redis.Enabled = true
 	c.App.CacheType = "redis"
+	if strings.TrimSpace(c.App.CacheCore) == "" {
+		c.App.CacheCore = "1"
+	}
+	if strings.TrimSpace(c.App.CachePage) == "" {
+		c.App.CachePage = "1"
+	}
 	return c.saveLocked()
 }
 

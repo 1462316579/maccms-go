@@ -72,9 +72,26 @@ func hotDataTTL() time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
+func cacheCoreEnabled() bool {
+	v := strings.TrimSpace(config.GetInstance().App.CacheCore)
+	// Default enabled (redis-only install / follow install).
+	return v == "" || v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true")
+}
+
+func cachePageEnabled() bool {
+	v := strings.TrimSpace(config.GetInstance().App.CachePage)
+	return v == "" || v == "1" || strings.EqualFold(v, "on") || strings.EqualFold(v, "true")
+}
+
+// CacheCoreEnabled reports whether Redis data cache is enabled.
+func CacheCoreEnabled() bool { return cacheCoreEnabled() }
+
+// CachePageEnabled reports whether Redis page cache is enabled.
+func CachePageEnabled() bool { return cachePageEnabled() }
+
 // CacheHotData caches frequently accessed data.
 func CacheHotData(key string, data interface{}) error {
-	if !IsRedisAvailable() {
+	if !cacheCoreEnabled() || !IsRedisAvailable() {
 		return nil
 	}
 	jsonData, err := json.Marshal(data)
@@ -86,8 +103,8 @@ func CacheHotData(key string, data interface{}) error {
 
 // GetHotData retrieves cached hot data.
 func GetHotData(key string, dest interface{}) error {
-	if !IsRedisAvailable() {
-		return fmt.Errorf("redis not available")
+	if !cacheCoreEnabled() || !IsRedisAvailable() {
+		return fmt.Errorf("redis cache not available")
 	}
 	data, err := redisClient.Get(redisCtx, hotDataCacheKey(key)).Result()
 	if err != nil {

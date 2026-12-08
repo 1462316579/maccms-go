@@ -507,7 +507,16 @@ var (
 	frontDataCache   = map[string]frontDataCacheEntry{}
 )
 
-func frontCacheGet(key string, ttl time.Duration) (any, bool) {
+func frontCacheGetMaps(key string, ttl time.Duration) ([]g.Map, bool) {
+	if !service.CacheCoreEnabled() {
+		return nil, false
+	}
+	if service.IsRedisAvailable() {
+		var out []g.Map
+		if err := service.GetHotData("front:"+key, &out); err == nil && len(out) > 0 {
+			return out, true
+		}
+	}
 	frontDataCacheMu.Lock()
 	defer frontDataCacheMu.Unlock()
 	e, ok := frontDataCache[key]
@@ -517,10 +526,20 @@ func frontCacheGet(key string, ttl time.Duration) (any, bool) {
 		}
 		return nil, false
 	}
-	return e.val, true
+	if vv, ok2 := e.val.([]g.Map); ok2 {
+		return vv, true
+	}
+	return nil, false
 }
 
-func frontCacheSet(key string, val any) {
+func frontCacheSetMaps(key string, val []g.Map) {
+	if !service.CacheCoreEnabled() || len(val) == 0 {
+		return
+	}
+	if service.IsRedisAvailable() {
+		_ = service.CacheHotData("front:"+key, val)
+		return
+	}
 	frontDataCacheMu.Lock()
 	frontDataCache[key] = frontDataCacheEntry{val: val, at: time.Now()}
 	// simple cap
@@ -537,10 +556,8 @@ func frontCacheSet(key string, val any) {
 
 func loadTypeListForMid(mid int) []g.Map {
 	key := fmt.Sprintf("types:mid:%d", mid)
-	if v, ok := frontCacheGet(key, 60*time.Second); ok {
-		if vv, ok2 := v.([]g.Map); ok2 {
-			return vv
-		}
+	if v, ok := frontCacheGetMaps(key, 60*time.Second); ok {
+		return v
 	}
 	db, ok := dbOK()
 	if !ok {
@@ -554,16 +571,14 @@ func loadTypeListForMid(mid int) []g.Map {
 	for _, rec := range recs {
 		out = append(out, recordToVod(rec))
 	}
-	frontCacheSet(key, out)
+	frontCacheSetMaps(key, out)
 	return out
 }
 
 func loadVodList(typeID int64, order string, limit, offset int) []g.Map {
 	key := fmt.Sprintf("vods:%d:%s:%d:%d", typeID, order, limit, offset)
-	if v, ok := frontCacheGet(key, 30*time.Second); ok {
-		if vv, ok2 := v.([]g.Map); ok2 {
-			return vv
-		}
+	if v, ok := frontCacheGetMaps(key, 30*time.Second); ok {
+		return v
 	}
 	db, ok := dbOK()
 	if !ok {
@@ -585,7 +600,7 @@ func loadVodList(typeID int64, order string, limit, offset int) []g.Map {
 	for _, rec := range recs {
 		out = append(out, recordToVod(rec))
 	}
-	frontCacheSet(key, out)
+	frontCacheSetMaps(key, out)
 	return out
 }
 
