@@ -130,7 +130,7 @@ var MenuItems = []map[string]interface{}{
 		"icon": "xe625",
 		"sub": []map[string]interface{}{
 			{"show": 1, "name": "欢迎页面", "controller": "index", "action": "welcome"},
-			{"show": 1, "name": "自动任务", "controller": "timming", "action": "index"},
+			{"show": 1, "name": "定时任务", "controller": "timming", "action": "index"},
 			{"show": 0, "name": "--定时任务信息维护", "controller": "timming", "action": "info"},
 			{"show": 0, "name": "--定时任务删除", "controller": "timming", "action": "del"},
 			{"show": 0, "name": "--定时任务状态", "controller": "timming", "action": "field"},
