@@ -134,9 +134,9 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 				return
 			}
 		}
-		// Fall back to the built-in MxPro theme when an enabled template
+		// Fall back to the built-in Go theme when an enabled template
 		// does not provide a Go-template page (e.g. legacy ThinkPHP themes).
-		const fallbackTheme = "mxpro"
+		const fallbackTheme = "mxtheme"
 		if theme != fallbackTheme {
 			altRoot := filepath.Join(templateRootPath(), fallbackTheme, "html")
 			altFile := filepath.Join(altRoot, filepath.FromSlash(pageRel)+".html")
@@ -242,8 +242,126 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 	}
 
 	r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := tmpl.ExecuteTemplate(r.Response.Writer, pageRel, data); err != nil {
+	var buf strings.Builder
+	if err := tmpl.ExecuteTemplate(&buf, pageRel, data); err != nil {
+		// Fallback for incompatible templates (e.g. legacy PHP/MacCMS templates).
+		if ok := renderFrontFallback(r, theme, page, pageRel, data); ok {
+			return
+		}
 		r.Response.Write("<hr>template error: " + err.Error())
+		return
+	}
+	r.Response.Write(buf.String())
+}
+
+func renderFrontFallback(r *ghttp.Request, theme, page, pageRel string, data g.Map) bool {
+	for _, fb := range []string{"mxtheme", "mxpro"} {
+		if fb == theme {
+			continue
+		}
+		// Try disk first, then embedded.
+		if frontThemeOnDisk(fb) {
+			if html, ok := renderFrontDiskHTML(fb, pageRel, data); ok {
+				r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+				r.Response.Write(html)
+				return true
+			}
+		}
+		if efs, ok := embeddedFrontThemeFS(fb); ok {
+			if _, err2 := fs.Stat(efs, "html/"+pageRel+".html"); err2 == nil {
+				if html, ok := renderFrontEmbeddedHTML(efs, fb, pageRel, data); ok {
+					r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+					r.Response.Write(html)
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func renderFrontDiskHTML(theme, pageRel string, data g.Map) (string, bool) {
+	htmlRoot := filepath.Join(templateRootPath(), theme, "html")
+	pageFile := filepath.Join(htmlRoot, filepath.FromSlash(pageRel)+".html")
+	if _, err := os.Stat(pageFile); err != nil {
+		return "", false
+	}
+	adsDir := adsDirFor(theme)
+	tmpl := template.New("front").Funcs(frontFuncs(theme, adsDir))
+	_ = filepath.Walk(htmlRoot, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info == nil || info.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(strings.ToLower(p), ".html") {
+			return nil
+		}
+		rel, err := filepath.Rel(htmlRoot, p)
+		if err != nil {
+			return nil
+		}
+		name := strings.TrimSuffix(filepath.ToSlash(rel), ".html")
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		t := tmpl.New(name)
+		_, _ = t.Parse(string(b))
+		return nil
+	})
+	ensureFrontData(theme, data)
+	var buf strings.Builder
+	if err := tmpl.ExecuteTemplate(&buf, pageRel, data); err != nil {
+		return "", false
+	}
+	return buf.String(), true
+}
+
+func renderFrontEmbeddedHTML(efs fs.FS, theme, pageRel string, data g.Map) (string, bool) {
+	adsDir := adsDirForEmbedded(theme, efs)
+	tmpl := template.New("front").Funcs(frontFuncs(theme, adsDir))
+	_ = fs.WalkDir(efs, "html", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d == nil || d.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(strings.ToLower(p), ".html") {
+			return nil
+		}
+		rel, err := filepath.Rel("html", p)
+		if err != nil {
+			return nil
+		}
+		name := strings.TrimSuffix(filepath.ToSlash(rel), ".html")
+		b, err := fs.ReadFile(efs, p)
+		if err != nil {
+			return nil
+		}
+		t := tmpl.New(name)
+		_, _ = t.Parse(string(b))
+		return nil
+	})
+	ensureFrontData(theme, data)
+	var buf strings.Builder
+	if err := tmpl.ExecuteTemplate(&buf, pageRel, data); err != nil {
+		return "", false
+	}
+	return buf.String(), true
+}
+
+func ensureFrontData(_ string, data g.Map) {
+	if data == nil {
+		return
+	}
+	if _, ok := data["site"]; !ok {
+		data["site"] = siteMap()
+	}
+	if _, ok := data["maccms"]; !ok {
+		data["maccms"] = siteMap()
+	}
+	if _, ok := data["theme"]; !ok {
+		data["theme"] = themeMap()
+	}
+	if _, ok := data["title"]; !ok {
+		data["title"] = siteTitle()
 	}
 }
 
@@ -303,9 +421,15 @@ func renderFrontEmbedded(r *ghttp.Request, theme, page string, data g.Map) {
 	}
 
 	r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := tmpl.ExecuteTemplate(r.Response.Writer, pageRel, data); err != nil {
+	var buf strings.Builder
+	if err := tmpl.ExecuteTemplate(&buf, pageRel, data); err != nil {
+		if ok := renderFrontFallback(r, theme, page, pageRel, data); ok {
+			return
+		}
 		r.Response.Write("<hr>template error: " + err.Error())
+		return
 	}
+	r.Response.Write(buf.String())
 }
 
 func adsDirForEmbedded(theme string, efs fs.FS) string {
@@ -699,14 +823,19 @@ func (c *FrontendController) Index(r *ghttp.Request) {
 	types := loadTypeListForMid(1)
 	latest := loadVodList(0, "vod_time desc", 12, 0)
 	hot := loadVodList(0, "vod_hits desc", 12, 0)
+	adsDir := adsDirFor(theme)
+	adsIndex := template.HTML(adsHTML(theme, adsDir, "ads-index"))
+	adsIndexList := template.HTML(adsHTML(theme, adsDir, "ads-indexlist"))
 	renderFront(r, theme, "index/index", g.Map{
-		"title":  siteTitle(),
-		"types":  types,
-		"latest": latest,
-		"hot":    hot,
-		"vods":   latest,
-		"site":   siteMap(),
-		"theme":  themeMap(),
+		"title":         siteTitle(),
+		"types":         types,
+		"latest":        latest,
+		"hot":           hot,
+		"vods":          latest,
+		"ads_index":     adsIndex,
+		"ads_indexlist": adsIndexList,
+		"site":          siteMap(),
+		"theme":         themeMap(),
 	})
 }
 
@@ -741,17 +870,18 @@ func (c *FrontendController) Type(r *ghttp.Request) {
 	list := loadVodList(typeID, "vod_time desc", limit, (page-1)*limit)
 	total := countVod(typeID, "")
 	renderFront(r, theme, "vod/type", g.Map{
-		"title":   typeNameOr(typeInfo, "分类"),
-		"type":    typeInfo,
-		"types":   loadTypeListForMid(1),
-		"list":    list,
-		"vods":    list,
-		"page":    page,
-		"limit":   limit,
-		"total":   total,
-		"type_id": typeID,
-		"site":    siteMap(),
-		"theme":   themeMap(),
+		"title":      typeNameOr(typeInfo, "分类"),
+		"type":       typeInfo,
+		"types":      loadTypeListForMid(1),
+		"list":       list,
+		"vods":       list,
+		"page":       page,
+		"limit":      limit,
+		"total":      total,
+		"type_id":    typeID,
+		"pagination": buildPagination("/vod/type/"+fmt.Sprint(typeID), page, limit, int(total), nil),
+		"site":       siteMap(),
+		"theme":      themeMap(),
 	})
 }
 
@@ -868,6 +998,61 @@ func (c *FrontendController) Play(r *ghttp.Request) {
 }
 
 // Search.
+func buildPagination(base string, page, limit, total int, params map[string]string) template.HTML {
+	if limit <= 0 {
+		limit = 24
+	}
+	pages := (total + limit - 1) / limit
+	if pages <= 1 {
+		return ""
+	}
+	if page < 1 {
+		page = 1
+	}
+	if page > pages {
+		page = pages
+	}
+	build := func(p int) string {
+		q := url.Values{}
+		for k, v := range params {
+			if v != "" {
+				q.Set(k, v)
+			}
+		}
+		q.Set("page", fmt.Sprint(p))
+		return base + "?" + q.Encode()
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="page-nav" style="display:flex;gap:8px;justify-content:center;align-items:center;margin:24px 0;flex-wrap:wrap;">`)
+	if page > 1 {
+		b.WriteString(`<a class="page-link" href="` + build(page-1) + `" style="padding:6px 12px;border:1px solid #ddd;border-radius:6px;text-decoration:none;">上一页</a>`)
+	}
+	start := page - 2
+	if start < 1 {
+		start = 1
+	}
+	end := start + 4
+	if end > pages {
+		end = pages
+		start = end - 4
+		if start < 1 {
+			start = 1
+		}
+	}
+	for p := start; p <= end; p++ {
+		style := "padding:6px 12px;border:1px solid #ddd;border-radius:6px;text-decoration:none;"
+		if p == page {
+			style = "padding:6px 12px;border:1px solid #e50914;background:#e50914;color:#fff;border-radius:6px;text-decoration:none;"
+		}
+		b.WriteString(`<a class="page-link" href="` + build(p) + `" style="` + style + `">` + fmt.Sprint(p) + `</a>`)
+	}
+	if page < pages {
+		b.WriteString(`<a class="page-link" href="` + build(page+1) + `" style="padding:6px 12px;border:1px solid #ddd;border-radius:6px;text-decoration:none;">下一页</a>`)
+	}
+	b.WriteString(`</div>`)
+	return template.HTML(b.String())
+}
+
 func (c *FrontendController) Search(r *ghttp.Request) {
 	theme := frontTheme()
 	wd := strings.TrimSpace(r.Get("wd").String())
@@ -882,15 +1067,16 @@ func (c *FrontendController) Search(r *ghttp.Request) {
 	list := searchVod(wd, limit, (page-1)*limit)
 	total := countVod(0, wd)
 	renderFront(r, theme, "vod/search", g.Map{
-		"title": "搜索: " + wd,
-		"wd":    wd,
-		"list":  list,
-		"vods":  list,
-		"page":  page,
-		"limit": limit,
-		"total": total,
-		"site":  siteMap(),
-		"theme": themeMap(),
+		"title":      "搜索: " + wd,
+		"wd":         wd,
+		"list":       list,
+		"vods":       list,
+		"page":       page,
+		"limit":      limit,
+		"total":      total,
+		"pagination": buildPagination("/vod/search", page, limit, int(total), map[string]string{"wd": wd}),
+		"site":       siteMap(),
+		"theme":      themeMap(),
 	})
 }
 
