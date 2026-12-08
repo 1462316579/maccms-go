@@ -3521,6 +3521,12 @@ func timmingRows() []g.Map {
 		}
 		m := gconv.Map(row)
 		m["interval_text"] = timmingIntervalText(gconv.Int(m["interval"]))
+		rt := gconv.Int64(m["runtime"])
+		if rt > 0 {
+			m["runtime_text"] = time.Unix(rt, 0).Format("2006-01-02 15:04:05")
+		} else {
+			m["runtime_text"] = "---"
+		}
 		rows = append(rows, m)
 	}
 	return rows
@@ -3547,7 +3553,7 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 		}
 		info["interval_hour"] = sec / 3600
 		info["interval_minute"] = (sec % 3600) / 60
-		RenderAdminTpl(r, "admin/timming/info.html", g.Map{"info": info, "title": "自动任务"})
+		RenderAdminTpl(r, "admin/timming/info.html", g.Map{"info": info, "title": "定时任务"})
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -3565,7 +3571,7 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 	}
 	RenderAdminTpl(r, "admin/timming/index.html", g.Map{
 		"list":  timmingRows(),
-		"title": "自动任务",
+		"title": "定时任务",
 	})
 }
 
@@ -3645,7 +3651,10 @@ func (c *AdminController) TimmingField(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "缺少任务标识"})
 		return
 	}
-	status := gconv.Int(r.Get("value").String())
+	status := gconv.Int(r.Get("val").String())
+	if r.Get("value").String() != "" {
+		status = gconv.Int(r.Get("value").String())
+	}
 	if r.Get("status").String() != "" {
 		status = gconv.Int(r.Get("status").String())
 	}
