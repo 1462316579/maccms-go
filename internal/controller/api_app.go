@@ -1151,9 +1151,9 @@ func (c *AppApiController) Search(r *ghttp.Request) {
 			where = "(vod_name LIKE ? OR UPPER(vod_en) LIKE ? OR UPPER(vod_letter) = ?)"
 			args = []interface{}{like, upper + "%", upper}
 		} else {
-			// Support multi-letter first-letter/pinyin prefix search (e.g. "XJ").
-			where = "(vod_name LIKE ? OR UPPER(vod_en) LIKE ? OR UPPER(vod_letter) = ?)"
-			args = []interface{}{like, upper + "%", string(upper[0])}
+			// Support multi-letter first-letter/pinyin prefix search (e.g. "TSXK").
+			where = "(vod_name LIKE ? OR UPPER(vod_en) LIKE ? OR UPPER(vod_letter) LIKE ? OR UPPER(vod_letter) = ?)"
+			args = []interface{}{like, upper + "%", upper + "%", upper}
 		}
 	}
 

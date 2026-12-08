@@ -1,6 +1,9 @@
 package controller
 
 import (
+	"strings"
+
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/gconv"
@@ -302,15 +305,19 @@ func (c *ApiController) ApiSearch(r *ghttp.Request) {
 		if err == nil && db != nil {
 			cfg := config.GetInstance()
 			tableName := cfg.Database.Prefix + "vod"
+			like := "%" + wd + "%"
+			likeUpper := "%" + strings.ToUpper(wd) + "%"
+			whereSearch := func(m *gdb.Model) *gdb.Model {
+				return m.Where("("+
+					"vod_name LIKE ? OR vod_sub LIKE ? OR vod_actor LIKE ? OR vod_en LIKE ? OR vod_letter LIKE ? OR UPPER(vod_letter) LIKE ?"+
+					")", like, like, like, like, like, likeUpper)
+			}
 
-			count, _ := db.Model(tableName).
-				WhereLike("vod_name", "%"+wd+"%").
-				Count()
+			count, _ := whereSearch(db.Model(tableName)).Count()
 			data["total"] = count
 
 			offset := (page - 1) * limit
-			records, err := db.Model(tableName).
-				WhereLike("vod_name", "%"+wd+"%").
+			records, err := whereSearch(db.Model(tableName)).
 				OrderDesc("vod_hits").
 				Limit(limit).
 				Offset(offset).
