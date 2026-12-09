@@ -234,6 +234,7 @@ func (c *ArtController) Info(r *ghttp.Request) {
 				info["art_level"] = record["art_level"].Int()
 				info["art_lock"] = record["art_lock"].Int()
 				info["art_status"] = record["art_status"].Int()
+				info["type_id"] = record["type_id"].String()
 			}
 		}
 	}
@@ -247,7 +248,7 @@ func (c *ArtController) Info(r *ghttp.Request) {
 
 	RenderAdminTpl(r, "admin/art/info.html", g.Map{
 		"info":             info,
-		"type_tree":        getTypeTree(),
+		"type_tree":        GetTypeTreeByMid(2),
 		"art_chapter_list": chapters,
 		"artsource_list":   LoadConfigList("artsource"),
 	})
@@ -686,7 +687,6 @@ func buildBatchNextQuery(r *ghttp.Request, page, limit int) string {
 	}
 	return strings.Join(params, "&")
 }
-
 
 // AiSeoGenerate AI生成SEO标题/关键词/描述
 func (c *ArtController) AiSeoGenerate(r *ghttp.Request) {

@@ -104,6 +104,10 @@
                         <div class="layui-input-inline w500">
                             <input type="text" class="layui-input" value="{{.info.manga_remarks}}" placeholder="例如：更新至20话" name="manga_remarks">
                         </div>
+                        <label class="layui-form-label">{{lang "author"}}：</label>
+                        <div class="layui-input-inline ">
+                            <input type="text" class="layui-input" value="{{.info.manga_author}}" placeholder="" name="manga_author">
+                        </div>
                     </div>
 
                     <div class="layui-form-item">
@@ -288,10 +292,6 @@
                     </div>
 
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "author"}}：</label>
-                        <div class="layui-input-inline ">
-                            <input type="text" class="layui-input" value="{{.info.manga_author}}" placeholder="" name="manga_author">
-                        </div>
                         <label class="layui-form-label">{{lang "from"}}：</label>
                         <div class="layui-input-inline ">
                             <input type="text" class="layui-input" value="{{.info.manga_from}}" placeholder="" name="manga_from">

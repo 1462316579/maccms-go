@@ -279,6 +279,7 @@ func (c *MangaController) Info(r *ghttp.Request) {
 				info["manga_time"] = record["manga_time"].Int64()
 				info["manga_time_add"] = record["manga_time_add"].Int64()
 				info["manga_time_make"] = record["manga_time_make"].Int64()
+				info["type_id"] = record["type_id"].String()
 			}
 		}
 	}
@@ -289,7 +290,7 @@ func (c *MangaController) Info(r *ghttp.Request) {
 
 	RenderAdminTpl(r, "admin/manga/info.html", g.Map{
 		"info":               info,
-		"type_tree":          getMangaTypeTree(),
+		"type_tree":          GetTypeTreeByMid(12),
 		"param":              mangaParamMap(r),
 		"manga_chapter_list": mangaChapterList,
 		"mangasource_list":   mangaSourceConfigList,
@@ -690,7 +691,6 @@ func buildMangaBatchNextQuery(r *ghttp.Request, page, limit int) string {
 	}
 	return strings.Join(params, "&")
 }
-
 
 // AiSeoGenerate AI生成SEO标题/关键词/描述
 func (c *MangaController) AiSeoGenerate(r *ghttp.Request) {
