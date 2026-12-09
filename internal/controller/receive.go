@@ -36,6 +36,10 @@ func (c *ReceiveController) writeResp(r *ghttp.Request, code int, msg string) {
 }
 
 func postGet(r *ghttp.Request, key string) string {
+	v := strings.TrimSpace(r.Get(key).String())
+	if v != "" {
+		return v
+	}
 	return postGetFull(r, key)
 }
 
@@ -180,7 +184,7 @@ func (c *ReceiveController) receiveData(r *ghttp.Request, urlType string) {
 	if len(items) == 0 {
 		formValues := receiveFormValues(r)
 		item := g.Map{}
-		g.Log().Debugf(r.GetCtx(), "[Receive] form has %d fields", len(formValues))
+		g.Log().Debugf(r.GetCtx(), "[Receive] method=%s ct=%s form_fields=%d body_len=%d", r.Method, r.Header.Get("Content-Type"), len(formValues), len(r.GetBody()))
 		for k, vals := range formValues {
 			// Skip control keys that aren't data
 			if k == "pass" || k == "mmkey" || k == "data" || k == "mid" || k == "ac" {
@@ -188,6 +192,18 @@ func (c *ReceiveController) receiveData(r *ghttp.Request, urlType string) {
 			}
 			if len(vals) > 0 && vals[0] != "" {
 				item[k] = vals[0]
+			}
+		}
+		// Some clients send fields as query params or in non-standard bodies.
+		if len(item) == 0 {
+			for k, v := range r.GetRequestMap() {
+				if k == "pass" || k == "mmkey" || k == "data" || k == "mid" || k == "ac" {
+					continue
+				}
+				s := strings.TrimSpace(gconv.String(v))
+				if s != "" {
+					item[k] = v
+				}
 			}
 		}
 		g.Log().Debugf(r.GetCtx(), "[Receive] Parsed item with %d fields, name=%v", len(item), item["vod_name"])

@@ -832,3 +832,109 @@ func (c *TypeController) Move(r *ghttp.Request) {
 
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "转移成功"})
 }
+
+// Extend returns extend options for a selected type (used by admin vod/art/actor forms).
+// Request: POST/GET id=<type_id>
+// Response: {code:1,data:{class:[],area:[],lang:[],year:[],star:[],director:[],state:[],version:[]}}
+func (c *TypeController) Extend(r *ghttp.Request) {
+	id := r.Get("id").Int()
+	if id <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
+		return
+	}
+
+	// Resolve module table. Admin forms post only {id}; category IDs may exist in
+	// different module tables, so prefer explicit mid/tab, then referer hint, then search.
+	mids := make([]int, 0, 8)
+	if mid := typeMidFromRequest(r); mid > 0 {
+		mids = append(mids, mid)
+	}
+	ref := strings.ToLower(r.Header.Get("Referer"))
+	refHints := []struct {
+		key string
+		mid int
+	}{
+		{"/art/", 2}, {"/vod/", 1}, {"/drama/", 13}, {"/manga/", 12}, {"/actor/", 8}, {"/role/", 9}, {"/website/", 11},
+	}
+	for _, h := range refHints {
+		if strings.Contains(ref, h.key) {
+			exists := false
+			for _, m := range mids {
+				if m == h.mid {
+					exists = true
+					break
+				}
+			}
+			if !exists {
+				mids = append(mids, h.mid)
+			}
+		}
+	}
+	for _, m := range []int{1, 2, 13, 12, 8, 9, 11} {
+		exists := false
+		for _, x := range mids {
+			if x == m {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			mids = append(mids, m)
+		}
+	}
+
+	var record gdb.Record
+	for _, mid := range mids {
+		rec, _ := db.Model(typeTableByMid(mid)).Where("type_id", id).One()
+		if rec != nil && !rec.IsEmpty() {
+			record = rec
+			break
+		}
+	}
+	if record == nil || record.IsEmpty() {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "分类不存在"})
+		return
+	}
+	extend := typeParseExtend(gconv.String(record["type_extend"]))
+
+	split := func(v interface{}) []string {
+		s := strings.TrimSpace(gconv.String(v))
+		if s == "" {
+			return []string{}
+		}
+		// support comma/Chinese comma/newline
+		s = strings.ReplaceAll(s, "，", ",")
+		s = strings.ReplaceAll(s, "\r\n", ",")
+		s = strings.ReplaceAll(s, "\n", ",")
+		parts := strings.Split(s, ",")
+		out := make([]string, 0, len(parts))
+		seen := map[string]bool{}
+		for _, p := range parts {
+			p = strings.TrimSpace(p)
+			if p == "" || seen[p] {
+				continue
+			}
+			seen[p] = true
+			out = append(out, p)
+		}
+		return out
+	}
+
+	data := g.Map{
+		"class":    split(extend["class"]),
+		"area":     split(extend["area"]),
+		"lang":     split(extend["lang"]),
+		"year":     split(extend["year"]),
+		"star":     split(extend["star"]),
+		"director": split(extend["director"]),
+		"state":    split(extend["state"]),
+		"version":  split(extend["version"]),
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": data})
+}

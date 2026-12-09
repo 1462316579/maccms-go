@@ -453,6 +453,15 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl := controller.NewAdminController()
 							ctrl.ConfigUpload(r)
 						})
+						// 通用上传（页面/接口）
+						adminGroup.ALL("/upload/index", func(r *ghttp.Request) {
+							ctrl := controller.NewUploadController()
+							ctrl.Index(r)
+						})
+						adminGroup.ALL("/upload/upload", func(r *ghttp.Request) {
+							ctrl := controller.NewUploadController()
+							ctrl.Upload(r)
+						})
 						adminGroup.ALL("/system/configplay", func(r *ghttp.Request) {
 							ctrl := controller.NewAdminController()
 							ctrl.ConfigPlay(r)
@@ -912,6 +921,11 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						adminGroup.ALL("/type/move", func(r *ghttp.Request) {
 							ctrl := controller.NewTypeController()
 							ctrl.Move(r)
+						})
+
+						adminGroup.ALL("/type/extend", func(r *ghttp.Request) {
+							ctrl := controller.NewTypeController()
+							ctrl.Extend(r)
 						})
 
 						adminGroup.ALL("/vodauditrule/index", func(r *ghttp.Request) {
@@ -1396,7 +1410,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						tplConfigCtrl := controller.NewTplConfigController()
 						adminGroup.ALL("/tpl_config/theme", func(r *ghttp.Request) { tplConfigCtrl.Theme(r) })
 						adminGroup.ALL("/tpl_config/save", func(r *ghttp.Request) { tplConfigCtrl.Theme(r) })
-
 
 						// API 文档：Swagger UI 页面
 						adminGroup.ALL("/api_doc/index", func(r *ghttp.Request) {
