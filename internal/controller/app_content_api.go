@@ -160,9 +160,22 @@ func (c *AppApiController) NovelList(r *ghttp.Request) {
 	}
 
 	total, _ = model.Count()
-	records, err := model.
-		Fields("art_id", "art_name", "art_pic", "art_blurb", "art_author", "art_hits", "art_time", "art_status", "type_id", "art_level").
-		OrderDesc("art_time").
+	order := strings.ToLower(strings.TrimSpace(r.Get("order").String()))
+	if order == "" {
+		order = strings.ToLower(strings.TrimSpace(r.Get("sort").String()))
+	}
+	q := model.Fields("art_id", "art_name", "art_pic", "art_blurb", "art_author", "art_hits", "art_time", "art_status", "type_id", "art_level")
+	switch order {
+	case "rand", "random":
+		q = q.OrderRandom()
+	case "hits", "hits_desc":
+		q = q.OrderDesc("art_hits")
+	case "time", "time_desc", "":
+		q = q.OrderDesc("art_time")
+	default:
+		q = q.OrderDesc("art_time")
+	}
+	records, err := q.
 		Limit(limit).Offset((page - 1) * limit).
 		All()
 	if err == nil {
@@ -314,9 +327,22 @@ func (c *AppApiController) ComicList(r *ghttp.Request) {
 	}
 
 	total, _ = model.Count()
-	records, err := model.
-		Fields("manga_id", "manga_name", "manga_pic", "manga_blurb", "manga_author", "manga_hits", "manga_time", "manga_status", "type_id", "manga_remarks", "manga_level").
-		OrderDesc("manga_time").
+	order := strings.ToLower(strings.TrimSpace(r.Get("order").String()))
+	if order == "" {
+		order = strings.ToLower(strings.TrimSpace(r.Get("sort").String()))
+	}
+	q := model.Fields("manga_id", "manga_name", "manga_pic", "manga_blurb", "manga_author", "manga_hits", "manga_time", "manga_status", "type_id", "manga_remarks", "manga_level")
+	switch order {
+	case "rand", "random":
+		q = q.OrderRandom()
+	case "hits", "hits_desc":
+		q = q.OrderDesc("manga_hits")
+	case "time", "time_desc", "":
+		q = q.OrderDesc("manga_time")
+	default:
+		q = q.OrderDesc("manga_time")
+	}
+	records, err := q.
 		Limit(limit).Offset((page - 1) * limit).
 		All()
 	if err == nil {
@@ -595,7 +621,7 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 	adverts := make([]interface{}, 0)
 	if db, err := service.GetDB(); err == nil && db != nil {
 		now := time.Now().Unix()
-		records, queryErr := db.Model(config.GetInstance().Database.Prefix + "idsapp_advert").
+		records, queryErr := db.Model(config.GetInstance().Database.Prefix+"idsapp_advert").
 			Where("status", 1).
 			Where("(start_time = 0 OR start_time <= ?)", now).
 			Where("(end_time = 0 OR end_time >= ?)", now).
@@ -626,12 +652,12 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 		}
 	}
 	c.writeAppJSON(r, 1, "success", g.Map{
-		"config":            adSettings,
-		"list":              sdkList,
-		"adverts":           adverts,
-		"system_vpn_check":  strings.TrimSpace(settings["system_vpn_check"]) == "1",
-		"vpn_check":         strings.TrimSpace(settings["system_vpn_check"]) == "1",
-		"system_vod_parse":  strings.TrimSpace(settings["system_vod_parse"]) == "1",
+		"config":             adSettings,
+		"list":               sdkList,
+		"adverts":            adverts,
+		"system_vpn_check":   strings.TrimSpace(settings["system_vpn_check"]) == "1",
+		"vpn_check":          strings.TrimSpace(settings["system_vpn_check"]) == "1",
+		"system_vod_parse":   strings.TrimSpace(settings["system_vod_parse"]) == "1",
 		"system_drama_parse": strings.TrimSpace(settings["system_drama_parse"]) == "1",
 		"system_novel_parse": strings.TrimSpace(settings["system_novel_parse"]) == "1",
 		"system_manga_parse": strings.TrimSpace(settings["system_manga_parse"]) == "1",
@@ -750,7 +776,7 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 		}
 	}
 
-	_, err = db.Model(prefix+"idsapp_watch_reward_ad_logs").Data(g.Map{
+	_, err = db.Model(prefix + "idsapp_watch_reward_ad_logs").Data(g.Map{
 		"user_id":     userID,
 		"uuid":        transID,
 		"watch_date":  watchDate,
