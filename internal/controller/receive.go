@@ -2,7 +2,6 @@ package controller
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -209,7 +208,6 @@ func (c *ReceiveController) receiveData(r *ghttp.Request, urlType string) {
 		err := c.importItem(item, mid)
 		if err != nil {
 			g.Log().Errorf(r.GetCtx(), "[Receive] import FAILED mid=%s name=%v err=%v", mid, item["vod_name"], err)
-			fmt.Printf("[Receive] import FAILED mid=%s name=%v err=%v\n", mid, item["vod_name"], err)
 			failCount++
 		} else {
 			successCount++
@@ -219,12 +217,16 @@ func (c *ReceiveController) receiveData(r *ghttp.Request, urlType string) {
 	c.writeResp(r, 1, i18nInst.Tf("receive/result", successCount, failCount))
 }
 
-// truncateStr truncates a string to maxLen characters, adding "..." if truncated.
+// truncateStr truncates a string to maxLen runes (UTF-8 safe).
 func truncateStr(s string, maxLen int) string {
-	if maxLen <= 0 || len(s) <= maxLen {
+	if maxLen <= 0 {
 		return s
 	}
-	return s[:maxLen]
+	runes := []rune(s)
+	if len(runes) <= maxLen {
+		return s
+	}
+	return string(runes[:maxLen])
 }
 
 // normalizeUrl fixes common URL escaping issues that appear when external APIs
@@ -717,7 +719,6 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 		"vod_name":           name,
 		"vod_sub":            gconv.String(item["vod_sub"]),
 		"vod_en":             gconv.String(item["vod_en"]),
-		"vod_status":         gconv.Int(item["vod_status"]),
 		"vod_letter":         gconv.String(item["vod_letter"]),
 		"vod_color":          gconv.String(item["vod_color"]),
 		"vod_tag":            gconv.String(item["vod_tag"]),
@@ -725,7 +726,6 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 		"vod_pic":            gconv.String(item["vod_pic"]),
 		"vod_pic_slide":      gconv.String(item["vod_pic_slide"]),
 		"vod_pic_thumb":      gconv.String(item["vod_pic_thumb"]),
-		"vod_pic_original":   "",
 		"vod_pic_screenshot": gconv.String(item["vod_pic_screenshot"]),
 		"vod_actor":          gconv.String(item["vod_actor"]),
 		"vod_director":       gconv.String(item["vod_director"]),
@@ -788,29 +788,32 @@ func (c *ReceiveController) importVodData(db gdb.DB, cfg *config.Config, item ma
 		"vod_plot":           gconv.Int(item["vod_plot"]),
 		"vod_plot_name":      gconv.String(item["vod_plot_name"]),
 		"vod_plot_detail":    gconv.String(item["vod_plot_detail"]),
-		"vod_recycle_time":   0,
-		"vod_share_count":    0,
+	}
+	if receiveHasField(item, "vod_status") {
+		data["vod_status"] = gconv.Int(item["vod_status"])
+	}
+	if receiveHasField(item, "vod_pic_original") {
+		data["vod_pic_original"] = gconv.String(item["vod_pic_original"])
 	}
 
 	// type_id/type_id_1 已通过 resolveReceiveTypeID 解析
 
 	record, _ := db.Model(tableName).Where("vod_name", name).One()
 	if record == nil || record.IsEmpty() {
+		if !receiveHasField(item, "vod_status") {
+			data["vod_status"] = 1
+		}
+		data["vod_recycle_time"] = 0
+		data["vod_share_count"] = 0
 		data["vod_time"] = now
 		data["vod_time_add"] = now
 		data["vod_time_update"] = now
 		_, err := db.Model(tableName).Data(data).Insert()
-		if err != nil {
-			g.Log().Errorf(nil, "[Receive] Insert failed for %s: %v", name, err)
-		}
 		return err
 	}
 	// Update existing
 	data["vod_time_update"] = now
-	_, err := db.Model(tableName).Where("vod_name", name).Data(data).Update()
-	if err != nil {
-		g.Log().Errorf(nil, "[Receive] Update failed for %s: %v", name, err)
-	}
+	_, err := db.Model(tableName).Where("vod_name", name).Data(receiveNonEmpty(data)).Update()
 	return err
 }
 
@@ -853,7 +856,6 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		"vod_name":           name,
 		"vod_sub":            gconv.String(item["vod_sub"]),
 		"vod_en":             gconv.String(item["vod_en"]),
-		"vod_status":         gconv.Int(item["vod_status"]),
 		"vod_tag":            gconv.String(item["vod_tag"]),
 		"vod_class":          gconv.String(item["vod_class"]),
 		"vod_pic":            gconv.String(item["vod_pic"]),
@@ -863,8 +865,8 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		"vod_actor":          gconv.String(item["vod_actor"]),
 		"vod_director":       gconv.String(item["vod_director"]),
 		"vod_writer":         gconv.String(item["vod_writer"]),
-		"vod_blurb":          gconv.String(item["vod_blurb"]),
-		"vod_remarks":        gconv.String(item["vod_remarks"]),
+		"vod_blurb":          truncateStr(gconv.String(item["vod_blurb"]), 500),
+		"vod_remarks":        truncateStr(gconv.String(item["vod_remarks"]), 255),
 		"vod_pubdate":        gconv.String(item["vod_pubdate"]),
 		"vod_year":           gconv.String(item["vod_year"]),
 		"vod_area":           gconv.String(item["vod_area"]),
@@ -887,7 +889,7 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		"vod_score":          gconv.Float64(item["vod_score"]),
 		"vod_score_all":      gconv.Int(item["vod_score_all"]),
 		"vod_score_num":      gconv.Int(item["vod_score_num"]),
-		"vod_content":        gconv.String(item["vod_content"]),
+		"vod_content":        truncateStr(gconv.String(item["vod_content"]), 5000),
 		"vod_play_from":      playFrom,
 		"vod_play_server":    playServer,
 		"vod_play_note":      playNote,
@@ -905,6 +907,9 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		"vod_plot_name":      gconv.String(item["vod_plot_name"]),
 		"vod_plot_detail":    gconv.String(item["vod_plot_detail"]),
 	}
+	if receiveHasField(item, "vod_status") {
+		data["vod_status"] = gconv.Int(item["vod_status"])
+	}
 
 	// type_id/type_id_1 已通过 resolveReceiveTypeID 解析
 
@@ -912,6 +917,9 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 
 	record, _ := db.Model(tableName).Where("vod_name", name).One()
 	if record == nil || record.IsEmpty() {
+		if !receiveHasField(item, "vod_status") {
+			data["vod_status"] = 1
+		}
 		data["vod_time"] = now
 		data["vod_time_add"] = now
 		data["vod_time_update"] = now
@@ -924,11 +932,42 @@ func (c *ReceiveController) importDramaData(db gdb.DB, cfg *config.Config, item 
 		return err
 	}
 	data["vod_time_update"] = now
-	_, err := db.Model(tableName).Where("vod_name", name).Data(data).Update()
+	_, err := db.Model(tableName).Where("vod_name", name).Data(receiveNonEmpty(data)).Update()
 	return err
 }
 
 // importArtData imports a novel/article item to the art table.
+func receiveField(item map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		if val, ok := item[key]; ok {
+			str := strings.TrimSpace(gconv.String(val))
+			if str != "" {
+				return str
+			}
+		}
+	}
+	return ""
+}
+
+func receiveNonEmpty(data g.Map) g.Map {
+	filtered := g.Map{}
+	for k, v := range data {
+		if str, ok := v.(string); ok && strings.TrimSpace(str) == "" {
+			continue
+		}
+		filtered[k] = v
+	}
+	return filtered
+}
+
+func receiveHasField(item map[string]interface{}, keys ...string) bool {
+	for _, key := range keys {
+		if _, ok := item[key]; ok {
+			return true
+		}
+	}
+	return false
+}
 func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item map[string]interface{}, now int64) error {
 	tableName := cfg.Database.Prefix + "art"
 	title := gconv.String(item["vod_name"])
@@ -953,34 +992,60 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 		}
 	}
 
+	artPic := normalizeUrl(receiveField(item, "vod_pic", "art_pic", "vod_pic_thumb", "vod_pic_slide", "art_pic_thumb", "art_pic_slide", "image", "pic", "cover"))
+	artPicSlide := normalizeUrl(receiveField(item, "vod_pic_slide", "art_pic_slide"))
+	if artPicSlide == "" {
+		artPicSlide = artPic
+	}
+	artPicThumb := normalizeUrl(receiveField(item, "vod_pic_thumb", "art_pic_thumb"))
+	if artPicThumb == "" {
+		artPicThumb = artPic
+	}
+	artPicScreenshot := normalizeUrl(receiveField(item, "vod_pic_screenshot", "art_pic_screenshot", "vod_screenshot", "art_screenshot", "screenshot"))
+
+	artBlurb := receiveField(item, "vod_blurb", "art_blurb", "vod_content", "art_content", "vod_remarks", "description", "intro", "book_intro", "art_intro")
+	artContent := receiveField(item, "vod_content", "art_content", "vod_blurb", "art_blurb", "vod_remarks", "description", "intro", "book_intro", "art_intro")
+	artAuthor := receiveField(item, "vod_director", "vod_actor", "art_author", "author", "art_director", "vod_artist", "artist", "vod_author")
+	artTag := receiveField(item, "vod_tag", "art_tag", "vod_class", "art_class", "type_name", "vod_type")
+	artClass := receiveField(item, "vod_class", "art_class", "vod_tag", "art_tag")
+	artRemarks := receiveField(item, "vod_remarks", "art_remarks", "vod_sub", "art_sub", "vod_note", "art_note")
+	artSub := receiveField(item, "vod_sub", "art_sub", "vod_remarks", "art_remarks")
+	artNote := receiveField(item, "vod_note", "art_note", "vod_remarks", "art_remarks")
+	artEn := receiveField(item, "vod_en", "art_en")
+	artFrom := receiveField(item, "art_from", "vod_from", "source", "source_name", "vod_play_from")
+
 	typeID, typeID1 := resolveReceiveTypeID(db, "2", item)
 	data := g.Map{
-		"type_id":          typeID,
-		"type_id_1":        typeID1,
-		"art_name":         title,
-		"art_title":        title,
-		"art_note":         "",
-		"art_sub":          gconv.String(item["vod_sub"]),
-		"art_en":           gconv.String(item["vod_en"]),
-		"art_tag":          gconv.String(item["vod_tag"]),
-		"art_remarks":      gconv.String(item["vod_remarks"]),
-		"art_pic":          gconv.String(item["vod_pic"]),
-		"art_pic_slide":    gconv.String(item["vod_pic_slide"]),
-		"art_pic_thumb":    gconv.String(item["vod_pic_thumb"]),
-		"art_content":      gconv.String(item["vod_content"]),
-		"art_author":       gconv.String(item["vod_director"]),
-		"art_chapter_from": chapterFrom,
-		"art_chapter_url":  chapterUrl,
-		"art_chapter_note": chapterNote,
-		"art_play_from":    chapterFrom,
-		"art_play_url":     chapterUrl,
-		"art_play_server":  "",
-		"art_play_note":    chapterNote,
-		"art_status":       1,
-		"art_level":        gconv.Int(item["vod_level"]),
-		"art_points":       gconv.Int(item["vod_points"]),
-		"art_hits":         gconv.Int(item["vod_hits"]),
-		"art_score":        gconv.Float64(item["vod_score"]),
+		"type_id":            typeID,
+		"type_id_1":          typeID1,
+		"art_name":           title,
+		"art_title":          title,
+		"art_note":           artNote,
+		"art_sub":            artSub,
+		"art_en":             artEn,
+		"art_tag":            artTag,
+		"art_class":          artClass,
+		"art_remarks":        artRemarks,
+		"art_pic":            artPic,
+		"art_pic_slide":      artPicSlide,
+		"art_pic_thumb":      artPicThumb,
+		"art_pic_screenshot": artPicScreenshot,
+		"art_blurb":          artBlurb,
+		"art_content":        artContent,
+		"art_author":         artAuthor,
+		"art_from":           artFrom,
+		"art_chapter_from":   chapterFrom,
+		"art_chapter_url":    chapterUrl,
+		"art_chapter_note":   chapterNote,
+		"art_play_from":      chapterFrom,
+		"art_play_url":       chapterUrl,
+		"art_play_server":    "",
+		"art_play_note":      chapterNote,
+		"art_status":         1,
+		"art_level":          gconv.Int(item["vod_level"]),
+		"art_points":         gconv.Int(item["vod_points"]),
+		"art_hits":           gconv.Int(item["vod_hits"]),
+		"art_score":          gconv.Float64(item["vod_score"]),
 	}
 
 	// type_id/type_id_1 已通过 resolveReceiveTypeID 解析
@@ -997,7 +1062,7 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 		return err
 	}
 	data["art_time_update"] = now
-	_, err := db.Model(tableName).Where("art_id", record["art_id"]).Data(data).Update()
+	_, err := db.Model(tableName).Where("art_id", record["art_id"]).Data(receiveNonEmpty(data)).Update()
 	return err
 }
 
