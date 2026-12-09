@@ -159,7 +159,7 @@ func (c *MallGoodsController) Info(r *ghttp.Request) {
 		}
 	} else {
 		info = g.Map{
-			"mall_goods_type":    "vip",
+			"mall_goods_type":    "points",
 			"mall_goods_status":  "1",
 			"mall_goods_ext_arr": g.Map{},
 		}

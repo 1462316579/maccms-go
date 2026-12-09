@@ -1070,7 +1070,7 @@ func (c *PaymentController) Return(r *ghttp.Request) {
 
 // GetMemberInfo GET /api/v1/user/member — APP 会员页数据。
 //
-// 会员套餐只从后台“积分商城/会员商品”(mac_mall_goods, type=vip) 读取；
+// 会员套餐只从后台“会员套餐”(mac_mall_goods, type=points/vip兼容) 读取；
 // 后台没有配置时返回空列表，APP 不展示任何写死的会员套餐。
 func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 	levels := make([]g.Map, 0)
@@ -1087,7 +1087,7 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 		}
 
 		records, _ := db.Model(prefix+"mall_goods").
-			Where("mall_goods_type", "vip").
+			WhereIn("mall_goods_type", []string{"points", "vip"}).
 			Where("mall_goods_status", 1).
 			OrderAsc("mall_goods_sort").
 			OrderDesc("mall_goods_id").
@@ -1102,11 +1102,13 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 			if groupID <= 0 || days <= 0 {
 				continue
 			}
+			points := record["mall_goods_points"].Int()
+			// 兼容旧VIP金额套餐：若没有积分价但有金额价，则不作为“金额套餐”展示金额，仅在有积分时展示积分
 			levels = append(levels, g.Map{
 				"goods_id":   record["mall_goods_id"].Int(),
 				"name":       record["mall_goods_name"].String(),
-				"points":     record["mall_goods_points"].Int(),
-				"price":      gconv.String(ext["price"]),
+				"points":     points,
+				"price":      "",
 				"group_id":   groupID,
 				"group_name": groupNames[groupID],
 				"days":       days,
@@ -1137,7 +1139,7 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 		cfg := config.GetInstance()
 		prefix := cfg.Database.Prefix
 		records, _ := db.Model(prefix+"mall_goods").
-			Where("mall_goods_type", "points").
+			WhereIn("mall_goods_type", []string{"points", "vip"}).
 			Where("mall_goods_status", 1).
 			OrderAsc("mall_goods_sort").
 			OrderDesc("mall_goods_id").

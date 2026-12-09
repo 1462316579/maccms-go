@@ -11,8 +11,7 @@
         <div class="layui-form-item">
             <label class="layui-form-label">{{lang "mall/goods_type"}}：</label>
             <div class="layui-input-block">
-                <input type="radio" name="mall_goods_type" value="vip" title="VIP套餐" {{if or (eq .info.mall_goods_type "vip") (eq .info.mall_goods_type "")}}checked{{end}} lay-filter="goodsType">
-                <input type="radio" name="mall_goods_type" value="points" title="积分套餐" {{if eq .info.mall_goods_type "points"}}checked{{end}} lay-filter="goodsType">
+                <input type="radio" name="mall_goods_type" value="points" title="会员套餐" {{if or (eq .info.mall_goods_type "points") (or (eq .info.mall_goods_type "vip") (eq .info.mall_goods_type ""))}}checked{{end}} lay-filter="goodsType">
             </div>
         </div>
         <div class="layui-form-item points-price-box">
@@ -80,18 +79,13 @@
 layui.use(['form'], function(){
     var form = layui.form, $ = layui.jquery;
     function showType(type){
-        type = type || 'vip';
+        type = type || 'points';
         $('.type-box').hide();
         $('.type-' + type).show();
-        if (type === 'vip') {
-            $('.money-price-box').show();
-            $('.points-price-box').hide();
-        } else {
-            $('.money-price-box').hide();
-            $('.points-price-box').show();
-        }
+        $('.money-price-box').hide();
+        $('.points-price-box').show();
     }
-    showType($('input[name="mall_goods_type"]:checked').val() || 'vip');
+    showType($('input[name="mall_goods_type"]:checked').val() || 'points');
     form.on('radio(goodsType)', function(data){
         showType(data.value);
     });
