@@ -51,9 +51,9 @@
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "mall_goods_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "mall_goods_id"}}</td>
                 <td>{{$vo.mall_goods_name}}</td>
-                <td>{{if eq $vo.mall_goods_type "points"}}会员套餐{{else if eq $vo.mall_goods_type "vip"}}VIP套餐{{else}}{{$vo.mall_goods_type}}{{end}}</td>
+                <td>{{if or (eq $vo.mall_goods_type "points") (eq $vo.mall_goods_type "vip")}}会员套餐{{else}}{{$vo.mall_goods_type}}{{end}}</td>
                 <td>{{index $vo "mall_goods_points"}}</td>
-                <td>-</td>
+                <td>{{$vo.mall_goods_price}}</td>
                 <td>{{index $vo "mall_goods_sort"}}</td>
                 <td><input type="checkbox" name="status" {{if eq (toint (index $vo "mall_goods_status")) 1}}checked {{end}} value="{{index $vo "mall_goods_status"}}" lay-skin="switch" lay-filter="switchStatus" lay-text="{{lang "open"}}|{{lang "close"}}" data-href="{{url "field"}}?id={{index $vo "mall_goods_id"}}&field=mall_goods_status&val={{if eq (toint (index $vo "mall_goods_status")) 1}}0{{else}}1{{end}}"></td>
                 <td>{{$vo.mall_goods_time}}</td>

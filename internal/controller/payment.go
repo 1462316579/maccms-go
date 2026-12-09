@@ -902,6 +902,50 @@ func notifyOrder(orderCode, payType string, amount float64) error {
 		}
 		uid := gconv.Int(order["user_id"])
 		points := gconv.Int(order["order_points"])
+		remarks := order["order_remarks"].String()
+
+		// 商城会员套餐金额购买：订单备注格式 mall_goods:{id}:{name}
+		if strings.HasPrefix(strings.TrimSpace(remarks), "mall_goods:") {
+			parts := strings.SplitN(strings.TrimPrefix(strings.TrimSpace(remarks), "mall_goods:"), ":", 2)
+			goodsID := 0
+			if len(parts) > 0 {
+				goodsID = gconv.Int(parts[0])
+			}
+			goods, _ := tx.Model(prefix+"mall_goods").Where("mall_goods_id", goodsID).Where("mall_goods_status", 1).One()
+			if goods != nil {
+				ext := g.Map{}
+				if raw := goods["mall_goods_ext"].String(); raw != "" {
+					_ = json.Unmarshal([]byte(raw), &ext)
+				}
+				groupID := gconv.Int(ext["group_id"])
+				days := gconv.Int(ext["days"])
+				if groupID > 0 && days > 0 {
+					user, _ := tx.Model(prefix+"user").Where("user_id", uid).One()
+					end := int64(0)
+					if user != nil {
+						end = gconv.Int64(user["user_end_time"])
+					}
+					now := time.Now().Unix()
+					if end < now {
+						end = now
+					}
+					end = end + int64(days)*86400
+					if _, err = tx.Model(prefix+"user").Where("user_id", uid).Data(g.Map{"group_id": groupID, "user_end_time": end}).Update(); err != nil {
+						return err
+					}
+				}
+				// 可选：金额套餐附带赠送积分（如果商品配置了积分）
+				bonus := gconv.Int(goods["mall_goods_points"])
+				if bonus > 0 {
+					points = bonus
+				} else {
+					points = 0
+				}
+			} else {
+				points = 0
+			}
+		}
+
 		if points > 0 {
 			if _, err = tx.Model(prefix+"user").
 				Data(g.Map{"user_points": gdb.Raw("user_points+" + strconv.Itoa(points))}).
@@ -918,8 +962,8 @@ func notifyOrder(orderCode, payType string, amount float64) error {
 				return err
 			}
 		}
-		if strings.Contains(order["order_remarks"].String(), "member_upgrade") {
-			if err := applyMemberUpgrade(ctx, tx, prefix, uid, orderCode, order["order_remarks"].String()); err != nil {
+		if strings.Contains(remarks, "member_upgrade") {
+			if err := applyMemberUpgrade(ctx, tx, prefix, uid, orderCode, remarks); err != nil {
 				return err
 			}
 		}
@@ -1103,12 +1147,12 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 				continue
 			}
 			points := record["mall_goods_points"].Int()
-			// 兼容旧VIP金额套餐：若没有积分价但有金额价，则不作为“金额套餐”展示金额，仅在有积分时展示积分
+			price := gconv.String(ext["price"])
 			levels = append(levels, g.Map{
 				"goods_id":   record["mall_goods_id"].Int(),
 				"name":       record["mall_goods_name"].String(),
 				"points":     points,
-				"price":      "",
+				"price":      price,
 				"group_id":   groupID,
 				"group_name": groupNames[groupID],
 				"days":       days,
@@ -1158,10 +1202,6 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 				"group_id":   gconv.Int(ext["group_id"]),
 				"group_name": groupNames[gconv.Int(ext["group_id"])],
 				"days":       gconv.Int(ext["days"]),
-			}
-			// 按类型隐藏不需要展示的价格字段（前端可据 type/字段判断）
-			if record["mall_goods_type"].String() == "points" {
-				item["price"] = ""
 			}
 			goods = append(goods, item)
 		}

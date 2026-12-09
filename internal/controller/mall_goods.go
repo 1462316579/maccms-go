@@ -203,13 +203,8 @@ func (c *MallGoodsController) save(r *ghttp.Request) {
 	}
 	pointsPrice := r.Get("mall_goods_points").Int()
 	switch typ {
-	case "vip":
+	case "vip", "points":
 		ext["price"] = price
-		ext["group_id"] = r.Get("vip_group_id").Int()
-		ext["days"] = r.Get("vip_days").Int()
-		pointsPrice = 0 // VIP套餐不显示/不使用积分价格
-	case "points":
-		ext["price"] = "0"
 		ext["group_id"] = r.Get("vip_group_id").Int()
 		ext["days"] = r.Get("vip_days").Int()
 		// 积分套餐可额外发放积分（复用 points 字段可选）
