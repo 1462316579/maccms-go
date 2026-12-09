@@ -7,9 +7,8 @@
                 <div class="layui-input-inline w150">
                     <select name="type">
                         <option value="">{{lang "mall/goods_type"}}</option>
-                        <option value="vip" {{if eq (index .param "type") "vip"}}selected {{end}}>{{lang "mall/type_vip"}}</option>
-                        <option value="card" {{if eq (index .param "type") "card"}}selected {{end}}>{{lang "mall/type_card"}}</option>
-                        <option value="download_quota" {{if eq (index .param "type") "download_quota"}}selected {{end}}>{{lang "mall/type_download_quota"}}</option>
+                        <option value="vip" {{if eq (index .param "type") "vip"}}selected {{end}}>VIP套餐</option>
+                        <option value="points" {{if eq (index .param "type") "points"}}selected {{end}}>积分套餐</option>
                     </select>
                 </div>
                 <div class="layui-input-inline w150">
@@ -41,6 +40,7 @@
                 <th>{{lang "mall/goods_name"}}</th>
                 <th width="130">{{lang "mall/goods_type"}}</th>
                 <th width="90">{{lang "points"}}</th>
+                <th width="100">金额</th>
                 <th width="80">{{lang "sort"}}</th>
                 <th width="90">{{lang "status"}}</th>
                 <th width="150">{{lang "time"}}</th>
@@ -52,14 +52,15 @@
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "mall_goods_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "mall_goods_id"}}</td>
                 <td>{{$vo.mall_goods_name}}</td>
-                <td>{{$vo.mall_goods_type}}</td>
-                <td>{{index $vo "mall_goods_points"}}</td>
+                <td>{{if eq $vo.mall_goods_type "vip"}}VIP套餐{{else if eq $vo.mall_goods_type "points"}}积分套餐{{else}}{{$vo.mall_goods_type}}{{end}}</td>
+                <td>{{if eq $vo.mall_goods_type "vip"}}-{{else}}{{index $vo "mall_goods_points"}}{{end}}</td>
+                <td>{{if eq $vo.mall_goods_type "points"}}-{{else}}{{$vo.mall_goods_price}}{{end}}</td>
                 <td>{{index $vo "mall_goods_sort"}}</td>
-                <td><input type="checkbox" name="status" {{if eq (toint (index $vo "mall_goods_status")) 1}}checked {{end}} value="{{index $vo "mall_goods_status"}}" lay-skin="switch" lay-filter="switchStatus" lay-text="{{lang "open"}}|{{lang "close"}}" data-href=""></td>
+                <td><input type="checkbox" name="status" {{if eq (toint (index $vo "mall_goods_status")) 1}}checked {{end}} value="{{index $vo "mall_goods_status"}}" lay-skin="switch" lay-filter="switchStatus" lay-text="{{lang "open"}}|{{lang "close"}}" data-href="{{url "field"}}?id={{index $vo "mall_goods_id"}}&field=mall_goods_status&val={{if eq (toint (index $vo "mall_goods_status")) 1}}0{{else}}1{{end}}"></td>
                 <td>{{$vo.mall_goods_time}}</td>
                 <td>
-                    <a class="layui-badge-rim j-iframe" data-href="" data-width="720px" data-height="620px" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
-                    <a class="layui-badge-rim j-tr-del" data-href="" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "info"}}?mall_goods_id={{index $vo "mall_goods_id"}}" data-width="720px" data-height="620px" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids[]={{index $vo "mall_goods_id"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
                 </td>
             </tr>
             {{end}}

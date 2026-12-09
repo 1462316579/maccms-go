@@ -1137,7 +1137,7 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 		cfg := config.GetInstance()
 		prefix := cfg.Database.Prefix
 		records, _ := db.Model(prefix+"mall_goods").
-			WhereIn("mall_goods_type", []string{"points", "money"}).
+			Where("mall_goods_type", "points").
 			Where("mall_goods_status", 1).
 			OrderAsc("mall_goods_sort").
 			OrderDesc("mall_goods_id").
@@ -1147,13 +1147,21 @@ func (c *AppApiController) GetMemberInfo(r *ghttp.Request) {
 			if raw := record["mall_goods_ext"].String(); raw != "" {
 				_ = json.Unmarshal([]byte(raw), &ext)
 			}
-			goods = append(goods, g.Map{
-				"goods_id": record["mall_goods_id"].Int(),
-				"name":     record["mall_goods_name"].String(),
-				"type":     record["mall_goods_type"].String(),
-				"points":   record["mall_goods_points"].Int(),
-				"price":    gconv.String(ext["price"]),
-			})
+			item := g.Map{
+				"goods_id":   record["mall_goods_id"].Int(),
+				"name":       record["mall_goods_name"].String(),
+				"type":       record["mall_goods_type"].String(),
+				"points":     record["mall_goods_points"].Int(),
+				"price":      gconv.String(ext["price"]),
+				"group_id":   gconv.Int(ext["group_id"]),
+				"group_name": groupNames[gconv.Int(ext["group_id"])],
+				"days":       gconv.Int(ext["days"]),
+			}
+			// 按类型隐藏不需要展示的价格字段（前端可据 type/字段判断）
+			if record["mall_goods_type"].String() == "points" {
+				item["price"] = ""
+			}
+			goods = append(goods, item)
 		}
 	}
 
@@ -1221,12 +1229,12 @@ func (c *AppApiController) RedeemCard(r *ghttp.Request) {
 	if points > 0 {
 		_, _ = db.Model(prefix+"user").Where("user_id", uid).Increment("user_points", points)
 		// 记录积分日志（尽量兼容）
-		_, _ = db.Model(prefix+"plog").Data(g.Map{
-			"user_id":       uid,
-			"plog_type":     1,
-			"plog_points":   points,
-			"plog_time":     now,
-			"plog_remarks":  "充值卡兑换",
+		_, _ = db.Model(prefix + "plog").Data(g.Map{
+			"user_id":      uid,
+			"plog_type":    1,
+			"plog_points":  points,
+			"plog_time":    now,
+			"plog_remarks": "充值卡兑换",
 		}).Insert()
 	}
 	c.writeAppJSON(r, 1, "兑换成功", g.Map{"points": points})
@@ -1278,13 +1286,13 @@ func (c *AppApiController) MallBuy(r *ghttp.Request) {
 		}
 		// 复用现有支付下单接口逻辑：创建订单
 		orderCode := fmt.Sprintf("MALL%d%d", time.Now().UnixNano(), uid)
-		_, err = db.Model(prefix+"order").Data(g.Map{
-			"user_id":      uid,
-			"order_code":   orderCode,
-			"order_price":  moneyPrice,
-			"order_status": 0,
-			"order_time":   time.Now().Unix(),
-			"order_points": 0,
+		_, err = db.Model(prefix + "order").Data(g.Map{
+			"user_id":       uid,
+			"order_code":    orderCode,
+			"order_price":   moneyPrice,
+			"order_status":  0,
+			"order_time":    time.Now().Unix(),
+			"order_points":  0,
 			"order_remarks": fmt.Sprintf("mall_goods:%d:%s", goodsID, record["mall_goods_name"].String()),
 		}).Insert()
 		if err != nil {
@@ -1329,6 +1337,17 @@ func (c *AppApiController) MallBuy(r *ghttp.Request) {
 			_, _ = db.Model(prefix+"user").Where("user_id", uid).Data(g.Map{"group_id": groupID, "user_end_time": end}).Update()
 		}
 	case "points":
+		// 积分套餐：可配置会员组/VIP天数（用于积分兑换会员时长）
+		groupID := gconv.Int(ext["group_id"])
+		days := gconv.Int(ext["days"])
+		if groupID > 0 && days > 0 {
+			end := user["user_end_time"].Int64()
+			if end < now {
+				end = now
+			}
+			end = end + int64(days)*86400
+			_, _ = db.Model(prefix+"user").Where("user_id", uid).Data(g.Map{"group_id": groupID, "user_end_time": end}).Update()
+		}
 		add := gconv.Int(ext["add_points"])
 		if add <= 0 {
 			add = gconv.Int(ext["points"])
@@ -1339,7 +1358,7 @@ func (c *AppApiController) MallBuy(r *ghttp.Request) {
 	case "money":
 		// 金额商品用积分购买时无额外发放逻辑（可按需扩展）
 	}
-	_, _ = db.Model(prefix+"plog").Data(g.Map{
+	_, _ = db.Model(prefix + "plog").Data(g.Map{
 		"user_id":      uid,
 		"plog_type":    2,
 		"plog_points":  -pointsPrice,

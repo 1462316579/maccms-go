@@ -354,7 +354,7 @@ var MenuItems = []map[string]interface{}{
 			{"show": 1, "name": "充值卡", "controller": "card", "action": "index"},
 			{"show": 0, "name": "--充值卡信息维护", "controller": "card", "action": "info"},
 			{"show": 0, "name": "--充值卡删除", "controller": "card", "action": "del"},
-			{"show": 1, "name": "积分商城", "controller": "mall_goods", "action": "index"},
+			{"show": 1, "name": "会员套餐", "controller": "mall_goods", "action": "index"},
 			{"show": 0, "name": "--添加", "controller": "mall_goods", "action": "info"},
 			{"show": 0, "name": "--删除", "controller": "mall_goods", "action": "del"},
 			{"show": 0, "name": "--状态", "controller": "mall_goods", "action": "field"},

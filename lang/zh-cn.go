@@ -4073,7 +4073,7 @@ var ZhCnMap = map[string]string{
 	"make_all":                                                    "生成全部",
 	"make_page":                                                   "生成页面",
 	"male":                                                        "男",
-	"mall/admin_title":                                            "积分商城商品",
+	"mall/admin_title":                                            "会员套餐商品",
 	"mall/card_config_invalid":                                    "卡密商品配置不正确",
 	"mall/card_mode":                                              "卡密模式",
 	"mall/card_mode_assign":                                       "分配已有卡密",

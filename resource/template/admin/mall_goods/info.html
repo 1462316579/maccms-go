@@ -12,22 +12,21 @@
             <label class="layui-form-label">{{lang "mall/goods_type"}}：</label>
             <div class="layui-input-block">
                 <input type="radio" name="mall_goods_type" value="vip" title="VIP套餐" {{if or (eq .info.mall_goods_type "vip") (eq .info.mall_goods_type "")}}checked{{end}} lay-filter="goodsType">
-                <input type="radio" name="mall_goods_type" value="points" title="积分商品" {{if eq .info.mall_goods_type "points"}}checked{{end}} lay-filter="goodsType">
-                <input type="radio" name="mall_goods_type" value="money" title="金额商品" {{if eq .info.mall_goods_type "money"}}checked{{end}} lay-filter="goodsType">
+                <input type="radio" name="mall_goods_type" value="points" title="积分套餐" {{if eq .info.mall_goods_type "points"}}checked{{end}} lay-filter="goodsType">
             </div>
         </div>
-        <div class="layui-form-item">
+        <div class="layui-form-item points-price-box">
             <label class="layui-form-label">积分价格：</label>
             <div class="layui-input-block">
                 <input type="number" min="0" class="layui-input" value="{{.info.mall_goods_points}}" name="mall_goods_points">
-                <div class="layui-form-mid layui-word-aux">支持积分购买时填写（0 表示不支持积分）</div>
+                <div class="layui-form-mid layui-word-aux">积分套餐购买所需积分</div>
             </div>
         </div>
-        <div class="layui-form-item">
+        <div class="layui-form-item money-price-box">
             <label class="layui-form-label">金额价格：</label>
             <div class="layui-input-block">
                 <input type="number" min="0" step="0.01" class="layui-input" value="{{.info.mall_goods_ext_arr.price}}" name="price">
-                <div class="layui-form-mid layui-word-aux">支持金额购买时填写（0 表示不支持金额）</div>
+                <div class="layui-form-mid layui-word-aux">VIP套餐金额购买价格（元）</div>
             </div>
         </div>
         <div class="layui-form-item">
@@ -44,7 +43,7 @@
             </div>
         </div>
 
-        <div class="type-box type-vip">
+        <div class="type-box type-vip type-points">
             <div class="layui-form-item">
                 <label class="layui-form-label">{{lang "mall/vip_group"}}：</label>
                 <div class="layui-input-block">
@@ -52,7 +51,7 @@
                         <option value="0">{{lang "select"}}</option>
                         {{range $vo := .group_list}}
                         {{if ge (toint $vo.group_id) 3}}
-                        <option value="{{index $vo "group_id"}}" {{if eq (index (index .info "mall_goods_ext_arr") "group_id") (index $vo "group_id")}}selected{{end}}>{{index $vo "group_name"}}</option>
+                        <option value="{{index $vo "group_id"}}" {{if eq (index (index $.info "mall_goods_ext_arr") "group_id") (index $vo "group_id")}}selected{{end}}>{{index $vo "group_name"}}</option>
                         {{end}}
                         {{end}}
                     </select>
@@ -81,8 +80,16 @@
 layui.use(['form'], function(){
     var form = layui.form, $ = layui.jquery;
     function showType(type){
+        type = type || 'vip';
         $('.type-box').hide();
         $('.type-' + type).show();
+        if (type === 'vip') {
+            $('.money-price-box').show();
+            $('.points-price-box').hide();
+        } else {
+            $('.money-price-box').hide();
+            $('.points-price-box').show();
+        }
     }
     showType($('input[name="mall_goods_type"]:checked').val() || 'vip');
     form.on('radio(goodsType)', function(data){
