@@ -1,29 +1,42 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.title}}</title>
-<style>html,body{width:100%;height:100%;margin:0;padding:0;background:#000;overflow:hidden}#mac-player{width:100%;height:100%;position:relative}video,iframe{width:100%;height:100%;border:0;background:#000}</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+  <title>{{.title}}</title>
+  <style>
+    html,body{margin:0;height:100%;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+    .wrap{position:fixed;inset:0;display:flex;flex-direction:column;background:#000}
+    .player{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000}
+    video,iframe{width:100%;height:100%;border:0;background:#000}
+    .tip{position:absolute;left:12px;top:12px;z-index:2;padding:6px 10px;background:rgba(0,0,0,.45);border-radius:8px;font-size:12px}
+    .msg{padding:24px;text-align:center;color:#ddd;line-height:1.8}
+    .msg a{color:#7cc7ff}
+  </style>
 </head>
 <body>
-<div id="mac-player"
-  data-url="{{.url}}"
-  data-from="{{.from}}"
-  data-parse="{{.parse}}"
-  data-ps="{{.ps}}"
-  data-parse-api="{{.parse_api}}"
-  data-poster="{{.poster}}"
-  data-title="{{.title}}">
-  <video id="mac-video" controls preload="auto" playsinline style="display:none"></video>
-  <iframe id="mac-iframe" allowfullscreen scrolling="no" style="display:none"></iframe>
-  <div id="mac-msg" style="position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px">加载中...</div>
-  <div id="mac-mode" style="position:absolute;right:10px;top:10px;z-index:99;display:flex;gap:6px">
-    <button type="button" data-mode="parse" style="padding:4px 10px;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.45);color:#fff;border-radius:4px;cursor:pointer">解析</button>
-    <button type="button" data-mode="sniff" style="padding:4px 10px;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.45);color:#fff;border-radius:4px;cursor:pointer">嗅探</button>
+<div class="wrap">
+  <div class="tip">{{if .title}}{{.title}}{{else}}播放器{{end}}</div>
+  <div class="player">
+    {{if .url}}
+      <video id="v" controls autoplay playsinline webkit-playsinline preload="metadata" poster="{{.poster}}" src="{{.url}}"></video>
+    {{else}}
+      <div class="msg">暂无可播放地址</div>
+    {{end}}
   </div>
 </div>
-<script src="/static/player/dplayer/hls.min.js"></script>
-<script src="{{themeAsset "js/mac-player.js"}}"></script>
+<script>
+(function(){
+  var v=document.getElementById('v');
+  if(!v) return;
+  v.addEventListener('error', function(){
+    var box=document.querySelector('.player');
+    var url={{printf "%q" .url}};
+    if(box){
+      box.innerHTML='<div class="msg">当前地址无法直接播放。<br><a href="'+url+'" target="_blank" rel="noopener">点击打开原始地址</a></div>';
+    }
+  });
+})();
+</script>
 </body>
 </html>

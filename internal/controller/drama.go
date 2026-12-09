@@ -472,9 +472,15 @@ func (c *DramaController) Save(r *ghttp.Request) {
 		"type_id":          r.Get("type_id").Int(),
 		"type_id_1":        r.Get("type_id_1").Int(),
 		"group_id":         r.Get("group_id").Int(),
-		"vod_status":       r.Get("vod_status").Int(),
 		"vod_audit_remark": r.Get("vod_audit_remark").String(),
 		"vod_publish_time": r.Get("vod_publish_time").Int64(),
+	}
+	post := r.GetMap()
+	if _, ok := post["vod_status"]; ok {
+		data["vod_status"] = r.Get("vod_status").Int()
+	}
+	if _, ok := post["vod_lock"]; ok {
+		data["vod_lock"] = r.Get("vod_lock").Int()
 	}
 
 	if data["vod_name"].(string) == "" {
@@ -553,8 +559,19 @@ func (c *DramaController) Field(r *ghttp.Request) {
 	col := r.Get("col").String()
 	val := r.Get("val").String()
 	ids := r.Get("ids").Strings()
-	if len(ids) == 0 { ids = r.Get("ids[]").Strings() }
-	if len(ids) == 0 { if raw := strings.TrimSpace(r.Get("ids").String()); raw != "" { for _,p := range strings.Split(raw, ",") { p=strings.TrimSpace(p); if p!="" { ids=append(ids,p) } } } }
+	if len(ids) == 0 {
+		ids = r.Get("ids[]").Strings()
+	}
+	if len(ids) == 0 {
+		if raw := strings.TrimSpace(r.Get("ids").String()); raw != "" {
+			for _, p := range strings.Split(raw, ",") {
+				p = strings.TrimSpace(p)
+				if p != "" {
+					ids = append(ids, p)
+				}
+			}
+		}
+	}
 
 	if col == "" || len(ids) == 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
@@ -602,30 +619,54 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 
 	// quick batch by selected ids (index page actions)
 	ids := r.Get("ids").Strings()
-	if len(ids) == 0 { ids = r.Get("ids[]").Strings() }
-	if len(ids) == 0 { if raw := strings.TrimSpace(r.Get("ids").String()); raw != "" { for _,p := range strings.Split(raw, ",") { p=strings.TrimSpace(p); if p!="" { ids=append(ids,p) } } } }
+	if len(ids) == 0 {
+		ids = r.Get("ids[]").Strings()
+	}
+	if len(ids) == 0 {
+		if raw := strings.TrimSpace(r.Get("ids").String()); raw != "" {
+			for _, p := range strings.Split(raw, ",") {
+				p = strings.TrimSpace(p)
+				if p != "" {
+					ids = append(ids, p)
+				}
+			}
+		}
+	}
 	ct := strings.TrimSpace(r.Get("ct").String())
 	val := r.Get("val").String()
 	if len(ids) > 0 && ct != "" {
 		_, err = db.Model(tableName).WhereIn("vod_id", ids).Data(g.Map{ct: val}).Update()
-		if err != nil { r.Response.WriteJson(g.Map{"code": 0, "msg": "批量操作失败: " + err.Error()}); return }
+		if err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "批量操作失败: " + err.Error()})
+			return
+		}
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "批量操作成功"})
 		return
 	}
 
 	// filter-based batch (batch page form)
 	where := db.Model(tableName)
-	if v := strings.TrimSpace(r.Get("type").String()); v != "" { where = where.Where("type_id", v) }
-	if v := strings.TrimSpace(r.Get("level").String()); v != "" { where = where.Where("vod_level", v) }
-	if v := strings.TrimSpace(r.Get("status").String()); v != "" { where = where.Where("vod_status", v) }
-	if v := strings.TrimSpace(r.Get("lock").String()); v != "" { where = where.Where("vod_lock", v) }
-	if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { where = where.Where("vod_pic", "") } else if v == "2" { where = where.WhereLike("vod_pic", "http%") } else if v == "3" { where = where.WhereLike("vod_pic", "%#err%") }
-	if v := strings.TrimSpace(r.Get("wd").String()); v != "" { where = where.WhereLike("vod_name", "%"+v+"%") }
+	if v := strings.TrimSpace(r.Get("type").String()); v != "" {
+		where = where.Where("type_id", v)
+	}
+	if v := strings.TrimSpace(r.Get("level").String()); v != "" {
+		where = where.Where("vod_level", v)
+	}
+	if v := strings.TrimSpace(r.Get("pic").String()); v == "1" {
+		where = where.Where("vod_pic", "")
+	} else if v == "2" {
+		where = where.WhereLike("vod_pic", "http%")
+	} else if v == "3" {
+		where = where.WhereLike("vod_pic", "%#err%")
+	}
+	if v := strings.TrimSpace(r.Get("wd").String()); v != "" {
+		where = where.WhereLike("vod_name", "%"+v+"%")
+	}
 
 	update := g.Map{}
-	if r.Get("ck_level").String() == "1" { update["vod_level"] = r.Get("val_level").Int() }
-	if r.Get("ck_status").String() == "1" { update["vod_status"] = r.Get("val_status").Int() }
-	if r.Get("ck_lock").String() == "1" { update["vod_lock"] = r.Get("val_lock").Int() }
+	if r.Get("ck_level").String() == "1" {
+		update["vod_level"] = r.Get("val_level").Int()
+	}
 	if r.Get("ck_hits").String() == "1" {
 		update["vod_hits"] = r.Get("val_hits_min").Int()
 		// simple set min/max not supported here; keep compatible minimum
@@ -638,34 +679,66 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	// handle delete separately using same filters
 	if del := r.Get("ck_del").String(); del == "1" || del == "4" {
 		q := db.Model(tableName)
-		if v := strings.TrimSpace(r.Get("type").String()); v != "" { q = q.Where("type_id", v) }
-		if v := strings.TrimSpace(r.Get("level").String()); v != "" { q = q.Where("vod_level", v) }
-		if v := strings.TrimSpace(r.Get("status").String()); v != "" { q = q.Where("vod_status", v) }
-		if v := strings.TrimSpace(r.Get("lock").String()); v != "" { q = q.Where("vod_lock", v) }
-		if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { q = q.Where("vod_pic", "") } else if v == "2" { q = q.WhereLike("vod_pic", "http%") } else if v == "3" { q = q.WhereLike("vod_pic", "%#err%") }
-		if v := strings.TrimSpace(r.Get("wd").String()); v != "" { q = q.WhereLike("vod_name", "%"+v+"%") }
+		if v := strings.TrimSpace(r.Get("type").String()); v != "" {
+			q = q.Where("type_id", v)
+		}
+		if v := strings.TrimSpace(r.Get("level").String()); v != "" {
+			q = q.Where("vod_level", v)
+		}
+		if v := strings.TrimSpace(r.Get("pic").String()); v == "1" {
+			q = q.Where("vod_pic", "")
+		} else if v == "2" {
+			q = q.WhereLike("vod_pic", "http%")
+		} else if v == "3" {
+			q = q.WhereLike("vod_pic", "%#err%")
+		}
+		if v := strings.TrimSpace(r.Get("wd").String()); v != "" {
+			q = q.WhereLike("vod_name", "%"+v+"%")
+		}
 		res, err := q.Delete()
-		if err != nil { r.Response.WriteJson(g.Map{"code":0,"msg":"删除失败: "+err.Error()}); return }
+		if err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
+			return
+		}
 		n, _ := res.RowsAffected()
-		r.Response.WriteJson(g.Map{"code":1,"msg":fmt.Sprintf("批量删除完成，共影响 %d 条", n)})
+		r.Response.WriteJson(g.Map{"code": 1, "msg": fmt.Sprintf("批量删除完成，共影响 %d 条", n)})
 		return
 	}
 
 	if len(update) == 0 {
-		r.Response.WriteJson(g.Map{"code":0,"msg":"请选择要执行的批量操作"})
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要执行的批量操作"})
 		return
 	}
 	q := db.Model(tableName)
-	if v := strings.TrimSpace(r.Get("type").String()); v != "" { q = q.Where("type_id", v) }
-	if v := strings.TrimSpace(r.Get("level").String()); v != "" { q = q.Where("vod_level", v) }
-	if v := strings.TrimSpace(r.Get("status").String()); v != "" { q = q.Where("vod_status", v) }
-	if v := strings.TrimSpace(r.Get("lock").String()); v != "" { q = q.Where("vod_lock", v) }
-	if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { q = q.Where("vod_pic", "") } else if v == "2" { q = q.WhereLike("vod_pic", "http%") } else if v == "3" { q = q.WhereLike("vod_pic", "%#err%") }
-	if v := strings.TrimSpace(r.Get("wd").String()); v != "" { q = q.WhereLike("vod_name", "%"+v+"%") }
+	if v := strings.TrimSpace(r.Get("type").String()); v != "" {
+		q = q.Where("type_id", v)
+	}
+	if v := strings.TrimSpace(r.Get("level").String()); v != "" {
+		q = q.Where("vod_level", v)
+	}
+	if v := strings.TrimSpace(r.Get("status").String()); v != "" {
+		q = q.Where("vod_status", v)
+	}
+	if v := strings.TrimSpace(r.Get("lock").String()); v != "" {
+		q = q.Where("vod_lock", v)
+	}
+	if v := strings.TrimSpace(r.Get("pic").String()); v == "1" {
+		q = q.Where("vod_pic", "")
+	} else if v == "2" {
+		q = q.WhereLike("vod_pic", "http%")
+	} else if v == "3" {
+		q = q.WhereLike("vod_pic", "%#err%")
+	}
+	if v := strings.TrimSpace(r.Get("wd").String()); v != "" {
+		q = q.WhereLike("vod_name", "%"+v+"%")
+	}
 	res, err := q.Data(update).Update()
-	if err != nil { r.Response.WriteJson(g.Map{"code":0,"msg":"批量操作失败: "+err.Error()}); return }
+	if err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "批量操作失败: " + err.Error()})
+		return
+	}
 	n, _ := res.RowsAffected()
-	r.Response.WriteJson(g.Map{"code":1,"msg":fmt.Sprintf("批量操作成功，共影响 %d 条", n)})
+	r.Response.WriteJson(g.Map{"code": 1, "msg": fmt.Sprintf("批量操作成功，共影响 %d 条", n)})
 }
 
 func (c *DramaController) Audit(r *ghttp.Request) {
@@ -712,7 +785,6 @@ func dramaBuildListPage(list []g.Map, total, page, limit int, typeTree []g.Map, 
 	_ = fmt.Sprintf("%d", total)
 	return ""
 }
-
 
 // AiSeoGenerate AI生成SEO标题/关键词/描述
 func (c *DramaController) AiSeoGenerate(r *ghttp.Request) {

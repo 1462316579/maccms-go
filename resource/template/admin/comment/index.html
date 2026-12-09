@@ -4,13 +4,7 @@
     <div class="my-toolbar-box" >
         <div class=" mb10">
             <form class="layui-form " method="post" action="{{url "data"}}">
-                <div class="layui-input-inline w100">
-                    <select name="status">
-                        <option value="">{{lang "select_status"}}</option>
-                        <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
-                        <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
-                    </select>
-                </div>
+
                 <div class="layui-input-inline w100">
                     <select name="mid">
                         <option value="">{{lang "select_model"}}</option>
@@ -39,7 +33,7 @@
 
         <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
             <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
-            <a data-href="{{url "index/select"}}?tab=comment&col=comment_status&tpl=select_status&url=comment/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status"}}</a>
+
             <a data-href="{{url "del"}}?all=1" class="layui-btn layui-btn-primary j-ajax" confirm="{{lang "clear_confirm"}}"><i class="layui-icon">&#xe640;</i>{{lang "clear"}}</a>
         </div>
     </div>
@@ -51,7 +45,7 @@
                 <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
                 <th width="60">{{lang "id"}}</th>
                 <th width="60">{{lang "model"}}</th>
-                <th width="100">{{lang "status"}}</th>
+
                 <th >{{lang "content"}}</th>
                 <th width="140">{{lang "opt"}}</th>
             </tr>
@@ -62,7 +56,7 @@
                 <td><input type="checkbox" name="ids[]" value="{{index $vo "comment_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
                 <td>{{index $vo "comment_id"}}</td>
                 <td>{{$vo.comment_mid}}</td>
-                <td>{{if eq (toint $vo.comment_status) 0}}<span class="layui-badge">{{lang "reviewed_not"}}</span>{{else}}<span class="layui-badge layui-bg-green">{{lang "reviewed"}}</span>{{end}}</td>
+
                 <td>
                     <div class="c-999 f-12">
                         <u style="cursor:pointer" class="text-primary">{{$vo.comment_name}}：</u>

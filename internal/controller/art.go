@@ -315,7 +315,6 @@ func (c *ArtController) Save(r *ghttp.Request) {
 		"art_score_num":      r.Get("art_score_num").Int(),
 		"type_id":            r.Get("type_id").Int(),
 		"art_level":          r.Get("art_level").Int(),
-		"art_status":         r.Get("art_status").Int(),
 		"art_lock":           r.Get("art_lock").Int(),
 		"art_jumpurl":        r.Get("art_jumpurl").String(),
 		"art_tpl":            r.Get("art_tpl").String(),
@@ -335,6 +334,12 @@ func (c *ArtController) Save(r *ghttp.Request) {
 		"art_play_url":       playURL,
 		"art_play_server":    playServer,
 		"art_play_note":      playNote,
+	}
+	post := r.GetMap()
+	if _, ok := post["art_status"]; ok {
+		data["art_status"] = r.Get("art_status").Int()
+	} else if id <= 0 {
+		data["art_status"] = 1
 	}
 
 	// 同步 type_id_1（父分类）
@@ -566,9 +571,14 @@ func (c *ArtController) Batch(r *ghttp.Request) {
 	}
 	tableName := cfg.Database.Prefix + "art"
 
-	// 批量删除（无回收站，统一硬删除）
-	if r.Get("ck_del").String() == "1" || r.Get("ck_del").String() == "4" {
+	// 批量删除（无回收站，统一硬删除）/ 清空小说源
+	if del := r.Get("ck_del").String(); del == "1" || del == "4" || del == "2" {
 		model := artFilterWhere(r, db.Model(tableName), cfg, true)
+		if del == "2" {
+			_, _ = model.Data(g.Map{"art_chapter_from": "", "art_chapter_url": "", "art_chapter_server": "", "art_chapter_note": "", "art_note": ""}).Update()
+			c.batchRedirect(r, "清空小说源成功")
+			return
+		}
 		_, _ = model.Delete()
 		c.batchRedirect(r, "删除成功")
 		return

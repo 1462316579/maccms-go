@@ -1,1 +1,2 @@
-{{template "public/head" .}}<div class="empty">404 页面不存在</div>{{template "public/foot" .}}
+<!DOCTYPE html><html lang="zh-CN"><head>{{template "public/include" .}}<title>404 - {{.site.site_name}}</title></head>
+<body><div class="page">{{template "public/head" .}}<div class="main"><div class="content" style="padding:60px 20px;text-align:center;"><h1 style="font-size:48px;margin:0 0 12px;">404</h1><p style="opacity:.75;">页面不存在</p><p><a href="/" style="color:#e50914;">返回首页</a></p></div></div>{{template "public/foot" .}}</div></body></html>

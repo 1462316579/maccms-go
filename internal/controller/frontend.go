@@ -782,6 +782,10 @@ func playerConfig(from string) g.Map {
 // ---- dispatch ----
 
 func (c *FrontendController) Dispatch(r *ghttp.Request) {
+	if !utils.IsInstalled() {
+		r.Response.RedirectTo("/install.php")
+		return
+	}
 	if !frontendOpen() {
 		renderFront(r, frontTheme(), "public/closed", g.Map{"title": siteTitle(), "site": siteMap(), "theme": themeMap()})
 		return

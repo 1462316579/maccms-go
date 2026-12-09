@@ -87,23 +87,20 @@
                 <td>{{index $vo "user_login_num"}}</td>
                 <td>
                     <a class="layui-badge-rim j-iframe" data-full="1"
-                        data-href="" href="javascript:;"
+                        data-href="{{url "comment/data"}}?uid={{index $vo "user_id"}}" href="javascript:;"
                         title="{{lang "admin/user/comment_record"}}">{{lang "admin/user/comment_record"}}</a>
                     <a class="layui-badge-rim j-iframe" data-full="1"
-                        data-href="" href="javascript:;"
+                        data-href="{{url "order/index"}}?uid={{index $vo "user_id"}}" href="javascript:;"
                         title="{{lang "admin/user/order_record"}}">{{lang "admin/user/order_record"}}</a>
                     <a class="layui-badge-rim j-iframe" data-full="1"
-                        data-href="" href="javascript:;"
+                        data-href="{{url "ulog/index"}}?uid={{index $vo "user_id"}}" href="javascript:;"
                         title="{{lang "admin/user/visit_record"}}">{{lang "admin/user/visit_record"}}</a>
                     <a class="layui-badge-rim j-iframe" data-full="1"
-                        data-href="" href="javascript:;"
+                        data-href="{{url "plog/index"}}?uid={{index $vo "user_id"}}" href="javascript:;"
                         title="{{lang "admin/user/point_record"}}">{{lang "admin/user/point_record"}}</a>
                     <a class="layui-badge-rim j-iframe" data-full="1"
-                        data-href="" href="javascript:;"
+                        data-href="{{url "cash/index"}}?uid={{index $vo "user_id"}}" href="javascript:;"
                         title="{{lang "admin/user/withdrawals_record"}}">{{lang "admin/user/withdrawals_record"}}</a>
-                    <a class="layui-badge-rim j-iframe" data-full="1"
-                        data-href="" href="javascript:;"
-                        title="{{lang "admin/user/three_distribution"}}">{{lang "admin/user/three_distribution"}}</a>
                 </td>
                 <td>
                     <a class="layui-badge-rim j-iframe" data-href="{{url "user/info"}}?id={{index $vo "user_id"}}"

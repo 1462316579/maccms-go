@@ -134,35 +134,52 @@ func listTemplates(active string, disabled map[string]bool) []g.Map {
 		infoPath := filepath.Join(dir, "info.ini")
 		ini := loadInfoIni(infoPath)
 		_, hasInfo := os.Stat(infoPath)
-		preview := ""
-		for _, cand := range []string{"preview.png", "preview.jpg", "preview.jpeg", "screenshot.png", "screenshot.jpg", "asset/preview.png", "asset/preview.jpg", "static/preview.png"} {
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(cand))); err == nil {
-				preview = "/theme-assets/" + name + "/" + cand
-				break
+		preview := strings.TrimSpace(ini["preview"])
+		if preview == "" {
+			preview = strings.TrimSpace(ini["screenshot"])
+		}
+		if preview == "" {
+			for _, cand := range []string{"preview.png", "preview.jpg", "preview.jpeg", "screenshot.png", "screenshot.jpg", "asset/preview.png", "asset/preview.jpg", "static/preview.png", "images/preview.png", "images/screenshot.png"} {
+				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(cand))); err == nil {
+					preview = "/theme-assets/" + name + "/" + cand
+					break
+				}
 			}
 		}
-		title := ini["name"]
+		if preview != "" && !strings.HasPrefix(preview, "http://") && !strings.HasPrefix(preview, "https://") && !strings.HasPrefix(preview, "/") {
+			preview = "/theme-assets/" + name + "/" + strings.TrimLeft(preview, "/")
+		}
+		title := strings.TrimSpace(ini["name"])
 		if title == "" {
 			title = name
 		}
-		adsDir := ini["adsdir"]
+		author := strings.TrimSpace(ini["author"])
+		if author == "" {
+			author = strings.TrimSpace(ini["designer"])
+		}
+		desc := strings.TrimSpace(ini["description"])
+		if desc == "" {
+			desc = strings.TrimSpace(ini["desc"])
+		}
+		version := strings.TrimSpace(ini["version"])
+		adsDir := strings.TrimSpace(ini["adsdir"])
 		if adsDir == "" {
-			adsDir = ini["ads_dir"]
+			adsDir = strings.TrimSpace(ini["ads_dir"])
 		}
 		if adsDir == "" {
 			adsDir = "html/ads"
 		}
-		engine := ini["engine"]
+		engine := strings.TrimSpace(ini["engine"])
 		if engine == "" {
-			engine = "think"
+			engine = "go"
 		}
 		enabled := !disabled[name]
 		out = append(out, g.Map{
 			"Dir":     name,
 			"Name":    title,
-			"Version": ini["version"],
-			"Desc":    ini["description"],
-			"Author":  ini["author"],
+			"Version": version,
+			"Desc":    desc,
+			"Author":  author,
 			"Engine":  engine,
 			"AdsDir":  adsDir,
 			"Preview": preview,
@@ -181,7 +198,22 @@ func activeTemplateDir() string {
 			return dir
 		}
 	}
-	return "default"
+	// No hardcoded "default": fallback to an actual available frontend theme.
+	for _, cand := range []string{"mxtheme", "mxpro"} {
+		if frontThemeExists(cand) {
+			return cand
+		}
+	}
+	// Last resort: first template directory found on disk.
+	root := templateRootPath()
+	if entries, err := os.ReadDir(root); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && !strings.HasPrefix(e.Name(), "_") && !strings.HasPrefix(e.Name(), ".") {
+				return e.Name()
+			}
+		}
+	}
+	return ""
 }
 
 func frontendOpen() bool {
@@ -241,10 +273,72 @@ func setSiteField(key, value string) error {
 
 // ---- routes ----
 
-// Index 模板管理首页：卡片网格，模板市场样式 + 启用/停用。
+// Index 模板管理首页（对齐 maccms10：模板文件浏览/编辑入口）。
 func (c *TemplateController) Index(r *ghttp.Request) {
 	active := activeTemplateDir()
 	list := listTemplates(active, templateDisabledSet())
+	path := strings.TrimSpace(r.Get("path").String())
+	if path == "" {
+		path = activeTemplateDirPath()
+	}
+	target, ok := safeJoin(templateRootPath(), path)
+	if !ok {
+		r.Response.WriteStatus(404)
+		return
+	}
+	rel, _ := safeRel(templateRootPath(), path)
+	files := []g.Map{}
+	numPath, numFile, sumSize := 0, 0, int64(0)
+	if info, err := os.Stat(target); err == nil && info.IsDir() {
+		entries, _ := os.ReadDir(target)
+		for _, e := range entries {
+			ei, _ := e.Info()
+			size := int64(0)
+			mod := ""
+			if ei != nil {
+				size = ei.Size()
+				mod = ei.ModTime().Format("2006-01-02 15:04:05")
+			}
+			childRel := strings.TrimSuffix(rel, "/")
+			if childRel != "" && childRel != "." {
+				childRel = childRel + "/" + e.Name()
+			} else {
+				childRel = e.Name()
+			}
+			note := ""
+			if !e.IsDir() {
+				note = strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
+			} else {
+				numPath++
+			}
+			if !e.IsDir() {
+				numFile++
+				sumSize += size
+			}
+			pathDir := filepath.ToSlash(filepath.Dir(childRel))
+			if pathDir == "." {
+				pathDir = ""
+			}
+			files = append(files, g.Map{
+				"Name": e.Name(), "IsFile": !e.IsDir(), "Size": size, "ModTime": mod, "Path": childRel, "PathDir": pathDir, "Note": note,
+			})
+		}
+	}
+	sort.Slice(files, func(i, j int) bool {
+		fi, _ := files[i]["IsFile"].(bool)
+		fj, _ := files[j]["IsFile"].(bool)
+		if fi != fj {
+			return !fi
+		}
+		return fmt.Sprint(files[i]["Name"]) < fmt.Sprint(files[j]["Name"])
+	})
+	uppath := ""
+	if rel != "." && rel != "" {
+		p := filepath.ToSlash(filepath.Dir(rel))
+		if p != "." {
+			uppath = p
+		}
+	}
 	RenderAdminTpl(r, "admin/template/index.html", g.Map{
 		"list":          list,
 		"templates":     list,
@@ -252,6 +346,14 @@ func (c *TemplateController) Index(r *ghttp.Request) {
 		"active_theme":  active,
 		"frontend_open": frontendOpen(),
 		"site_open":     frontendOpen(),
+		"files":         files,
+		"curpath":       rel,
+		"path":          rel,
+		"uppath":        uppath,
+		"ischild":       uppath != "" || (rel != activeTemplateDir() && rel != "."),
+		"num_path":      numPath,
+		"num_file":      numFile,
+		"sum_size":      fmt.Sprintf("%.2f KB", float64(sumSize)/1024.0),
 		"title":         "模板管理",
 	})
 }

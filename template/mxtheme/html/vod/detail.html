@@ -1,47 +1,44 @@
-{{template "public/head" .}}
-<div class="container">
-  <section class="module detail-box">
-    <div class="detail-poster">
-      <img class="detail-img" src="{{index .info "vod_pic"}}" alt="{{index .info "vod_name"}}">
-    </div>
-    <div class="detail-info">
-      <h1 class="detail-title">{{index .info "vod_name"}}</h1>
-      <p class="detail-line"><span class="label">状态：</span>{{index .info "vod_remarks"}}</p>
-      <p class="detail-line"><span class="label">分类：</span>{{index .info "type_name"}}</p>
-      <p class="detail-line"><span class="label">年份：</span>{{index .info "vod_year"}}</p>
-      <p class="detail-line"><span class="label">地区：</span>{{index .info "vod_area"}}</p>
-      <p class="detail-line"><span class="label">导演：</span>{{index .info "vod_director"}}</p>
-      <p class="detail-line"><span class="label">主演：</span>{{index .info "vod_actor"}}</p>
-      <p class="detail-line"><span class="label">简介：</span>{{index .info "vod_blurb"}}</p>
-      {{if .play_urls}}
-      <div class="detail-actions">
-        <a class="btn-play" href="{{index (index .play_urls 0) "url"}}">立即播放</a>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  {{template "public/include" .}}
+  <title>{{index .vod "vod_name"}} - {{.site.site_name}}</title>
+  <meta name="description" content="{{index .vod "vod_blurb"}}">
+</head>
+<body>
+<div class="page">
+  {{template "public/head" .}}
+  <div class="main">
+    <div class="content">
+      <div class="module module-info">
+        <div class="module-main">
+          <div class="video-cover"><img src="{{index .vod "vod_pic"}}" alt="{{index .vod "vod_name"}}" style="width:220px;max-width:100%;border-radius:10px;"></div>
+          <div class="video-info">
+            <h1 class="page-title">{{index .vod "vod_name"}}</h1>
+            <div class="video-info-items"><span>{{index .vod "vod_year"}}</span><span>{{index .vod "vod_area"}}</span><span>{{index .vod "vod_remarks"}}</span></div>
+            <div class="video-info-items"><span>主演：{{index .vod "vod_actor"}}</span></div>
+            <div class="video-info-items"><span>导演：{{index .vod "vod_director"}}</span></div>
+            <p class="video-info-content" style="line-height:1.8;opacity:.85;margin-top:10px;">{{index .vod "vod_content"}}</p>
+            {{if .player_url}}<div style="margin-top:16px;"><a class="btn-important" href="{{.player_url}}" style="display:inline-block;padding:10px 18px;background:#e50914;color:#fff;border-radius:8px;text-decoration:none;">立即播放</a></div>{{end}}
+          </div>
+        </div>
       </div>
-      {{end}}
-    </div>
-  </section>
 
-  {{if .player_url}}
-  <section class="module player-box">
-    <div class="module-heading"><h2 class="module-title"><span class="title-text">在线播放</span></h2></div>
-    <div class="player-area" style="width:100%;aspect-ratio:16/9;background:#000;">
-      <iframe class="player-iframe" src="{{.player_url}}" frameborder="0" allowfullscreen="true" scrolling="no" style="width:100%;height:100%;"></iframe>
+      <div class="module">
+        <div class="module-heading"><h2 class="module-title">选集播放</h2></div>
+        <div class="module-list" style="padding:10px 0;">
+          <div class="play-list" style="display:flex;flex-wrap:wrap;gap:10px;">
+            {{range .play_urls}}
+            <a class="play-btn" href="{{index . "url"}}" style="padding:8px 14px;border:1px solid #ddd;border-radius:8px;text-decoration:none;">{{index . "name"}}</a>
+            {{else}}
+            <div style="opacity:.7;">暂无播放地址</div>
+            {{end}}
+          </div>
+        </div>
+      </div>
     </div>
-  </section>
-  {{end}}
-
-  <section class="module">
-    <div class="module-heading"><h2 class="module-title"><span class="title-text">播放列表</span></h2></div>
-    <div class="play-list">
-      {{range .play_urls}}
-      <a class="play-item" href="{{index . "url"}}">{{index . "name"}}</a>
-      {{end}}
-    </div>
-  </section>
-
-  <section class="module">
-    <div class="module-heading"><h2 class="module-title"><span class="title-text">剧情介绍</span></h2></div>
-    <div class="detail-content">{{index .info "vod_content"}}</div>
-  </section>
+  </div>
+  {{template "public/foot" .}}
 </div>
-{{template "public/foot" .}}
+</body>
+</html>

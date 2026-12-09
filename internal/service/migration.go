@@ -38,7 +38,11 @@ var defaultDramaCategories = []struct {
 	},
 	{
 		Name: "漫剧", En: "manju",
-		Class: "玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,逆袭,传奇,成长,家庭,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻",
+		Class: "玄幻,剧情,奇幻,科幻,冒险,动作,综艺,爱情,年代,传奇,成长,家庭,家族,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻",
+	},
+	{
+		Name: "AI剧", En: "aiju",
+		Class: "玄幻,剧情,奇幻,科幻,冒险,综艺,动作,爱情,年代,传奇,成长,家庭,家族,萌宝,悬疑,惊悚,恐怖,志怪,古装,都市,青春,喜剧,灾难,战争,魔幻",
 	},
 }
 
@@ -120,6 +124,12 @@ var migrations = []Migration{
 		Name: "create_tv_login_ticket_table",
 		Up:   migrateTvLoginTicketTable,
 	},
+	{
+		ID:   "20261209_000029",
+		Name: "ensure_drama_categories_v3_ai",
+		Up:   migrateDramaCategoriesV3,
+	},
+
 	{
 		ID:   "20261201_000015",
 		Name: "clear_seeded_task_center_defaults",
@@ -496,13 +506,13 @@ func migrateSeedDefaultTaskCenterTasks(ctx context.Context, db gdb.DB, prefix st
 	taskTable := quoteIdentifier(prefix + "task")
 	now := time.Now().Unix()
 	rows := []struct {
-		name    string
-		typ     int
-		action  string
-		desc    string
-		points  int
-		target  int
-		sort    int
+		name   string
+		typ    int
+		action string
+		desc   string
+		points int
+		target int
+		sort   int
 	}{
 		{"每日签到", 1, "daily_sign", "每天签到获得积分奖励", 5, 1, 1},
 		{"观看影片", 1, "watch_vod", "每日观看3部影片", 3, 3, 2},
@@ -532,7 +542,6 @@ func migrateSeedDefaultTaskCenterTasks(ctx context.Context, db gdb.DB, prefix st
 	}
 	return nil
 }
-
 
 func migrateNormalizeMemberGroups(ctx context.Context, db gdb.DB, prefix string) error {
 	table := quoteIdentifier(prefix + "group")
@@ -847,6 +856,65 @@ func syncDefaultDramaCategories(db gdb.DB, table string) error {
 	return nil
 }
 
+// migrateDramaCategoriesV3 ensures the canonical drama categories include AI剧 and
+// refreshes class/extend config for existing canonical categories.
+func migrateDramaCategoriesV3(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "type"
+	if !tableExists(ctx, db, table) {
+		table = prefix + "drama_type"
+	}
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+
+	count, err := db.Model(table).Where("type_mid", 13).Count()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return nil
+	}
+
+	for i, item := range defaultDramaCategories {
+		record, _ := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).One()
+		if record == nil && item.Name == "AI剧" {
+			// best-effort match by legacy/custom en
+			record, _ = db.Model(table).Where("type_mid", 13).Where("type_en", item.En).One()
+		}
+		if record == nil {
+			// only auto-create missing AI剧 for existing drama-type installs; do not force-create others unexpectedly
+			if item.Name != "AI剧" {
+				continue
+			}
+			_, err = db.Model(table).Insert(g.Map{
+				"type_name":   item.Name,
+				"type_en":     item.En,
+				"type_sort":   i + 1,
+				"type_mid":    13,
+				"type_pid":    0,
+				"type_status": 1,
+				"type_extend": dramaTypeExtend(item.Class),
+			})
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		_, err = db.Model(table).Where("type_id", record["type_id"].Int()).Data(g.Map{
+			"type_name":   item.Name,
+			"type_en":     item.En,
+			"type_sort":   i + 1,
+			"type_pid":    0,
+			"type_status": 1,
+			"type_extend": dramaTypeExtend(item.Class),
+		}).Update()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) error {
 	t := prefix + "idsapp_update"
 	if !tableExists(ctx, db, t) {
@@ -1051,7 +1119,7 @@ func migrateNovelTypeExtendClass(ctx context.Context, db gdb.DB, prefix string) 
 	if !tableExists(ctx, db, table) {
 		return nil
 	}
-	names := []string{"爱情","都市","青春","奇幻","武侠","古装","科幻","猎奇","竞技","传奇","逆袭","军旅","家庭","喜剧","悬疑","谋权","革命","现实","刑侦","民国","IP改编","动作","犯罪","冒险","恐怖","动画","战争","灾难"}
+	names := []string{"玄幻", "都市", "言情", "穿越", "青春", "仙侠", "灵异", "悬疑", "历史", "军事", "游戏", "竞技", "科幻", "职场", "官场", "现言", "审美", "网游", "武侠", "侦探"}
 	emptyExt := `{"class":"","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}`
 
 	// 仅当还是默认 男频/女频 结构时做替换，避免覆盖用户自定义分类
@@ -1068,12 +1136,38 @@ func migrateNovelTypeExtendClass(ctx context.Context, db gdb.DB, prefix string) 
 		}
 	}
 	if !isDefault {
+		oldDefaults := [][]string{
+			{"爱情", "都市", "青春", "奇幻", "武侠", "古装", "科幻", "猎奇"},
+			{"爱情", "都市", "青春", "奇幻", "武侠", "古装", "科幻", "猎奇", "竞技", "传奇", "逆袭", "军旅", "家庭", "喜剧", "悬疑", "谋权", "革命", "现实", "刑侦", "民国", "IP改编", "动作", "犯罪", "冒险", "恐怖", "动画", "战争", "灾难"},
+		}
+		for _, def := range oldDefaults {
+			if len(records) != len(def) {
+				continue
+			}
+			ok := true
+			for i, n := range def {
+				if strings.TrimSpace(records[i]["type_name"].String()) != n {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				isDefault = true
+				break
+			}
+		}
+	}
+	if !isDefault {
 		// 非默认结构：只把扩展分类清空（按用户要求）
 		for _, rec := range records {
 			ext := strings.TrimSpace(rec["type_extend"].String())
 			m := map[string]interface{}{}
-			if ext != "" { _ = json.Unmarshal([]byte(ext), &m) }
-			if m == nil { m = map[string]interface{}{} }
+			if ext != "" {
+				_ = json.Unmarshal([]byte(ext), &m)
+			}
+			if m == nil {
+				m = map[string]interface{}{}
+			}
 			m["class"] = ""
 			b, _ := json.Marshal(m)
 			_, _ = db.Model(table).Where("type_id", rec["type_id"].Int()).Data(g.Map{"type_extend": string(b)}).Update()
@@ -1088,33 +1182,33 @@ func migrateNovelTypeExtendClass(ctx context.Context, db gdb.DB, prefix string) 
 		existing, _ := db.Model(table).Where("type_id", id).One()
 		if existing != nil {
 			_, _ = db.Model(table).Where("type_id", id).Data(g.Map{
-				"type_name": name,
-				"type_en": en,
-				"type_sort": id,
+				"type_name":   name,
+				"type_en":     en,
+				"type_sort":   id,
 				"type_extend": emptyExt,
 			}).Update()
 		} else {
 			_, _ = db.Model(table).Data(g.Map{
-				"type_id": id,
-				"type_name": name,
-				"type_en": en,
-				"type_sort": id,
-				"type_mid": 2,
-				"type_pid": 0,
-				"type_status": 1,
-				"type_tpl": "type.html",
-				"type_tpl_list": "show.html",
+				"type_id":         id,
+				"type_name":       name,
+				"type_en":         en,
+				"type_sort":       id,
+				"type_mid":        2,
+				"type_pid":        0,
+				"type_status":     1,
+				"type_tpl":        "type.html",
+				"type_tpl_list":   "show.html",
 				"type_tpl_detail": "detail.html",
-				"type_tpl_play": "play.html",
-				"type_tpl_down": "down.html",
-				"type_key": "",
-				"type_des": "",
-				"type_title": "",
-				"type_union": "",
-				"type_extend": emptyExt,
-				"type_logo": "",
-				"type_pic": "",
-				"type_jumpurl": "",
+				"type_tpl_play":   "play.html",
+				"type_tpl_down":   "down.html",
+				"type_key":        "",
+				"type_des":        "",
+				"type_title":      "",
+				"type_union":      "",
+				"type_extend":     emptyExt,
+				"type_logo":       "",
+				"type_pic":        "",
+				"type_jumpurl":    "",
 			}).Insert()
 		}
 	}
@@ -1123,8 +1217,12 @@ func migrateNovelTypeExtendClass(ctx context.Context, db gdb.DB, prefix string) 
 	for _, rec := range all {
 		ext := strings.TrimSpace(rec["type_extend"].String())
 		m := map[string]interface{}{}
-		if ext != "" { _ = json.Unmarshal([]byte(ext), &m) }
-		if m == nil { m = map[string]interface{}{} }
+		if ext != "" {
+			_ = json.Unmarshal([]byte(ext), &m)
+		}
+		if m == nil {
+			m = map[string]interface{}{}
+		}
 		if fmt.Sprint(m["class"]) != "" {
 			m["class"] = ""
 			b, _ := json.Marshal(m)

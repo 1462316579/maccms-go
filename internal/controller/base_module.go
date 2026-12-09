@@ -605,7 +605,6 @@ func (c *CommentController) Save(r *ghttp.Request) {
 	id := r.Get("comment_id").String()
 	fields := g.Map{
 		"comment_content": r.Get("comment_content").String(),
-		"comment_status":  r.Get("comment_status").String(),
 		"comment_up":      r.Get("comment_up").Int(),
 		"comment_down":    r.Get("comment_down").Int(),
 	}

@@ -15,7 +15,7 @@
             <label class="layui-form-label">编码：</label>
             <div class="layui-input-block">
                 <input type="text" class="layui-input" value="{{index .info "from"}}" placeholder="唯一标识英文、纯数字会自动加_，禁止出现./\等符号" id="from" name="from" lay-verify="from" {{if ne (index .info "from") ""}} readonly="readonly"{{end}}>
-                <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">此编码作为小说播放源代码使用；直接填写章节链接时可在播放源中选择 direct 直连，无需解析器。</div>
+                <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">此编码作为小说播放源代码使用；直接填写章节链接可不启用解析器（直连）。</div>
             </div>
         </div>
 
@@ -59,7 +59,7 @@
         <div class="layui-form-item">
             <label class="layui-form-label">排序：</label>
             <div class="layui-input-block">
-                <input type="text" class="layui-input" value="{{index .info "sort"}}" placeholder="0" id="sort" name="sort">
+                <input type="text" class="layui-input" value="{{index .info "sort"}}" placeholder="数字越大越靠后" id="sort" name="sort">
             </div>
         </div>
 

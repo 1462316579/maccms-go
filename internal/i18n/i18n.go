@@ -400,6 +400,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "短剧数据",
 		"drama_add":                 "添加短剧",
 		"drama_chapter":             "短剧章节",
+		"back":                      "返回",
 	},
 	"zh-tw": {
 		"install/already_installed": "系統已安裝，無法再次使用安裝精靈",
@@ -432,6 +433,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "短劇數據",
 		"drama_add":                 "添加短劇",
 		"drama_chapter":             "短劇章節",
+		"back":                      "返回",
 	},
 	"en-us": {
 		"install/already_installed": "The system is already installed. The installer is unavailable.",
@@ -464,6 +466,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "Drama Data",
 		"drama_add":                 "Add Drama",
 		"drama_chapter":             "Drama Chapter",
+		"back":                      "Back",
 	},
 	"ja-jp": {
 		"install/already_installed": "システムはインストール済みです。インストーラーは利用できません。",
@@ -496,6 +499,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "ドラマデータ",
 		"drama_add":                 "ドラマ追加",
 		"drama_chapter":             "ドラマチャプター",
+		"back":                      "戻る",
 	},
 	"ko-kr": {
 		"install/already_installed": "시스템이 이미 설치되어 설치 프로그램을 사용할 수 없습니다.",
@@ -528,6 +532,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "드라마 데이터",
 		"drama_add":                 "드라마 추가",
 		"drama_chapter":             "드라마 챕터",
+		"back":                      "뒤로",
 	},
 	"fr-fr": {
 		"install/already_installed": "Le système est déjà installé. L’installation ne peut pas être relancée.",
@@ -560,6 +565,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "Données Série",
 		"drama_add":                 "Ajouter Série",
 		"drama_chapter":             "Chapitre Série",
+		"back":                      "Retour",
 	},
 	"de-de": {
 		"install/already_installed": "Das System ist bereits installiert. Der Installer ist nicht verfügbar.",
@@ -592,6 +598,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "Seriendaten",
 		"drama_add":                 "Serie hinzufügen",
 		"drama_chapter":             "Serienkapitel",
+		"back":                      "Zurück",
 	},
 	"es-es": {
 		"install/already_installed": "El sistema ya está instalado. El instalador no está disponible.",
@@ -624,6 +631,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "Datos Drama",
 		"drama_add":                 "Añadir Drama",
 		"drama_chapter":             "Capítulo Drama",
+		"back":                      "Volver",
 	},
 	"pt-pt": {
 		"install/already_installed": "O sistema já está instalado. O instalador não está disponível.",
@@ -656,6 +664,7 @@ var goOverrides = map[string]map[string]string{
 		"drama_data":                "Dados Série",
 		"drama_add":                 "Adicionar Série",
 		"drama_chapter":             "Capítulo Série",
+		"back":                      "Voltar",
 	},
 }
 

@@ -47,26 +47,6 @@
                             </select>
                     </div>
                     <div class="layui-input-inline w120">
-                            <select name="vod_status">
-                                <option value="1" {{if eq .info.vod_status "1"}}selected{{end}}>{{lang "reviewed"}}</option>
-                                <option value="2" {{if eq .info.vod_status "2"}}selected{{end}}>{{lang "reviewed_reject"}}</option>
-                                <option value="3" {{if eq .info.vod_status "3"}}selected{{end}}>{{lang "reviewed_draft"}}</option>
-                                <option value="4" {{if eq .info.vod_status "4"}}selected{{end}}>{{lang "reviewed_scheduled"}}</option>
-                            </select>
-                    </div>
-                    <div class="layui-input-inline w200">
-                            <input type="text" name="vod_publish_time" id="vod_publish_time" class="layui-input" value="{{if gt (toint .info.vod_publish_time) 0}}{{.info.vod_publish_time}}{{end}}" placeholder="{{lang "admin/vod_publish/time_placeholder"}}">
-                    </div>
-                    <div class="layui-input-inline w200">
-                            <input type="text" name="vod_audit_remark" class="layui-input" value="{{.info.vod_audit_remark}}" placeholder="{{lang "admin/vod_audit/remark_placeholder"}}">
-                    </div>
-                    <div class="layui-input-inline w120">
-                        <select name="vod_lock">
-                            <option value="0">{{lang "unlock"}}</option>
-                            <option value="1" {{if eq .info.vod_lock "1"}}selected{{end}}>{{lang "lock"}}</option>
-                        </select>
-                    </div>
-                    <div class="layui-input-inline w120">
                         <select name="vod_isend">
                             <option value="1" {{if eq .info.vod_isend "1"}}selected{{end}}>{{lang "admin/vod/is_end"}}</option>
                             <option value="0" {{if eq .info.vod_isend "0"}}selected{{end}}>{{lang "admin/vod/no_end"}}</option>

@@ -60,7 +60,10 @@ func (c *VodServerController) Index(r *ghttp.Request) {
 	}
 
 	sort.SliceStable(list, func(i, j int) bool {
-		return sortVals[i] > sortVals[j]
+		if sortVals[i] != sortVals[j] {
+			return sortVals[i] < sortVals[j]
+		}
+		return false
 	})
 
 	if list == nil {

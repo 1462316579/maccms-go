@@ -1,26 +1,35 @@
-{{template "public/head" .}}
-<div class="container">
-  <section class="module">
-    <div class="module-heading">
-      <h2 class="module-title"><span class="title-text">{{if .type}}{{index .type "type_name"}}{{else}}视频列表{{end}}</span></h2>
-    </div>
-    <div class="module-list module-lines">
-      {{range .list}}
-      <div class="module-item">
-        <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
-          <div class="video-cover">
-            <img class="video-img lazyload" data-original="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
-            <span class="video-remarks">{{index . "vod_remarks"}}</span>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  {{template "public/include" .}}
+  <title>{{.title}} - {{.site.site_name}}</title>
+</head>
+<body>
+<div class="page">
+  {{template "public/head" .}}
+  <div class="main">
+    <div class="content">
+      <div class="module">
+        <div class="module-heading"><h2 class="module-title">{{.title}}</h2></div>
+        <div class="module-list module-lines-list">
+          <div class="module-items">
+            {{range .list}}
+            <div class="module-item">
+              <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
+                <div class="module-item-cover"><div class="module-item-pic"><img class="lazy lazyload" data-src="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}"></div></div>
+                <div class="video-text"><strong class="video-name">{{index . "vod_name"}}</strong><div class="video-remarks">{{index . "vod_remarks"}}</div></div>
+              </a>
+            </div>
+            {{else}}
+            <div class="no-data" style="padding:40px 0;text-align:center;opacity:.7;">暂无内容</div>
+            {{end}}
           </div>
-          <div class="video-info">
-            <h3 class="video-name">{{index . "vod_name"}}</h3>
-            <div class="video-meta"><span>{{index . "vod_year"}}</span><span>{{index . "vod_area"}}</span></div>
-          </div>
-        </a>
+        </div>
+        {{.pagination}}
       </div>
-      {{end}}
     </div>
-    {{if .pagination}}{{.pagination}}{{end}}
-  </section>
+  </div>
+  {{template "public/foot" .}}
 </div>
-{{template "public/foot" .}}
+</body>
+</html>

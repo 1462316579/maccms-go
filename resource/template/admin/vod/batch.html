@@ -21,15 +21,6 @@
                     </select>
                 </div>
                 <div class="layui-input-inline w150">
-                    <select name="status">
-                        <option value="">{{lang "select_status"}}</option>
-                        <option value="1" {{if eq (index $.param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
-                        <option value="2" {{if eq (index $.param "status") "2"}}selected {{end}}>{{lang "reviewed_reject"}}</option>
-                        <option value="3" {{if eq (index $.param "status") "3"}}selected {{end}}>{{lang "reviewed_draft"}}</option>
-                        <option value="4" {{if eq (index $.param "status") "4"}}selected {{end}}>{{lang "reviewed_scheduled"}}</option>
-                    </select>
-                </div>
-                <div class="layui-input-inline w150">
                     <select name="level">
                         <option value="">{{lang "select_level"}}</option>
                         <option value="9" {{if eq (index $.param "level") "9"}}selected {{end}}>{{lang "level"}}9-{{lang "slide"}}</option>
@@ -42,13 +33,6 @@
                         <option value="7" {{if eq (index $.param "level") "7"}}selected {{end}}>{{lang "level"}}7</option>
                         <option value="8" {{if eq (index $.param "level") "8"}}selected {{end}}>{{lang "level"}}8</option>
 
-                    </select>
-                </div>
-                <div class="layui-input-inline w150">
-                    <select name="lock">
-                        <option value="">{{lang "select_lock"}}</option>
-                        <option value="0" {{if eq (index $.param "lock") "0"}}selected {{end}}>{{lang "unlock"}}</option>
-                        <option value="1" {{if eq (index $.param "lock") "1"}}selected {{end}}>{{lang "lock"}}</option>
                     </select>
                 </div>
 
@@ -141,7 +125,6 @@
             <div class="layui-field-box">
                 <div class="layui-form-item">
                     <div class="layui-inline">
-                        <label class="layui-form-label"><input type="radio" lay-ignore value="1" name="ck_del">{{lang "admin/batch/del_recycle"}}</label>
                         <label class="layui-form-label"><input type="radio" lay-ignore value="4" name="ck_del">{{lang "admin/batch/del_purge"}}</label>
                         <label class="layui-form-label"><input type="radio" lay-ignore value="2" name="ck_del">{{lang "admin/vod/del_player"}}</label>
                         <label class="layui-form-label"><input type="radio" lay-ignore value="3" name="ck_del">{{lang "admin/vod/del_downer"}}</label>
@@ -174,36 +157,6 @@
                             <option value="7" >{{lang "level"}}7</option>
                             <option value="8" >{{lang "level"}}8</option>
                         </select>
-                    </div>
-                </div>
-            </div>
-
-            <div class="layui-form-item">
-                <div class="layui-inline">
-                    <label class="layui-form-label"><input type="checkbox" lay-ignore value="1" name="ck_lock">{{lang "lock"}}</label>
-                    <div class="layui-input-inline" style="width: 100px;">
-                        <select name="val_lock">
-                            <option value="">{{lang "select_opt"}}</option>
-                            <option value="0" >{{lang "unlock"}}</option>
-                            <option value="1" >{{lang "lock"}}</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-
-            <div class="layui-form-item">
-                <div class="layui-inline">
-                    <label class="layui-form-label"><input type="checkbox" lay-ignore value="1" name="ck_status">{{lang "status"}}</label>
-                    <div class="layui-input-inline" style="width: 100px;">
-                        <select name="val_status" id="batch_val_status" lay-filter="batch_val_status">
-                            <option value="">{{lang "select_status"}}</option>
-                            <option value="1" >{{lang "reviewed"}}</option>
-                            <option value="2" >{{lang "reviewed_reject"}}</option>
-                            <option value="3" >{{lang "reviewed_draft"}}</option>
-                            <option value="4" >{{lang "reviewed_scheduled"}}</option>
-                        </select>
-                        <input type="text" name="val_audit_remark" class="layui-input mgt10" placeholder="{{lang "admin/vod_audit/remark_placeholder"}}">
-                        <input type="text" name="val_publish_time" id="batch_val_publish_time" class="layui-input mgt10" style="display:none;" placeholder="{{lang "admin/vod_publish/time_placeholder"}}">
                     </div>
                 </div>
             </div>
@@ -361,22 +314,7 @@
 </div>
 
 <script type="text/javascript">
-    layui.use(['form', 'laydate'], function () {
-        var form = layui.form;
-        var laydate = layui.laydate;
-        laydate.render({
-            elem: '#batch_val_publish_time',
-            type: 'datetime',
-            trigger: 'click'
-        });
-        function toggleBatchStatusFields(status) {
-            document.getElementById('batch_val_publish_time').style.display = (status === '4') ? '' : 'none';
-        }
-        toggleBatchStatusFields(document.getElementById('batch_val_status').value);
-        form.on('select(batch_val_status)', function (data) {
-            toggleBatchStatusFields(data.value);
-        });
-    });
+    layui.use(['form'], function () {});
 
     $('.btn_submit, .btn_del_multi').click(function(){
         $('#batch-filter-form').submit();

@@ -607,7 +607,7 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			appMap["vod_search_optimise_cache_minutes"] = fmt.Sprintf("%d", gconv.Int(v))
 		}
 		// Default content language (maccms10-like).
-		contentLangKnown := map[string]bool{"zh-cn":true,"zh-tw":true,"en-us":true,"ja-jp":true,"ko-kr":true,"de-de":true,"fr-fr":true,"es-es":true,"pt-pt":true}
+		contentLangKnown := map[string]bool{"zh-cn": true, "zh-tw": true, "en-us": true, "ja-jp": true, "ko-kr": true, "de-de": true, "fr-fr": true, "es-es": true, "pt-pt": true}
 		defLang := strings.TrimSpace(gconv.String(appMap["content_lang_default"]))
 		if defLang == "" || !contentLangKnown[defLang] {
 			appMap["content_lang_default"] = "zh-cn"
@@ -615,13 +615,27 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		}
 		if arr := r.Get("content_lang_list").Strings(); len(arr) > 0 {
 			found := false
-			for _, x := range arr { if x == defLang { found = true; break } }
-			if !found { arr = append(arr, defLang) }
+			for _, x := range arr {
+				if x == defLang {
+					found = true
+					break
+				}
+			}
+			if !found {
+				arr = append(arr, defLang)
+			}
 			appMap["content_lang_list"] = strings.Join(arr, "|")
 		} else if arr := r.Get("app[content_lang_list]").Strings(); len(arr) > 0 {
 			found := false
-			for _, x := range arr { if x == defLang { found = true; break } }
-			if !found { arr = append(arr, defLang) }
+			for _, x := range arr {
+				if x == defLang {
+					found = true
+					break
+				}
+			}
+			if !found {
+				arr = append(arr, defLang)
+			}
 			appMap["content_lang_list"] = strings.Join(arr, "|")
 		}
 
@@ -769,24 +783,37 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 	aiSeo := gconv.Map(cfgData["ai_seo"])
 	aiKey := strings.TrimSpace(gconv.String(aiSeo["api_key"]))
 	RenderAdminTpl(r, "admin/system/config.html", g.Map{
-		"title":        "网站参数",
-		"config":       cfgData,
-		"security":     config.GetInstance().SecuritySettings(),
-		"admin_path":   strings.TrimPrefix(config.GetInstance().GetAdminPath(), "/"),
-		"adminPath":    config.GetInstance().GetAdminPath(),
-		"admin_path_q": url.QueryEscape(config.GetInstance().GetAdminPath()),
-		"templates":    templates,
-		"langs":        langs,
-		"editors":      editors,
-		"tab":          r.Get("tab").String(),
-		"config_merge_tab": r.Get("tab").String(),
+		"title":                      "网站参数",
+		"config":                     cfgData,
+		"security":                   config.GetInstance().SecuritySettings(),
+		"admin_path":                 strings.TrimPrefix(config.GetInstance().GetAdminPath(), "/"),
+		"adminPath":                  config.GetInstance().GetAdminPath(),
+		"admin_path_q":               url.QueryEscape(config.GetInstance().GetAdminPath()),
+		"templates":                  templates,
+		"langs":                      langs,
+		"editors":                    editors,
+		"tab":                        r.Get("tab").String(),
+		"config_merge_tab":           r.Get("tab").String(),
 		"audit_crypto_gcm_supported": 0,
-		"api_jwt_secret_strong": 1,
-		"form_action_configseo": config.GetInstance().GetAdminPath()+"/system/configseo",
-		"form_action_configaiseo": config.GetInstance().GetAdminPath()+"/system/configaiseo",
-		"form_action_configaicover": config.GetInstance().GetAdminPath()+"/system/configaicover",
-		"ai_seo_key_saved": func() int { if aiKey != "" { return 1 }; return 0 }(),
-		"ai_seo_key_tail": func() string { if len(aiKey) > 6 { return aiKey[len(aiKey)-6:] }; if aiKey != "" { return aiKey }; return "" }(),
+		"api_jwt_secret_strong":      1,
+		"form_action_configseo":      config.GetInstance().GetAdminPath() + "/system/configseo",
+		"form_action_configaiseo":    config.GetInstance().GetAdminPath() + "/system/configaiseo",
+		"form_action_configaicover":  config.GetInstance().GetAdminPath() + "/system/configaicover",
+		"ai_seo_key_saved": func() int {
+			if aiKey != "" {
+				return 1
+			}
+			return 0
+		}(),
+		"ai_seo_key_tail": func() string {
+			if len(aiKey) > 6 {
+				return aiKey[len(aiKey)-6:]
+			}
+			if aiKey != "" {
+				return aiKey
+			}
+			return ""
+		}(),
 	})
 }
 
@@ -1467,8 +1494,9 @@ func buildDashboardPage() string {
 			userCount, _ := db.Model(cfg.Database.Prefix + "user").Count()
 			stats["用户"] = userCount
 			typeCount := 0
-			for _, mid := range []int{1,2,8,9,11,12,13} {
-				c,_ := db.Model(typeTableByMid(mid)).Count(); typeCount += c
+			for _, mid := range []int{1, 2, 8, 9, 11, 12, 13} {
+				c, _ := db.Model(typeTableByMid(mid)).Count()
+				typeCount += c
 			}
 			stats["分类"] = typeCount
 
@@ -2671,16 +2699,6 @@ func preservePaymentSecrets(oldPay, newPay map[string]interface{}) {
 }
 
 func (c *AdminController) ConfigPay(r *ghttp.Request) {
-	extList := g.Map{
-		"alipay":     "支付宝",
-		"alipay_f2f": "支付宝当面付",
-		"weixin":     "微信支付",
-		"epay":       "易支付",
-		"codepay":    "码支付",
-		"zhapay":     "幻兮支付",
-		"jeepay":     "JeePay",
-	}
-	channelOrder := []string{"alipay", "alipay_f2f", "weixin", "epay", "codepay", "zhapay", "jeepay"}
 	if r.Method == "POST" {
 		cfgData := loadMaccmsConfig()
 		if cfgData == nil {
@@ -2712,27 +2730,8 @@ func (c *AdminController) ConfigPay(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 		return
 	}
-	cfgData := loadMaccmsConfig()
-	if cfgData == nil {
-		cfgData = g.Map{}
-	}
-	payCfg := ensureConfigSections(cfgData, "pay", "site")
-	extHTML := ""
-	for _, name := range channelOrder {
-		content, err := g.View().Parse(r.Context(), "admin/extend/pay/"+name+".html", g.Map{
-			"config":    payCfg,
-			"http_type": r.GetSchema() + "://",
-		})
-		if err == nil {
-			extHTML += content
-		}
-	}
-	RenderAdminTpl(r, "admin/system/configpay.html", g.Map{
-		"config":    payCfg,
-		"extends":   g.Map{"ext_list": extList, "ext_html": template.HTML(extHTML)},
-		"title":     "支付配置",
-		"http_type": r.GetSchema() + "://",
-	})
+	// 对齐 maccms10：支付配置页重定向到“对接与账号”中的支付 tab。
+	r.Response.RedirectTo(config.GetInstance().AdminPath + "/system/configconnect?tab=pay")
 }
 
 // ===================== 会员参数配置 (对齐 PHP System/configuser) =====================
@@ -2829,7 +2828,9 @@ func (c *AdminController) ConfigPlay(r *ghttp.Request) {
 func (c *AdminController) ConfigSeo(r *ghttp.Request) {
 	if r.Method == "POST" {
 		cfgData := loadMaccmsConfig()
-		if cfgData == nil { cfgData = g.Map{} }
+		if cfgData == nil {
+			cfgData = g.Map{}
+		}
 		seoPost := gconv.Map(r.Get("seo").Map())
 		if len(seoPost) == 0 {
 			// fallback: flat
@@ -2841,9 +2842,11 @@ func (c *AdminController) ConfigSeo(r *ghttp.Request) {
 			seo[k] = gconv.Map(v)
 		}
 		// also accept direct keys
-		for _, k := range []string{"site_name","site_keywords","site_description"} {
+		for _, k := range []string{"site_name", "site_keywords", "site_description"} {
 			if seo[k] == nil {
-				if v := r.Get("seo["+k+"]").String(); v != "" { seo[k] = v }
+				if v := r.Get("seo[" + k + "]").String(); v != "" {
+					seo[k] = v
+				}
 			}
 		}
 		cfgData["seo"] = seo
@@ -2855,21 +2858,31 @@ func (c *AdminController) ConfigSeo(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 		return
 	}
-	r.Response.RedirectTo(config.GetInstance().GetAdminPath()+"/system/config?tab=seo")
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/system/config?tab=seo")
 }
 
 func (c *AdminController) ConfigAiSeo(r *ghttp.Request) {
 	if r.Method == "POST" {
 		cfgData := loadMaccmsConfig()
-		if cfgData == nil { cfgData = g.Map{} }
+		if cfgData == nil {
+			cfgData = g.Map{}
+		}
 		old, _ := cfgData["ai_seo"].(map[string]interface{})
-		if old == nil { old = map[string]interface{}{} }
+		if old == nil {
+			old = map[string]interface{}{}
+		}
 		post := gconv.Map(r.Get("ai_seo").Map())
 		row := g.Map{}
-		for k, v := range post { row[k] = gconv.String(v) }
+		for k, v := range post {
+			row[k] = gconv.String(v)
+		}
 		// keep existing key if not submitted
 		if strings.TrimSpace(gconv.String(row["api_key"])) == "" {
-			if v, ok := old["api_key"].(string); ok { row["api_key"] = v } else { row["api_key"] = "" }
+			if v, ok := old["api_key"].(string); ok {
+				row["api_key"] = v
+			} else {
+				row["api_key"] = ""
+			}
 		}
 		cfgData["ai_seo"] = row
 		if err := saveMaccmsConfig(cfgData); err != nil {
@@ -2880,20 +2893,30 @@ func (c *AdminController) ConfigAiSeo(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 		return
 	}
-	r.Response.RedirectTo(config.GetInstance().GetAdminPath()+"/system/config?tab=aiseo")
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/system/config?tab=aiseo")
 }
 
 func (c *AdminController) ConfigAiCover(r *ghttp.Request) {
 	if r.Method == "POST" {
 		cfgData := loadMaccmsConfig()
-		if cfgData == nil { cfgData = g.Map{} }
+		if cfgData == nil {
+			cfgData = g.Map{}
+		}
 		old, _ := cfgData["ai_cover"].(map[string]interface{})
-		if old == nil { old = map[string]interface{}{} }
+		if old == nil {
+			old = map[string]interface{}{}
+		}
 		post := gconv.Map(r.Get("ai_cover").Map())
 		row := g.Map{}
-		for k, v := range post { row[k] = gconv.String(v) }
+		for k, v := range post {
+			row[k] = gconv.String(v)
+		}
 		if strings.TrimSpace(gconv.String(row["api_key"])) == "" {
-			if v, ok := old["api_key"].(string); ok { row["api_key"] = v } else { row["api_key"] = "" }
+			if v, ok := old["api_key"].(string); ok {
+				row["api_key"] = v
+			} else {
+				row["api_key"] = ""
+			}
 		}
 		cfgData["ai_cover"] = row
 		if err := saveMaccmsConfig(cfgData); err != nil {
@@ -2904,7 +2927,7 @@ func (c *AdminController) ConfigAiCover(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
 		return
 	}
-	r.Response.RedirectTo(config.GetInstance().GetAdminPath()+"/system/config?tab=aicover")
+	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/system/config?tab=aicover")
 }
 
 func (c *AdminController) ConfigUrl(r *ghttp.Request) {
@@ -3204,14 +3227,49 @@ func (c *AdminController) ConfigConnect(r *ghttp.Request) {
 	if cfgData == nil {
 		cfgData = g.Map{}
 	}
+	payCfg := ensureConfigSections(cfgData, "pay", "site")
+	channelOrder := []string{"alipay", "alipay_f2f", "weixin", "epay", "codepay", "zhapay", "jeepay"}
+	channelNames := map[string]string{
+		"alipay":     "支付宝",
+		"alipay_f2f": "支付宝当面付",
+		"weixin":     "微信支付",
+		"epay":       "易支付",
+		"codepay":    "码支付",
+		"zhapay":     "幻兮支付",
+		"jeepay":     "JeePay",
+	}
+	extList := make([]g.Map, 0, len(channelOrder))
+	for _, name := range channelOrder {
+		extList = append(extList, g.Map{"key": name, "name": channelNames[name]})
+	}
+	extHTML := ""
+	for _, name := range channelOrder {
+		content, err := g.View().Parse(r.Context(), "admin/extend/pay/"+name+".html", g.Map{
+			"config":    payCfg,
+			"http_type": r.GetSchema() + "://",
+		})
+		if err == nil {
+			extHTML += content
+		}
+	}
+	tab := r.Get("tab").String()
+	allowTab := map[string]bool{"": true, "weixin": true, "pay": true}
+	if !allowTab[tab] {
+		tab = ""
+	}
 	RenderAdminTpl(r, "admin/system/configconnect.html", g.Map{
-		"config": ensureConfigSections(cfgData, "connect"),
+		"config": ensureConfigSections(cfgData, "connect", "weixin", "pay", "site"),
 		"oauth_providers": []g.Map{
 			{"key": "github", "title": "GitHub 登录"},
 			{"key": "gitee", "title": "Gitee 登录"},
 			{"key": "google", "title": "Google 登录"},
 		},
-		"title": "对接与账号",
+		"title":                    "对接与账号",
+		"http_type":                r.GetSchema() + "://",
+		"extends":                  g.Map{"ext_list": extList, "ext_html": template.HTML(extHTML)},
+		"form_action_configweixin": config.GetInstance().AdminPath + "/system/configweixin",
+		"form_action_configpay":    config.GetInstance().AdminPath + "/system/configpay",
+		"config_merge_tab":         tab,
 	})
 }
 

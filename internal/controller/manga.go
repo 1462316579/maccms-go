@@ -391,6 +391,12 @@ func (c *MangaController) Save(r *ghttp.Request) {
 		"manga_chapter_url":    chapterURL,
 		"manga_chapter_note":   chapterNote,
 	}
+	post := r.GetMap()
+	if _, ok := post["manga_status"]; ok {
+		data["manga_status"] = r.Get("manga_status").Int()
+	} else if id <= 0 {
+		data["manga_status"] = 1
+	}
 
 	// 同步 type_id_1（父分类）
 	if tid := gconv.Int(data["type_id"]); tid > 0 {
@@ -570,9 +576,14 @@ func (c *MangaController) Batch(r *ghttp.Request) {
 	}
 	tableName := cfg.Database.Prefix + "manga"
 
-	// 批量删除
-	if r.Get("ck_del").String() == "1" || r.Get("ck_del").String() == "4" {
+	// 批量删除 / 清空漫画源
+	if del := r.Get("ck_del").String(); del == "1" || del == "4" || del == "2" {
 		model := mangaFilterWhere(r, db.Model(tableName), true)
+		if del == "2" {
+			_, _ = model.Data(g.Map{"manga_chapter_from": "", "manga_chapter_url": "", "manga_chapter_server": "", "manga_chapter_note": "", "manga_note": ""}).Update()
+			c.batchRedirect(r, "清空漫画源成功")
+			return
+		}
 		_, _ = model.Delete()
 		c.batchRedirect(r, "删除成功")
 		return

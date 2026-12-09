@@ -221,7 +221,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--小说删除", "controller": "art", "action": "del"},
 			{"show": 0, "name": "--小说状态", "controller": "art", "action": "field"},
 			{"show": 1, "name": "添加小说", "controller": "art", "action": "info"},
-			{"show": 1, "name": "未审核", "controller": "art", "action": "data", "param": "status=0"},
 			{"show": 1, "name": "批量操作小说", "controller": "art", "action": "batch"},
 			{"show": 1, "name": "重复数据", "controller": "art", "action": "data", "param": "repeat=1"},
 			{"show": 1, "name": "无地址小说", "controller": "art", "action": "data", "param": "url=1"},
@@ -247,7 +246,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--漫画删除", "controller": "manga", "action": "del"},
 			{"show": 0, "name": "--漫画状态", "controller": "manga", "action": "field"},
 			{"show": 1, "name": "添加漫画", "controller": "manga", "action": "info"},
-			{"show": 1, "name": "未审核", "controller": "manga", "action": "data", "param": "status=0"},
 			{"show": 1, "name": "批量操作漫画", "controller": "manga", "action": "batch"},
 			{"show": 1, "name": "重复数据", "controller": "manga", "action": "data", "param": "repeat=1"},
 			{"show": 1, "name": "无地址漫画", "controller": "manga", "action": "data", "param": "url=1"},
@@ -283,8 +281,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--视频审核状态弹层", "controller": "vod", "action": "selectStatus"},
 			{"show": 1, "name": "添加视频", "controller": "vod", "action": "info"},
 			{"show": 1, "name": "无地址视频", "controller": "vod", "action": "data", "param": "url=1"},
-			{"show": 1, "name": "已锁定视频", "controller": "vod", "action": "data", "param": "lock=1"},
-			{"show": 1, "name": "未审核视频", "controller": "vod", "action": "data", "param": "status=0"},
 			{"show": 0, "name": "--审核规则维护", "controller": "vodauditrule", "action": "info"},
 			{"show": 0, "name": "--审核规则删除", "controller": "vodauditrule", "action": "del"},
 			{"show": 0, "name": "--审核规则状态", "controller": "vodauditrule", "action": "field"},
@@ -326,8 +322,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--短剧审核状态弹层", "controller": "drama", "action": "selectStatus"},
 			{"show": 1, "name": "添加短剧", "controller": "drama", "action": "info"},
 			{"show": 1, "name": "无地址短剧", "controller": "drama", "action": "data", "param": "url=1"},
-			{"show": 1, "name": "已锁定短剧", "controller": "drama", "action": "data", "param": "lock=1"},
-			{"show": 1, "name": "未审核短剧", "controller": "drama", "action": "data", "param": "status=0"},
 			{"show": 1, "name": "需积分短剧", "controller": "drama", "action": "data", "param": "points=1"},
 			{"show": 1, "name": "有分集剧情", "controller": "drama", "action": "data", "param": "plot=1"},
 			{"show": 1, "name": "批量操作短剧", "controller": "drama", "action": "batch"},
@@ -503,9 +497,7 @@ var MenuItems = []map[string]interface{}{
 		},
 	},
 	{
-		// 模板菜单：复用 maccms10 原版模板分组风格。
-		// 可见项只保留模板管理 / 广告位管理 / 标签向导 / 主题配置，
-		// 已移除 AI 主题生成功能。
+		// 模板菜单：前端模板仅保留模板管理；不对接广告位管理/标签向导/主题配置。
 		"name": "模版",
 		"icon": "xe72d",
 		"sub": []map[string]interface{}{
@@ -514,12 +506,12 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--模板删除", "controller": "template", "action": "del"},
 			{"show": 0, "name": "--模板启用停用", "controller": "template", "action": "enable"},
 			{"show": 0, "name": "--前端开关", "controller": "template", "action": "site_switch"},
-			{"show": 1, "name": "广告位管理", "controller": "template", "action": "ads"},
+			{"show": 0, "name": "广告位管理", "controller": "template", "action": "ads"},
 			{"show": 0, "name": "--广告位信息维护", "controller": "template", "action": "ads_info"},
 			{"show": 0, "name": "--广告位保存", "controller": "template", "action": "ads_save"},
 			{"show": 0, "name": "--广告位删除", "controller": "template", "action": "ads_del"},
-			{"show": 1, "name": "标签向导", "controller": "template", "action": "wizard"},
-			{"show": 1, "name": "主题配置", "controller": "tpl_config", "action": "theme"},
+			{"show": 0, "name": "标签向导", "controller": "template", "action": "wizard"},
+			{"show": 0, "name": "主题配置", "controller": "tpl_config", "action": "theme"},
 		},
 	},
 }

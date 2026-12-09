@@ -1,36 +1,44 @@
-{{template "public/head" .}}
-<article class="vod-detail">
-  <h1>{{.vod.vod_name}}</h1>
-  {{if .player_url}}
-  <div class="player-wrap" style="width:100%;aspect-ratio:16/9;background:#000;margin:12px 0;border-radius:8px;overflow:hidden;">
-    <iframe src="{{.player_url}}" style="width:100%;height:100%;border:0" allowfullscreen scrolling="no"></iframe>
-  </div>
-  {{end}}
-  <div class="vod-info">
-    {{if .vod.vod_pic}}<img class="vod-poster" src="{{.vod.vod_pic}}" alt="{{.vod.vod_name}}">{{end}}
-    <div>
-      <p>导演：{{.vod.vod_director}}</p>
-      <p>主演：{{.vod.vod_actor}}</p>
-      <p>地区：{{.vod.vod_area}} 年份：{{.vod.vod_year}}</p>
-      <p>更新：{{formatTime .vod.vod_time}}</p>
-    </div>
-  </div>
-  <div class="vod-content">{{.vod.vod_content}}</div>
-  {{ads "ads-detail"}}
-  {{if .play_list}}
-  <div class="play-sources">
-    <h3>播放地址</h3>
-    {{range $sid, $src := .play_list}}
-    <div class="play-source">
-      <div class="play-source-title">{{index $src "from"}}</div>
-      <div class="play-episodes">
-        {{range $nid, $ep := index $src "episodes"}}
-        <a class="episode" href="/vod/play/{{$.vod.vod_id}}?sid={{add $sid 1}}&nid={{add $nid 1}}">{{index $ep "name"}}</a>
-        {{end}}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  {{template "public/include" .}}
+  <title>{{index .vod "vod_name"}} - {{.site.site_name}}</title>
+  <meta name="description" content="{{index .vod "vod_blurb"}}">
+</head>
+<body>
+<div class="page">
+  {{template "public/head" .}}
+  <div class="main">
+    <div class="content">
+      <div class="module module-info">
+        <div class="module-main">
+          <div class="video-cover"><img src="{{index .vod "vod_pic"}}" alt="{{index .vod "vod_name"}}" style="width:220px;max-width:100%;border-radius:10px;"></div>
+          <div class="video-info">
+            <h1 class="page-title">{{index .vod "vod_name"}}</h1>
+            <div class="video-info-items"><span>{{index .vod "vod_year"}}</span><span>{{index .vod "vod_area"}}</span><span>{{index .vod "vod_remarks"}}</span></div>
+            <div class="video-info-items"><span>主演：{{index .vod "vod_actor"}}</span></div>
+            <div class="video-info-items"><span>导演：{{index .vod "vod_director"}}</span></div>
+            <p class="video-info-content" style="line-height:1.8;opacity:.85;margin-top:10px;">{{index .vod "vod_content"}}</p>
+            {{if .player_url}}<div style="margin-top:16px;"><a class="btn-important" href="{{.player_url}}" style="display:inline-block;padding:10px 18px;background:#e50914;color:#fff;border-radius:8px;text-decoration:none;">立即播放</a></div>{{end}}
+          </div>
+        </div>
+      </div>
+
+      <div class="module">
+        <div class="module-heading"><h2 class="module-title">选集播放</h2></div>
+        <div class="module-list" style="padding:10px 0;">
+          <div class="play-list" style="display:flex;flex-wrap:wrap;gap:10px;">
+            {{range .play_urls}}
+            <a class="play-btn" href="{{index . "url"}}" style="padding:8px 14px;border:1px solid #ddd;border-radius:8px;text-decoration:none;">{{index . "name"}}</a>
+            {{else}}
+            <div style="opacity:.7;">暂无播放地址</div>
+            {{end}}
+          </div>
+        </div>
       </div>
     </div>
-    {{end}}
   </div>
-  {{end}}
-</article>
-{{template "public/foot" .}}
+  {{template "public/foot" .}}
+</div>
+</body>
+</html>

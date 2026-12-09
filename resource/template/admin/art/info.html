@@ -49,11 +49,6 @@
                             </select>
                     </div>
                     <div class="layui-input-inline w150">
-                            <select name="art_status">
-                                <option value="1" >{{lang "reviewed"}}</option>
-                            </select>
-                    </div>
-                    <div class="layui-input-inline w150">
                         <select name="art_lock">
                             <option value="0">{{lang "unlock"}}</option>
                             <option value="1" {{if eq (toint .info.art_lock) 1}}selected{{end}}>{{lang "lock"}}</option>

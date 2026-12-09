@@ -49,11 +49,6 @@
                             </select>
                         </div>
                         <div class="layui-input-inline w150">
-                            <select name="manga_status">
-                                <option value="1" {{if eq .info.manga_status "1"}}selected{{end}}>{{lang "reviewed"}}</option>
-                            </select>
-                        </div>
-                        <div class="layui-input-inline w150">
                             <select name="manga_lock">
                                 <option value="0">{{lang "unlock"}}</option>
                                 <option value="1" {{if eq .info.manga_lock "1"}}selected{{end}}>{{lang "lock"}}</option>

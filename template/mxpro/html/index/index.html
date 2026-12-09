@@ -1,34 +1,50 @@
-{{template "public/head" .}}
-{{ads "ads-index"}}
-<section class="module">
-  <div class="module-heading"><h2>热门推荐</h2></div>
-  <div class="module-list">
-    {{range .hot}}
-    <div class="vod-card">
-      <a class="vod-pic" href="/vod/detail/{{index . "vod_id"}}">
-        <img src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
-        <span class="vod-remarks">{{index . "vod_remarks"}}</span>
-      </a>
-      <div class="vod-title"><a href="/vod/detail/{{index . "vod_id"}}">{{index . "vod_name"}}</a></div>
-      <div class="vod-meta">{{formatTime (index . "vod_time")}}</div>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  {{template "public/include" .}}
+  <title>{{.site.site_name}}</title>
+  <meta name="keywords" content="{{index .site "site_keywords"}}">
+  <meta name="description" content="{{index .site "site_description"}}">
+</head>
+<body>
+<div class="homepage">
+  {{template "public/head" .}}
+  <div class="main">
+    <div class="content">
+      <div class="module">
+        <div class="module-heading"><h2 class="module-title">正在热播</h2></div>
+        <div class="module-list module-lines-list">
+          <div class="module-items scroll-box">
+            {{range .hot}}
+            <div class="module-item scroll-content">
+              <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
+                <div class="module-item-cover"><div class="module-item-pic"><img class="lazy lazyload" data-src="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}"></div></div>
+                <div class="video-text"><strong class="video-name">{{index . "vod_name"}}</strong><div class="video-remarks">{{index . "vod_remarks"}}</div></div>
+              </a>
+            </div>
+            {{end}}
+          </div>
+        </div>
+      </div>
+
+      <div class="module">
+        <div class="module-heading"><h2 class="module-title">最新更新</h2></div>
+        <div class="module-list module-lines-list">
+          <div class="module-items">
+            {{range .latest}}
+            <div class="module-item">
+              <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
+                <div class="module-item-cover"><div class="module-item-pic"><img class="lazy lazyload" data-src="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}"></div></div>
+                <div class="video-text"><strong class="video-name">{{index . "vod_name"}}</strong><div class="video-remarks">{{index . "vod_remarks"}}</div></div>
+              </a>
+            </div>
+            {{end}}
+          </div>
+        </div>
+      </div>
     </div>
-    {{end}}
   </div>
-</section>
-{{ads "ads-indexlist"}}
-<section class="module">
-  <div class="module-heading"><h2>最新更新</h2></div>
-  <div class="module-list">
-    {{range .latest}}
-    <div class="vod-card">
-      <a class="vod-pic" href="/vod/detail/{{index . "vod_id"}}">
-        <img src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" loading="lazy">
-        <span class="vod-remarks">{{index . "vod_remarks"}}</span>
-      </a>
-      <div class="vod-title"><a href="/vod/detail/{{index . "vod_id"}}">{{index . "vod_name"}}</a></div>
-      <div class="vod-meta">{{formatTime (index . "vod_time")}}</div>
-    </div>
-    {{end}}
-  </div>
-</section>
-{{template "public/foot" .}}
+  {{template "public/foot" .}}
+</div>
+</body>
+</html>

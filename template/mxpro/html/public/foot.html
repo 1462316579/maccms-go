@@ -1,9 +1,11 @@
-</div></div>
-<div class="footer"><div class="content">
-  <div class="footer-content">
-    <div class="foot-copyright">
-      <p>{{.site.site_name}} {{if .theme.foot_text}}{{.theme.foot_text}}{{end}}</p>
-    </div>
+<div class="footer">
+  <div class="footer-box">
+    <p>© {{.site.site_name}} · Powered by MacCMS Go</p>
   </div>
-</div></div>
-</body></html>
+</div>
+<script>
+$(function(){
+  $('.search-input').on('focus', function(){ $('.search-recommend-box').show(); });
+  $(document).on('click', function(e){ if(!$(e.target).closest('.searchbar-main').length) $('.search-recommend-box').hide(); });
+});
+</script>

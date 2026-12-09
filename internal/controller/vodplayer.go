@@ -67,9 +67,12 @@ func (c *VodPlayerController) Index(r *ghttp.Request) {
 		}
 	}
 
-	// Sort by sort desc
+	// Sort by sort asc (number larger goes later)
 	sort.SliceStable(list, func(i, j int) bool {
-		return sortVals[i] > sortVals[j]
+		if sortVals[i] != sortVals[j] {
+			return sortVals[i] < sortVals[j]
+		}
+		return false
 	})
 
 	if list == nil {

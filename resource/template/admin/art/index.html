@@ -9,12 +9,6 @@
                 <input type="hidden" name="url" value="{{index .param "url"}}">
                 <input type="hidden" name="points" value="{{index .param "points"}}">
                 <div class="layui-input-inline w150">
-                    <select name="status">
-                        <option value="">{{lang "select_status"}}</option>
-                        <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
-                    </select>
-                </div>
-                <div class="layui-input-inline w150">
                     <select name="level">
                         <option value="">{{lang "select_level"}}</option>
                         <option value="9" {{if eq (index .param "level") "9"}}selected {{end}}>{{lang "level"}}9-{{lang "slide"}}</option>
@@ -46,7 +40,6 @@
             <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
             <a data-href="{{url "index/select"}}?tab=art&col=type_id&tpl=select_type&url=art/field" data-width="270" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "type"}}</a>
             <a data-href="{{url "index/select"}}?tab=art&col=art_level&tpl=select_level&url=art/field" data-width="270" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "level"}}</a>
-            <a data-href="{{url "index/select"}}?tab=art&col=art_status&tpl=select_status&url=art/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status"}}</a>
             <a class="layui-btn layui-btn-primary j-iframe" data-href="{{url "images/opt?tab=art"}}" href="javascript:;" title="{{lang "pic_sync"}}"><i class="layui-icon">&#xe620;</i>{{lang "pic_sync"}}</a>
         </div>
     </div>
@@ -74,7 +67,6 @@
                 <td>{{index $vo "art_id"}}</td>
                 <td><span class="layui-badge layui-bg-blue">{{index $vo "type_name"}}</span></td>
                 <td><a target="_blank" class="layui-badge-rim" href="">{{index $vo "art_name"}}</a>
-                    {{if eq (index $vo "art_status") "0"}}{{end}}
                     {{if eq (index $vo "art_lock") "1"}} <span class="layui-badge">{{lang "lock"}}</span>{{end}}
                 </td>
                 <td>{{index $vo "art_hits"}}</td>

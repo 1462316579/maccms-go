@@ -5,6 +5,7 @@
         <ul class="layui-tab-title">
             <li class="layui-this" lay-id="conn_oauth">{{lang "menu/configconnect"}}</li>
             <li lay-id="conn_weixin">{{lang "menu/configweixin"}}</li>
+            <li lay-id="conn_pay">{{lang "menu/configpay"}}</li>
         </ul>
         <div class="layui-tab-content">
         <div class="layui-tab-item layui-show" id="config_tab_connect">
@@ -96,6 +97,12 @@
                 <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configweixin}}">
                     <input type="hidden" name="__token__" value="{{.Request.token}}" />
                     {{template "admin/system/config_embed_weixin.html" .}}
+                </form>
+            </div>
+            <div class="layui-tab-item" id="config_tab_pay">
+                <form class="layui-form layui-form-pane" method="post" action="{{.form_action_configpay}}">
+                    <input type="hidden" name="__token__" value="{{.Request.token}}" />
+                    {{template "admin/system/config_embed_pay.html" .}}
                 </form>
             </div>
         </div>
