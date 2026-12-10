@@ -1,4 +1,4 @@
-﻿{{template "admin/public/head.html" .}}
+{{template "admin/public/head.html" .}}
 <div class="page-container p10">
     <form class="layui-form layui-form-pane" method="post" action="{{url "save"}}">
         <input type="hidden" name="__token__" value="{{.Request.token}}" />
@@ -47,16 +47,11 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
-                        <label class="layui-form-label">执行周期：</label>
-                        <div class="layui-input-inline" style="width:120px;">
-                            <input type="number" min="0" step="1" class="layui-input" value="{{index .info "interval_hour"}}" placeholder="0" id="interval_hour" name="interval_hour">
+                        <label class="layui-form-label">{{lang "admin/timming/exec_interval_sec"}}：</label>
+                        <div class="layui-input-inline w500">
+                            <input type="number" min="0" step="1" class="layui-input" value="{{if index .info "interval"}}{{index .info "interval"}}{{else}}0{{end}}" placeholder="0" id="interval" name="interval">
                         </div>
-                        <div class="layui-form-mid">小时</div>
-                        <div class="layui-input-inline" style="width:120px;">
-                            <input type="number" min="0" step="1" class="layui-input" value="{{index .info "interval_minute"}}" placeholder="0" id="interval_minute" name="interval_minute">
-                        </div>
-                        <div class="layui-form-mid">分钟</div>
-                        <div class="layui-form-mid layui-word-aux">最低支持1分钟（小时为0、分钟为1即1分钟）</div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/timming/exec_interval_tip"}}</div>
                     </div>
 
                     <div class="layui-form-item">
@@ -69,7 +64,6 @@
                             <input type="checkbox" name="weeks[]" class="layui-checkbox" lay-skin="primary" value="5" title="{{lang "friday"}}" {{if strpos (index .info "weeks") "5"}}checked{{end}}>
                             <input type="checkbox" name="weeks[]" class="layui-checkbox" lay-skin="primary" value="6" title="{{lang "saturday"}}" {{if strpos (index .info "weeks") "6"}}checked{{end}}>
                             <input type="checkbox" name="weeks[]" class="layui-checkbox" lay-skin="primary" value="0" title="{{lang "sunday"}}" {{if strpos (index .info "weeks") "0"}}checked{{end}}>
-
                         </div>
                     </div>
                     <div class="layui-form-item">
@@ -101,7 +95,6 @@
                             <input type="checkbox" name="hours[]" class="layui-checkbox" lay-skin="primary" value="23" title="23" {{if strpos (index .info "hours") "23"}}checked{{end}}>
                         </div>
                     </div>
-        
 
         <div class="layui-form-item center">
             <div class="layui-input-block">
@@ -117,14 +110,11 @@
 </div>
 {{template "admin/public/foot.html" .}}
 <script type="text/javascript">
-
     layui.use(['form', 'layer'], function () {
-        // 操作对象
         var form = layui.form
                 , layer = layui.layer
                 , $ = layui.jquery;
 
-        // 验证
         form.verify({
             show: function (value) {
                 if (value == "") {
@@ -135,7 +125,6 @@
 
         $('.formCheckAll').click(function(){
             var child = $('.role-list-form').find('input');
-            /* 自动选中子节点 */
             child.each(function(index, item) {
                 item.checked = true;
             });
@@ -143,14 +132,11 @@
         });
         $('.formCheckOther').click(function(){
             var child = $('.role-list-form').find('input');
-            /* 自动选中子节点 */
             child.each(function(index, item) {
                 item.checked = (item.checked  ? false : true);
             });
             form.render('checkbox');
         });
-
-
     });
 </script>
 

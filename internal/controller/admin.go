@@ -3591,6 +3591,8 @@ func timmingRows() []g.Map {
 			row["name"] = name
 		}
 		m := gconv.Map(row)
+		nameStr := gconv.String(m["name"])
+		m["name_encoded"] = url.QueryEscape(nameStr)
 		m["interval_text"] = timmingIntervalText(gconv.Int(m["interval"]))
 		rt := gconv.Int64(m["runtime"])
 		if rt > 0 {
