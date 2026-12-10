@@ -3244,12 +3244,20 @@ func (c *AdminController) ConfigConnect(r *ghttp.Request) {
 	}
 	extHTML := ""
 	for _, name := range channelOrder {
-		content, err := g.View().Parse(r.Context(), "admin/extend/pay/"+name+".html", g.Map{
+		content := renderTemplateWithIncludes("admin/extend/pay/"+name+".html", g.Map{
 			"config":    payCfg,
 			"http_type": r.GetSchema() + "://",
 		})
-		if err == nil {
+		if strings.TrimSpace(content) != "" {
 			extHTML += content
+		} else {
+			// fallback: keep page functional even if manual render misses
+			if parsed, err := g.View().Parse(r.Context(), "admin/extend/pay/"+name+".html", g.Map{
+				"config":    payCfg,
+				"http_type": r.GetSchema() + "://",
+			}); err == nil {
+				extHTML += parsed
+			}
 		}
 	}
 	tab := r.Get("tab").String()
