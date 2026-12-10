@@ -31,45 +31,7 @@ var defaultDramaCategories = []struct {
 	En    string
 	Class string
 }{
-	{Name: "都市", En: "dushi", Class: ""},
-	{Name: "复仇", En: "fuchou", Class: ""},
-	{Name: "乡村", En: "xiangcun", Class: ""},
-	{Name: "伦理", En: "lunli", Class: ""},
-	{Name: "正能量", En: "zhengnengliang", Class: ""},
-	{Name: "家庭", En: "jiating", Class: ""},
-	{Name: "异能", En: "yineng", Class: ""},
-	{Name: "古装", En: "guzhuang", Class: ""},
-	{Name: "职场", En: "zhichang", Class: ""},
-	{Name: "年代", En: "niandai", Class: ""},
-	{Name: "修仙", En: "xiuxian", Class: ""},
-	{Name: "言情", En: "yanqing", Class: ""},
-	{Name: "爱情", En: "aiqing", Class: ""},
-	{Name: "玄幻", En: "xuanhuan", Class: ""},
-	{Name: "神豪", En: "shenhao", Class: ""},
-	{Name: "悬疑", En: "xuanyi", Class: ""},
-	{Name: "高武", En: "gaowu", Class: ""},
-	{Name: "民国", En: "minguo", Class: ""},
-	{Name: "奇幻", En: "qihuan", Class: ""},
-	{Name: "喜剧", En: "xiju", Class: ""},
-	{Name: "末世", En: "moshi", Class: ""},
-	{Name: "传统文化", En: "chuantongwenhua", Class: ""},
-	{Name: "娱乐圈", En: "yulequan", Class: ""},
-	{Name: "虐恋", En: "nuelian", Class: ""},
-	{Name: "灵异", En: "lingyi", Class: ""},
-	{Name: "宅斗", En: "zhadou", Class: ""},
-	{Name: "宫斗", En: "gongdou", Class: ""},
-	{Name: "青春", En: "qingchun", Class: ""},
-	{Name: "科幻", En: "kehuan", Class: ""},
-	{Name: "诡异", En: "guiyi", Class: ""},
-	{Name: "游戏", En: "youxi", Class: ""},
-	{Name: "强者回归", En: "qiangzhehuigui", Class: ""},
-	{Name: "后悔流", En: "houhuiliu", Class: ""},
-	{Name: "古代", En: "gudai", Class: ""},
-	{Name: "仙侠", En: "xianxia", Class: ""},
-	{Name: "惊悚", En: "jingsong", Class: ""},
-	{Name: "冒险", En: "maoxian", Class: ""},
-	{Name: "解说", En: "jieshuo", Class: ""},
-	{Name: "战争", En: "zhanzheng", Class: ""},
+	{Name: "剧集", En: "juji", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
 }
 var dramaCategoriesV2Legacy = []struct {
 	Name  string
@@ -170,6 +132,11 @@ var migrations = []Migration{
 		ID:   "20261210_000031",
 		Name: "ensure_drama_categories_v4_names",
 		Up:   migrateDramaCategoriesV4,
+	},
+	{
+		ID:   "20261210_000032",
+		Name: "ensure_drama_category_juji",
+		Up:   migrateDramaCategoriesV5,
 	},
 
 	{
@@ -998,6 +965,89 @@ func migrateDramaCategoriesV3(ctx context.Context, db gdb.DB, prefix string) err
 			"type_extend": dramaTypeExtend(item.Class),
 		}).Update()
 		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func migrateDramaCategoriesV5(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "type"
+	if !tableExists(ctx, db, table) {
+		table = prefix + "drama_type"
+	}
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+	count, err := db.Model(table).Where("type_mid", 13).Count()
+	if err != nil || count == 0 {
+		return err
+	}
+
+	class := "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"
+	extend := dramaTypeExtend(class)
+
+	// Prefer existing "剧集"; else reuse type_id=1 when it's a drama type; else first drama type.
+	var jujiID int
+	rec, _ := db.Model(table).Where("type_mid", 13).Where("type_name", "剧集").One()
+	if rec != nil {
+		jujiID = rec["type_id"].Int()
+	}
+	if jujiID == 0 {
+		rec1, _ := db.Model(table).Where("type_mid", 13).Where("type_id", 1).One()
+		if rec1 != nil {
+			jujiID = 1
+		}
+	}
+	if jujiID == 0 {
+		first, _ := db.Model(table).Where("type_mid", 13).OrderAsc("type_id").One()
+		if first != nil {
+			jujiID = first["type_id"].Int()
+		}
+	}
+	if jujiID == 0 {
+		res, err := db.Model(table).Insert(g.Map{
+			"type_name": "剧集", "type_en": "juji", "type_sort": 1, "type_mid": 13,
+			"type_pid": 0, "type_status": 1, "type_extend": extend,
+		})
+		if err != nil {
+			return err
+		}
+		id64, _ := res.LastInsertId()
+		jujiID = int(id64)
+	}
+	if jujiID > 0 {
+		if _, err := db.Model(table).Where("type_id", jujiID).Data(g.Map{
+			"type_name": "剧集", "type_en": "juji", "type_sort": 1, "type_pid": 0,
+			"type_status": 1, "type_extend": extend,
+		}).Update(); err != nil {
+			return err
+		}
+	}
+
+	// Disable other drama categories and repoint drama rows to 剧集 to avoid orphaned data.
+	rows, err := db.Model(table).Where("type_mid", 13).WhereNot("type_id", jujiID).All()
+	if err != nil {
+		return err
+	}
+	oldIDs := make([]int, 0, len(rows))
+	for _, row := range rows {
+		id := row["type_id"].Int()
+		if id > 0 {
+			oldIDs = append(oldIDs, id)
+		}
+	}
+	if len(oldIDs) > 0 {
+		dramaTable := prefix + "drama"
+		if tableExists(ctx, db, dramaTable) {
+			if tableHasColumn(ctx, db, dramaTable, "type_id") {
+				_, _ = db.Model(dramaTable).WhereIn("type_id", oldIDs).Data(g.Map{"type_id": jujiID}).Update()
+			}
+			if tableHasColumn(ctx, db, dramaTable, "type_id_1") {
+				_, _ = db.Model(dramaTable).WhereIn("type_id_1", oldIDs).Data(g.Map{"type_id_1": 0}).Update()
+			}
+		}
+		if _, err := db.Model(table).WhereIn("type_id", oldIDs).Data(g.Map{"type_status": 0}).Update(); err != nil {
 			return err
 		}
 	}
