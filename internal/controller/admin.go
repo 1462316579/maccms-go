@@ -3651,8 +3651,9 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 // TimmingSave 新增或修改定时任务
 func (c *AdminController) TimmingSave(r *ghttp.Request) {
 	name := strings.TrimSpace(r.Get("name").String())
+	oldID := strings.TrimSpace(r.Get("id").String())
 	if name == "" {
-		name = strings.TrimSpace(r.Get("id").String())
+		name = oldID
 	}
 	if name == "" {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "任务标识不能为空"})
@@ -3676,7 +3677,16 @@ func (c *AdminController) TimmingSave(r *ghttp.Request) {
 	if interval > 0 && interval < 60 {
 		interval = 60
 	}
-	store[name] = g.Map{
+	oldRow := g.Map{}
+	if oldID != "" {
+		if v, ok := store[oldID].(map[string]interface{}); ok {
+			oldRow = gconv.Map(v)
+		}
+	}
+	if oldID != "" && oldID != name {
+		delete(store, oldID)
+	}
+	row := g.Map{
 		"name":     name,
 		"des":      r.Get("des").String(),
 		"file":     r.Get("file").String(),
@@ -3686,6 +3696,11 @@ func (c *AdminController) TimmingSave(r *ghttp.Request) {
 		"interval": interval,
 		"status":   gconv.Int(r.Get("status").String()),
 	}
+	// 保留原有运行时间，避免重命名后被重置
+	if rt, ok := oldRow["runtime"]; ok && rt != nil {
+		row["runtime"] = rt
+	}
+	store[name] = row
 	if err := saveMaccmsConfig(cfgData); err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 		return

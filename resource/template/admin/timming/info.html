@@ -12,7 +12,8 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "name"}}：</label>
                         <div class="layui-input-inline w500">
-                            <input type="text" class="layui-input" value="{{.info.name}}" placeholder="{{lang "admin/timming/unique_id"}}" id="name" name="name" {{if ne .info.name ""}} readonly="readonly"{{end}}>
+                            <input type="hidden" name="id" value="{{.info.name}}">
+                            <input type="text" class="layui-input" value="{{.info.name}}" placeholder="{{lang "admin/timming/unique_id"}}" id="name" name="name">
                         </div>
                         <div class="layui-form-mid layui-word-aux">{{lang "admin/timming/call_method"}}/api.php/timming/index?name={{.info.name}}</div>
                     </div>
