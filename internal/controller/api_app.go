@@ -4764,13 +4764,19 @@ func imageHostAllowed(hostname string, r *ghttp.Request) bool {
 		return false
 	}
 
-	candidates := []string{}
+	explicit := []string{}
 	if env := strings.TrimSpace(os.Getenv("MACCMS_IMAGE_HOSTS")); env != "" {
-		candidates = append(candidates, strings.Split(env, ",")...)
+		explicit = append(explicit, strings.Split(env, ",")...)
 	}
 	if configured := strings.TrimSpace(config.GetInstance().ImageHostAllowlist()); configured != "" {
-		candidates = append(candidates, strings.Split(configured, ",")...)
+		explicit = append(explicit, strings.Split(configured, ",")...)
 	}
+	// No explicit allowlist configured: allow public hosts (private IPs are still blocked).
+	if len(explicit) == 0 {
+		return true
+	}
+
+	candidates := append([]string{}, explicit...)
 	if r != nil {
 		if host := strings.TrimSpace(r.Header.Get("Host")); host != "" {
 			if h, _, err := net.SplitHostPort(host); err == nil {
@@ -4784,6 +4790,9 @@ func imageHostAllowed(hostname string, r *ghttp.Request) bool {
 		pattern := strings.ToLower(strings.TrimSpace(raw))
 		if pattern == "" {
 			continue
+		}
+		if pattern == "*" {
+			return true
 		}
 		if strings.HasPrefix(pattern, "*.") {
 			suffix := strings.TrimPrefix(pattern, "*.")
