@@ -1,72 +1,166 @@
 {{template "admin/public/head.html" .}}
 <div class="page-container p10">
-    <div class="my-toolbar-box" style="margin-bottom:10px;">
-        <div class="flex gap-5 overflow-x-auto overflow-y-hidden" style="align-items:center;flex-wrap:wrap;">
-            <a data-full="1" data-href="{{url "template/info"}}?fpath={{.curpath}}&fname=" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
-            <form class="layui-form" method="get" action="{{url "template/index"}}" style="display:inline-flex;gap:8px;align-items:center;margin-left:10px;">
-                <span style="color:#666;">当前模板</span>
-                <div class="layui-input-inline" style="width:180px;">
-                    <select name="path" lay-filter="tplPath">
-                        {{range .templates}}
-                        <option value="{{index . "Dir"}}/html" {{if eq $.active_dir (index . "Dir")}}selected{{end}}>{{index . "Name"}} ({{index . "Dir"}})</option>
-                        {{end}}
-                    </select>
+    <div class="layui-tab layui-tab-brief" lay-filter="tplTabs">
+        <ul class="layui-tab-title">
+            <li class="layui-this">模板管理</li>
+            <li>文件管理</li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="layui-tab-item layui-show">
+                <div class="my-toolbar-box" style="margin-bottom:10px;">
+                    <div class="mb10" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <span style="color:#666;">前台站点：</span>
+                        <input type="checkbox" lay-skin="switch" lay-text="开启|关闭" lay-filter="siteStatus" {{if .frontend_open}}checked{{end}}>
+                        <span style="color:#999;font-size:12px;margin-left:10px;">当前启用模板：<b style="color:#333;">{{.active_dir}}</b></span>
+                        <a class="layui-btn layui-btn-primary layui-btn-sm" href="javascript:;" id="btnRefresh" style="margin-left:auto;">刷新</a>
+                    </div>
                 </div>
-            </form>
-            <span style="color:#999;font-size:12px;">当前目录：{{.curpath}}</span>
+
+                <div class="layui-row layui-col-space15" id="tpl_list">
+                    {{range .templates}}
+                    <div class="layui-col-xs12 layui-col-sm6 layui-col-md4 layui-col-lg3">
+                        <div class="layui-card" style="overflow:hidden;border:1px solid #eee;">
+                            <div style="height:160px;background:#f5f5f5;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+                                {{if index . "Preview"}}
+                                <img src="{{index . "Preview"}}" alt="{{index . "Name"}}" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                                <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;color:#bbb;font-size:42px;"><i class="layui-icon">&#xe653;</i></div>
+                                {{else}}
+                                <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#bbb;font-size:42px;"><i class="layui-icon">&#xe653;</i></div>
+                                {{end}}
+                                {{if index . "Active"}}
+                                <span class="layui-badge" style="position:absolute;left:10px;top:10px;">使用中</span>
+                                {{end}}
+                                {{if not (index . "Enabled")}}
+                                <span class="layui-badge layui-bg-gray" style="position:absolute;right:10px;top:10px;">已停用</span>
+                                {{end}}
+                            </div>
+                            <div class="layui-card-body" style="padding:12px;">
+                                <div style="font-size:15px;font-weight:600;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{index . "Name"}}</div>
+                                <div style="margin-top:6px;color:#999;font-size:12px;line-height:1.7;min-height:40px;">
+                                    <div>目录：{{index . "Dir"}}</div>
+                                    <div>作者：{{if index . "Author"}}{{index . "Author"}}{{else}}-{{end}}　版本：{{if index . "Version"}}{{index . "Version"}}{{else}}-{{end}}</div>
+                                </div>
+                                <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+                                    {{if index . "Active"}}
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-disabled">已启用</button>
+                                    {{else if index . "Enabled"}}
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal j-tpl-enable" data-dir="{{index . "Dir"}}">启用</button>
+                                    {{else}}
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal j-tpl-enable" data-dir="{{index . "Dir"}}">启用</button>
+                                    {{end}}
+                                    {{if index . "Enabled"}}
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary j-tpl-disable" data-dir="{{index . "Dir"}}">停用</button>
+                                    {{end}}
+                                    <a class="layui-btn layui-btn-sm layui-btn-primary" href="{{url "template/index"}}?path={{index . "Dir"}}/html">文件</a>
+                                    <a class="layui-btn layui-btn-sm layui-btn-warm j-iframe" data-full="1" data-href="{{url "tpl_config/theme"}}?dir={{index . "Dir"}}" href="javascript:;">主题配置</a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {{end}}
+                </div>
+            </div>
+
+            <div class="layui-tab-item">
+                <div class="my-toolbar-box" style="margin-bottom:10px;">
+                    <div class="flex gap-5 overflow-x-auto overflow-y-hidden" style="align-items:center;flex-wrap:wrap;">
+                        <a data-full="1" data-href="{{url "template/info"}}?fpath={{.curpath}}&fname=" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
+                        <form class="layui-form" method="get" action="{{url "template/index"}}" style="display:inline-flex;gap:8px;align-items:center;margin-left:10px;">
+                            <span style="color:#666;">当前模板</span>
+                            <div class="layui-input-inline" style="width:180px;">
+                                <select name="path" lay-filter="tplPath">
+                                    {{range .templates}}
+                                    <option value="{{index . "Dir"}}/html" {{if eq $.active_dir (index . "Dir")}}selected{{end}}>{{index . "Name"}} ({{index . "Dir"}})</option>
+                                    {{end}}
+                                </select>
+                            </div>
+                        </form>
+                        <span style="color:#999;font-size:12px;">当前目录：{{.curpath}}</span>
+                    </div>
+                </div>
+
+                <form class="layui-form layui-form-pane" action="">
+                    <table class="layui-table mt10">
+                    <thead>
+                    <tr>
+                        <th>{{lang "file_name"}}</th>
+                        <th width="200">{{lang "file_des"}}</th>
+                        <th width="200">{{lang "file_size"}}</th>
+                        <th width="200">{{lang "file_time"}}</th>
+                        <th width="100">{{lang "opt"}}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {{if .ischild}}
+                    <tr><td colspan="5"><a href="{{url "template/index"}}?path={{.uppath}}">...{{lang "return_parent_dir"}}</a></td></tr>
+                    {{end}}
+
+                    {{range .files}}
+                    <tr>
+                        {{if index . "IsFile"}}
+                        <th>{{index . "Name"}}</th>
+                        <td>{{index . "Note"}}</td>
+                        <td>{{index . "Size"}}</td>
+                        <td>{{index . "ModTime"}}</td>
+                        <td>
+                            <a class="layui-badge-rim j-iframe" data-full="1" data-href="{{url "template/info"}}?fpath={{index . "PathDir"}}&fname={{index . "Name"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
+                            <a class="layui-badge-rim j-tr-del" data-href="{{url "template/del"}}?fpath={{index . "PathDir"}}&fname={{index . "Name"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
+                        </td>
+                        {{else}}
+                        <th><a href="{{url "template/index"}}?path={{index . "Path"}}">{{index . "Name"}}</a></th>
+                        <td>{{index . "Note"}}</td>
+                        <td></td>
+                        <td>{{index . "ModTime"}}</td>
+                        <td></td>
+                        {{end}}
+                    </tr>
+                    {{end}}
+                    </tbody>
+                    <tfoot>
+                        <tr><td colspan="5">{{lang "admin/template/current_dir"}}：{{.curpath}}，{{lang "sum"}}<b class="red">{{.num_path}}</b>{{lang "dir"}},<b class="red">{{.num_file}}</b>{{lang "file"}},{{lang "occupies"}}<b class="red">{{.sum_size}}</b>{{lang "space"}}</td></tr>
+                    </tfoot>
+                    </table>
+                </form>
+            </div>
         </div>
     </div>
-
-    <form class="layui-form layui-form-pane" action="">
-        <table class="layui-table mt10">
-        <thead>
-        <tr>
-            <th>{{lang "file_name"}}</th>
-            <th width="200">{{lang "file_des"}}</th>
-            <th width="200">{{lang "file_size"}}</th>
-            <th width="200">{{lang "file_time"}}</th>
-            <th width="100">{{lang "opt"}}</th>
-        </tr>
-        </thead>
-        <tbody>
-        {{if .ischild}}
-        <tr><td colspan="5"><a href="{{url "template/index"}}?path={{.uppath}}">...{{lang "return_parent_dir"}}</a></td></tr>
-        {{end}}
-
-        {{range .files}}
-        <tr>
-            {{if index . "IsFile"}}
-            <th>{{index . "Name"}}</th>
-            <td>{{index . "Note"}}</td>
-            <td>{{index . "Size"}}</td>
-            <td>{{index . "ModTime"}}</td>
-            <td>
-                <a class="layui-badge-rim j-iframe" data-full="1" data-href="{{url "template/info"}}?fpath={{index . "PathDir"}}&fname={{index . "Name"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
-                <a class="layui-badge-rim j-tr-del" data-href="{{url "template/del"}}?fpath={{index . "PathDir"}}&fname={{index . "Name"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
-            </td>
-            {{else}}
-            <th><a href="{{url "template/index"}}?path={{index . "Path"}}">{{index . "Name"}}</a></th>
-            <td>{{index . "Note"}}</td>
-            <td></td>
-            <td>{{index . "ModTime"}}</td>
-            <td></td>
-            {{end}}
-        </tr>
-        {{end}}
-        </tbody>
-        <tfoot>
-            <tr><td colspan="5">{{lang "admin/template/current_dir"}}：{{.curpath}}，{{lang "sum"}}<b class="red">{{.num_path}}</b>{{lang "dir"}},<b class="red">{{.num_file}}</b>{{lang "file"}},{{lang "occupies"}}<b class="red">{{.sum_size}}</b>{{lang "space"}}</td></tr>
-        </tfoot>
-        </table>
-    </form>
 </div>
+
 {{template "admin/public/foot.html" .}}
 <script type="text/javascript">
-layui.use(['form'], function(){
-    var form = layui.form;
+layui.use(['form','element','layer'], function(){
+    var form = layui.form, layer = layui.layer, $ = layui.$;
+
     form.on('select(tplPath)', function(data){
         if(data.value){ location.href = '{{url "template/index"}}?path=' + encodeURIComponent(data.value); }
     });
+
+    form.on('switch(siteStatus)', function(data){
+        $.post('{{url "template/siteSwitch"}}', {open: data.elem.checked ? 1 : 0}, function(res){
+            layer.msg(res.msg || (res.code==1?'已保存':'失败'));
+            if(res.code!=1){ setTimeout(function(){ location.reload(); }, 500); }
+        });
+    });
+
+    $(document).on('click', '.j-tpl-enable', function(){
+        var dir = $(this).data('dir');
+        $.post('{{url "template/enable"}}', {dir: dir}, function(res){
+            layer.msg(res.msg || (res.code==1?'已启用':'失败'));
+            if(res.code==1){ setTimeout(function(){ location.reload(); }, 300); }
+        });
+    });
+
+    $(document).on('click', '.j-tpl-disable', function(){
+        var dir = $(this).data('dir');
+        layer.confirm('确认停用该模板？', function(){
+            $.post('{{url "template/enable"}}', {dir: dir, action: 'disable'}, function(res){
+                layer.msg(res.msg || (res.code==1?'已停用':'失败'));
+                if(res.code==1){ setTimeout(function(){ location.reload(); }, 300); }
+            });
+        });
+    });
+
+    $('#btnRefresh').on('click', function(){ location.reload(); });
 });
 </script>
 </body>
