@@ -3936,9 +3936,13 @@ func runDueTimmingTasks(r *ghttp.Request, targetName string, enforce bool) (stri
 func (c *AdminController) TimmingRun(r *ghttp.Request) {
 	name := strings.TrimSpace(r.Get("name").String())
 	enforce := r.Get("enforce").String() == "1"
-	// enforce 仅允许后台已登录管理员触发，避免匿名刷执行
+	// enforce 仅允许后台已登录管理员触发，避免匿名刷执行（兼容 MacCMS10：校验后台管理员登录）
 	if enforce {
-		if !gconv.Bool(r.GetCtxVar("isLoggedIn")) {
+		loggedIn := gconv.Bool(r.GetCtxVar("isLoggedIn"))
+		if !loggedIn && r.Session != nil {
+			loggedIn = r.Session.MustGet("admin_id").Int64() > 0
+		}
+		if !loggedIn {
 			enforce = false
 		}
 	}
