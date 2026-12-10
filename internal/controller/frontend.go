@@ -122,9 +122,55 @@ type numError struct{}
 
 func (e *numError) Error() string { return "invalid number" }
 
+func pickFrontFallbackTheme(current, pageRel string) string {
+	for _, cand := range enabledFrontThemes() {
+		if cand == current {
+			continue
+		}
+		if frontThemeOnDisk(cand) {
+			if _, err := os.Stat(filepath.Join(templateRootPath(), cand, "html", filepath.FromSlash(pageRel)+".html")); err == nil {
+				return cand
+			}
+		}
+		if efs, ok := embeddedFrontThemeFS(cand); ok {
+			if _, err := fs.Stat(efs, "html/"+pageRel+".html"); err == nil {
+				return cand
+			}
+		}
+	}
+	return ""
+}
+
 func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
-	htmlRoot := filepath.Join(templateRootPath(), theme, "html")
 	pageRel := strings.TrimSuffix(filepath.ToSlash(page), ".html")
+	// No enabled template: render built-in simple pages (no hardcoded theme).
+	if strings.TrimSpace(theme) == "" || !safeDirName(theme) {
+		if pageRel == "public/closed" {
+			r.Response.WriteHeader(200)
+			r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			title := "站点维护中"
+			if data != nil {
+				if v := data["title"]; v != nil {
+					if s2, ok := v.(string); ok && strings.TrimSpace(s2) != "" {
+						title = s2
+					}
+				}
+			}
+			r.Response.Write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + template.HTMLEscapeString(title) + "</title></head><body style=\"font-family:sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f6f7fb;margin:0\"><div style=\"text-align:center;padding:24px\"><h1 style=\"margin:0 0 12px;font-size:28px;color:#222\">站点暂时关闭</h1><p style=\"margin:0;color:#666\">网站维护中，请稍后访问。</p></div></body></html>")
+			return
+		}
+		r.Response.WriteHeader(200)
+		r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+		name := "MacCMS"
+		if sm, ok := data["site"].(map[string]interface{}); ok {
+			if v, _ := sm["site_name"].(string); strings.TrimSpace(v) != "" {
+				name = v
+			}
+		}
+		r.Response.Write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + template.HTMLEscapeString(name) + "</title></head><body style=\"font-family:sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f6f7fb;margin:0\"><div style=\"text-align:center;padding:24px\"><h1 style=\"margin:0 0 12px;font-size:28px;color:#222\">" + template.HTMLEscapeString(name) + "</h1><p style=\"margin:0;color:#666\">站点已启动，但未安装或未启用前端模板。请在后台模板管理中启用模板。</p></div></body></html>")
+		return
+	}
+	htmlRoot := filepath.Join(templateRootPath(), theme, "html")
 	pageFile := filepath.Join(htmlRoot, filepath.FromSlash(pageRel)+".html")
 	if _, err := os.Stat(pageFile); err != nil {
 		// Prefer embedded template for the selected theme (built-in mode).
@@ -134,36 +180,16 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 				return
 			}
 		}
-		// Fall back to the built-in Go theme when an enabled template
-		// does not provide a Go-template page (e.g. legacy ThinkPHP themes).
-		const fallbackTheme = "mxtheme"
-		if theme != fallbackTheme {
-			altRoot := filepath.Join(templateRootPath(), fallbackTheme, "html")
-			altFile := filepath.Join(altRoot, filepath.FromSlash(pageRel)+".html")
-			if _, err2 := os.Stat(altFile); err2 == nil {
-				renderFront(r, fallbackTheme, page, data)
-				return
-			}
-			if efs, ok := embeddedFrontThemeFS(fallbackTheme); ok {
-				if _, err2 := fs.Stat(efs, "html/"+pageRel+".html"); err2 == nil {
-					renderFrontEmbedded(r, fallbackTheme, page, data)
-					return
-				}
-			}
+		// Fallback to another enabled available theme (no hardcoded theme name).
+		if fallbackTheme := pickFrontFallbackTheme(theme, pageRel); fallbackTheme != "" {
+			renderFront(r, fallbackTheme, page, data)
+			return
 		}
-		// As a last resort, serve the built-in index page for home requests.
+		// As a last resort, serve an enabled theme index page for home requests.
 		if pageRel == "index/index" {
-			altRoot := filepath.Join(templateRootPath(), fallbackTheme, "html")
-			altFile := filepath.Join(altRoot, "index", "index.html")
-			if _, err2 := os.Stat(altFile); err2 == nil {
+			if fallbackTheme := pickFrontFallbackTheme(theme, "index/index"); fallbackTheme != "" {
 				renderFront(r, fallbackTheme, "index/index", data)
 				return
-			}
-			if efs, ok := embeddedFrontThemeFS(fallbackTheme); ok {
-				if _, err2 := fs.Stat(efs, "html/index/index.html"); err2 == nil {
-					renderFrontEmbedded(r, fallbackTheme, "index/index", data)
-					return
-				}
 			}
 			// No frontend theme installed: show a simple built-in home page.
 			r.Response.WriteHeader(200)
@@ -174,7 +200,7 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 					name = v
 				}
 			}
-			r.Response.Write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + template.HTMLEscapeString(name) + "</title></head><body style=\"font-family:sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f6f7fb;margin:0\"><div style=\"text-align:center;padding:24px\"><h1 style=\"margin:0 0 12px;font-size:28px;color:#222\">" + template.HTMLEscapeString(name) + "</h1><p style=\"margin:0;color:#666\">站点已启动，但未安装前端模板。请在后台安装/启用模板。</p></div></body></html>")
+			r.Response.Write("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + template.HTMLEscapeString(name) + "</title></head><body style=\"font-family:sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f6f7fb;margin:0\"><div style=\"text-align:center;padding:24px\"><h1 style=\"margin:0 0 12px;font-size:28px;color:#222\">" + template.HTMLEscapeString(name) + "</h1><p style=\"margin:0;color:#666\">站点已启动，但未安装或未启用可用前端模板。请在后台模板管理中启用模板。</p></div></body></html>")
 			return
 		}
 		// Closed page fallback: avoid hard 404 when theme misses public/closed.
@@ -255,7 +281,7 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 }
 
 func renderFrontFallback(r *ghttp.Request, theme, page, pageRel string, data g.Map) bool {
-	for _, fb := range []string{"mxtheme", "mxpro"} {
+	for _, fb := range enabledFrontThemes() {
 		if fb == theme {
 			continue
 		}
@@ -540,28 +566,42 @@ func siteTitle() string {
 	return "MacCMS"
 }
 
-func frontTheme() string {
-	theme := activeTemplateDir()
-	if !safeDirName(theme) {
-		theme = ""
+func enabledFrontThemes() []string {
+	disabled := templateDisabledSet()
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" || !safeDirName(name) || seen[name] || disabled[name] {
+			return
+		}
+		if frontThemeOnDisk(name) || frontThemeExists(name) {
+			seen[name] = true
+			out = append(out, name)
+		}
 	}
-	if theme != "" && templateDisabledSet()[theme] {
-		theme = ""
-	}
-	// allow built-in embedded templates (no external template dir required)
-	if theme != "" && (frontThemeOnDisk(theme) || frontThemeExists(theme)) {
-		return theme
-	}
-	// Fallback: prefer complete built-in themes.
+	// Prefer configured/active theme first, then common built-ins, then any installed.
+	add(activeTemplateDir())
 	for _, cand := range []string{"mxtheme", "mxpro"} {
-		if templateDisabledSet()[cand] {
-			continue
-		}
-		if frontThemeOnDisk(cand) || frontThemeExists(cand) {
-			return cand
+		add(cand)
+	}
+	root := templateRootPath()
+	if entries, err := os.ReadDir(root); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				add(e.Name())
+			}
 		}
 	}
-	return "mxtheme"
+	return out
+}
+
+func frontTheme() string {
+	themes := enabledFrontThemes()
+	if len(themes) > 0 {
+		return themes[0]
+	}
+	return ""
 }
 
 // ---- data loading ----
@@ -786,8 +826,10 @@ func (c *FrontendController) Dispatch(r *ghttp.Request) {
 		r.Response.RedirectTo("/install.php")
 		return
 	}
-	if !frontendOpen() {
-		renderFront(r, frontTheme(), "public/closed", g.Map{"title": siteTitle(), "site": siteMap(), "theme": themeMap()})
+	theme := frontTheme()
+	if !frontendOpen() || theme == "" {
+		// No hardcoded template dependency for closed/unavailable state.
+		renderFront(r, theme, "public/closed", g.Map{"title": siteTitle(), "site": siteMap(), "theme": themeMap()})
 		return
 	}
 	rawPath := r.URL.Path
