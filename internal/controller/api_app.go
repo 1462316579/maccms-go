@@ -4540,6 +4540,10 @@ func (c *AppApiController) GetVodExtends(r *ghttp.Request) {
 	langs := parseExtendOptions("lang")
 	years := parseExtendOptions("year")
 	classes := parseExtendOptions("class")
+	// 漫画不需要扩展年代功能
+	if mid == 12 {
+		years = []string{}
+	}
 
 	r.Response.WriteJson(g.Map{
 		"code":  1,
@@ -4574,6 +4578,10 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	area := r.Get("area").String()
 	year := r.Get("year").String()
 	lang := r.Get("lang").String()
+	// 漫画不需要扩展年代功能
+	if mid == 12 {
+		year = ""
+	}
 	className := r.Get("class").String()
 	if className == "" {
 		className = r.Get("vod_class").String()
