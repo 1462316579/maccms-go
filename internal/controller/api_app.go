@@ -5052,6 +5052,15 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	}
 
 	lastErr := ""
+	// Explicit parse_api param (APP/custom source) takes priority as parse base.
+	if customParse := strings.TrimSpace(r.Get("parse_api").String()); customParse != "" {
+		if resolved, content, err := proxyToJiexi(customParse, urlStr); err == nil && (resolved != "" || content != "") {
+			writeResp(200, "解析成功", resolved, content)
+			return
+		} else if err != nil {
+			lastErr = err.Error()
+		}
+	}
 	// Proxy to external jiexi.php when configured for video players/sources.
 	if external := resolveExternalJiexiURL(playerCode); external != "" {
 		if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
@@ -5180,12 +5189,25 @@ func parseJiexiBody(b []byte) (string, string, error) {
 						contentVal = strings.TrimSpace(gconv.String(dataMap["text"]))
 					}
 				}
+			} else if dataArr, ok := out["data"].([]interface{}); ok {
+				// 漫画解析接口常返回 data: ["img1","img2",...]
+				lines := make([]string, 0, len(dataArr))
+				for _, item := range dataArr {
+					s := strings.TrimSpace(gconv.String(item))
+					if s == "" || s == "<nil>" {
+						continue
+					}
+					lines = append(lines, s)
+				}
+				if len(lines) > 0 && contentVal == "" {
+					contentVal = strings.Join(lines, "\n")
+				}
 			} else if dataStr := strings.TrimSpace(gconv.String(out["data"])); dataStr != "" && dataStr != "<nil>" {
 				if strings.HasPrefix(dataStr, "http") || strings.HasPrefix(dataStr, "//") {
 					if urlVal == "" {
 						urlVal = dataStr
 					}
-				} else if contentVal == "" && (strings.Contains(dataStr, "<") || strings.Contains(dataStr, "\n")) {
+				} else if contentVal == "" && (strings.Contains(dataStr, "<") || strings.Contains(dataStr, "\n") || strings.Contains(dataStr, ",")) {
 					contentVal = dataStr
 				}
 			}
