@@ -158,6 +158,8 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 	if episode == "" {
 		episode = strings.TrimSpace(r.Get("episode_index").String())
 	}
+	sourceIndex := r.Get("source_index").Int()
+	rawURL := strings.TrimSpace(r.Get("raw_url").String())
 
 	if roomName == "" {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间名称不能为空"})
@@ -199,7 +201,24 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 
 	now := time.Now().Unix()
 
-	// 房主解析一次，直链缓存到 Redis
+	// 优先使用详情页播放时缓存到 Redis 的已解析直链（按 vod/source/episode/raw 维度）
+	if playURL == "" && vodID > 0 {
+		if redisClient := service.GetRedis(); redisClient != nil {
+			cacheKey := watchResolvedCacheKey(vodID, sourceIndex, gconv.Int(episode), rawURL)
+			if cached, err := redisClient.Get(context.Background(), cacheKey).Result(); err == nil && strings.TrimSpace(cached) != "" {
+				playURL = strings.TrimSpace(cached)
+			}
+			// 兼容旧 key（无 source/raw）
+			if playURL == "" && episode != "" {
+				oldKey := watchResolvedCacheKey(vodID, 0, gconv.Int(episode), "")
+				if cached, err := redisClient.Get(context.Background(), oldKey).Result(); err == nil && strings.TrimSpace(cached) != "" {
+					playURL = strings.TrimSpace(cached)
+				}
+			}
+		}
+	}
+
+	// 房主解析一次，直链缓存到 Redis（兼容旧 watch:parse key）
 	if vodID > 0 && episode != "" {
 		cacheKey := fmt.Sprintf("watch:parse:%d:%s", vodID, episode)
 		if redisClient := service.GetRedis(); redisClient != nil {
@@ -211,6 +230,12 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 			if playURL != "" {
 				_ = redisClient.Set(context.Background(), cacheKey, playURL, 2*time.Hour).Err()
 			}
+		}
+	}
+	// 同步写入新 resolved cache key，便于详情页播放后创建房间直接命中
+	if playURL != "" && vodID > 0 {
+		if redisClient := service.GetRedis(); redisClient != nil {
+			_ = redisClient.Set(context.Background(), watchResolvedCacheKey(vodID, sourceIndex, gconv.Int(episode), rawURL), playURL, 30*time.Minute).Err()
 		}
 	}
 
