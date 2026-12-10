@@ -1770,6 +1770,8 @@ var EnUsMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords": "Video Player Thesaurus",
 	"admin/system/configcollect/vod_thesaurus": "Video Details Thesaurus",
 	"admin/system/configcollect/vod_words": "Video Details Random Words",
+	"admin/system/configcollect/drama_thesaurus":                  "Drama name thesaurus",
+	"admin/system/configcollect/drama_words":                      "Drama detail random words",
 	"admin/system/configcollect/website": "Website Collection Settings",
 	"admin/system/configcollect/website_thesaurus": "Website Details Thesaurus",
 	"admin/system/configcollect/website_words": "Website Details Random Words",

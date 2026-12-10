@@ -1768,6 +1768,8 @@ var ZhTwMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords":                  "播放器同義詞庫",
 	"admin/system/configcollect/vod_thesaurus":                    "視頻詳情同義詞庫",
 	"admin/system/configcollect/vod_words":                        "視頻詳情隨機詞庫",
+	"admin/system/configcollect/drama_thesaurus":                  "短劇名稱同義庫",
+	"admin/system/configcollect/drama_words":                      "短劇詳情隨機詞庫",
 	"admin/system/configcollect/website":                          "網址采集設置",
 	"admin/system/configcollect/website_thesaurus":                "網址詳情同義詞庫",
 	"admin/system/configcollect/website_words":                    "網址詳情隨機詞庫",

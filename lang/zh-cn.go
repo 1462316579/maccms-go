@@ -1770,6 +1770,8 @@ var ZhCnMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords":                  "播放器同义词库",
 	"admin/system/configcollect/vod_thesaurus":                    "视频详情同义词库",
 	"admin/system/configcollect/vod_words":                        "视频详情随机词库",
+	"admin/system/configcollect/drama_thesaurus":                  "短剧名称同义库",
+	"admin/system/configcollect/drama_words":                      "短剧详情随机词库",
 	"admin/system/configcollect/website":                          "网址采集设置",
 	"admin/system/configcollect/website_thesaurus":                "网址详情同义词库",
 	"admin/system/configcollect/website_words":                    "网址详情随机词库",

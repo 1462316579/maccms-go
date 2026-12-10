@@ -1768,6 +1768,8 @@ var JaJpMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords": "プレーヤーの同義語ライブラリ",
 	"admin/system/configcollect/vod_thesaurus": "ビデオ詳細の同義語ライブラリ",
 	"admin/system/configcollect/vod_words": "ビデオ詳細のランダムワードライブラリ",
+	"admin/system/configcollect/drama_thesaurus":                  "Drama name thesaurus",
+	"admin/system/configcollect/drama_words":                      "Drama detail random words",
 	"admin/system/configcollect/website": "Webサイト収集設定",
 	"admin/system/configcollect/website_thesaurus": "Webサイト詳細の同義語ライブラリ",
 	"admin/system/configcollect/website_words": "Webサイト詳細のランダムワードライブラリ",

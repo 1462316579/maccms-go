@@ -1768,6 +1768,8 @@ var EsEsMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords": "Diccionario de Sinónimos para Reproductores de Vídeos",
 	"admin/system/configcollect/vod_thesaurus": "Diccionario de Sinónimos para Detalles de Vídeos",
 	"admin/system/configcollect/vod_words": "Diccionario de Palabras Aleatorias para Detalles de Vídeos",
+	"admin/system/configcollect/drama_thesaurus":                  "Drama name thesaurus",
+	"admin/system/configcollect/drama_words":                      "Drama detail random words",
 	"admin/system/configcollect/website": "Configuración de Recolección de Sitios Web",
 	"admin/system/configcollect/website_thesaurus": "Diccionario de Sinónimos para Detalles de Sitios Web",
 	"admin/system/configcollect/website_words": "Diccionario de Palabras Aleatorias para Detalles de Sitios Web",

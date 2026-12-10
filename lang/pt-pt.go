@@ -1768,6 +1768,8 @@ var PtPtMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords": "Tesauro de sinônimos de player de vídeo",
 	"admin/system/configcollect/vod_thesaurus": "Tesauro de sinônimos de detalhes de vídeo",
 	"admin/system/configcollect/vod_words": "Tesauro aleatório de detalhes de vídeo",
+	"admin/system/configcollect/drama_thesaurus":                  "Drama name thesaurus",
+	"admin/system/configcollect/drama_words":                      "Drama detail random words",
 	"admin/system/configcollect/website": "Configurações de coleta de site",
 	"admin/system/configcollect/website_thesaurus": "Tesauro de sinônimos de detalhes de site",
 	"admin/system/configcollect/website_words": "Tesauro aleatório de detalhes de site",

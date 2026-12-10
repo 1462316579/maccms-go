@@ -1768,6 +1768,8 @@ var KoKrMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords": "플레이어 동의어 사전",
 	"admin/system/configcollect/vod_thesaurus": "동영상 자세히 보기 동의어 사전",
 	"admin/system/configcollect/vod_words": "동영상 자세히 보기 무작위 단어 사전",
+	"admin/system/configcollect/drama_thesaurus":                  "Drama name thesaurus",
+	"admin/system/configcollect/drama_words":                      "Drama detail random words",
 	"admin/system/configcollect/website": "웹사이트 수집 설정",
 	"admin/system/configcollect/website_thesaurus": "웹사이트 자세히 보기 동의어 사전",
 	"admin/system/configcollect/website_words": "웹사이트 자세히 보기 무작위 단어 사전",

@@ -1768,6 +1768,8 @@ var FrFrMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords": "Dictionnaire des synonymes des lecteurs vidéo",
 	"admin/system/configcollect/vod_thesaurus": "Dictionnaire des synonymes des détails vidéo",
 	"admin/system/configcollect/vod_words": "Dictionnaire aléatoire des détails vidéo",
+	"admin/system/configcollect/drama_thesaurus":                  "Drama name thesaurus",
+	"admin/system/configcollect/drama_words":                      "Drama detail random words",
 	"admin/system/configcollect/website": "Paramètres de collecte de sites web",
 	"admin/system/configcollect/website_thesaurus": "Dictionnaire des synonymes des détails de sites web",
 	"admin/system/configcollect/website_words": "Dictionnaire aléatoire des détails de sites web",

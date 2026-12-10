@@ -1768,6 +1768,8 @@ var DeDeMap = map[string]string{
 	"admin/system/configcollect/vod_playerwords": "Player-Thesaurus",
 	"admin/system/configcollect/vod_thesaurus": "Videodetails-Thesaurus",
 	"admin/system/configcollect/vod_words": "Videodetails, zufälliges Vokabular",
+	"admin/system/configcollect/drama_thesaurus":                  "Drama name thesaurus",
+	"admin/system/configcollect/drama_words":                      "Drama detail random words",
 	"admin/system/configcollect/website": "Website-Sammlungseinstellungen",
 	"admin/system/configcollect/website_thesaurus": "Website-Details-Thesaurus",
 	"admin/system/configcollect/website_words": "Zufälliges Vokabular für Website-Details",

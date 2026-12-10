@@ -2246,7 +2246,7 @@ func ensureFlatDefaults(rootMap g.Map, defaults []string) {
 }
 
 var (
-	collectSections = []string{"vod", "art", "actor", "role", "website", "comment", "manga", "words"}
+	collectSections = []string{"vod", "art", "actor", "role", "website", "comment", "manga", "drama", "words"}
 	collectDefaults = []string{"status", "hits_rnd", "hits_start", "hits_end",
 		"updown_rnd", "updown_start", "updown_end",
 		"score_rnd", "score_start", "score_end", "score",
@@ -2263,6 +2263,7 @@ var (
 		"website": {"inrule": ",a", "uprule": ","},
 		"comment": {"inrule": ",b", "uprule": ","},
 		"manga":   {"inrule": ",a", "uprule": ",a"},
+		"drama":   {"inrule": ",a", "uprule": ",a"},
 	}
 	apiSections = []string{"vod", "art", "actor", "role", "website", "manga", "publicapi"}
 	apiDefaults = []string{"status", "charge", "pagesize", "imgurl", "typefilter",
