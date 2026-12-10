@@ -260,6 +260,8 @@ func (c *AdminController) Welcome(r *ghttp.Request) {
 	data["db_status"] = "已连接"
 	data["title"] = "欢迎页面"
 	data["dashboard_data"] = getAdminDashboardData()
+	data["timming_list"] = timmingRows()
+	data["timming_api"] = "/api.php/timming/index.html"
 	RenderAdminTpl(r, "admin/index/welcome.html", data)
 }
 

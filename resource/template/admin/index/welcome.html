@@ -1123,6 +1123,97 @@
     })
 </script>
 
+    <div class="layui-card" style="margin-top:16px;">
+        <div class="layui-card-header" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <span>定时任务</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnTimmingRefresh">刷新</button>
+                <button type="button" class="layui-btn layui-btn-normal layui-btn-sm" id="btnTimmingRunAll">执行已启用任务</button>
+                <a class="layui-btn layui-btn-primary layui-btn-sm" href="javascript:;" data-href="{{url "timming/index"}}" data-title="定时任务" data-id="timming-index" lay-href="{{url "timming/index"}}">管理</a>
+            </div>
+        </div>
+        <div class="layui-card-body" style="padding:10px 15px;">
+            <table class="layui-table" lay-size="sm" style="margin:0;">
+                <thead>
+                <tr>
+                    <th width="120">名称</th>
+                    <th>描述</th>
+                    <th width="90">周期</th>
+                    <th width="70">状态</th>
+                    <th width="160">上次执行</th>
+                    <th width="160">操作</th>
+                </tr>
+                </thead>
+                <tbody id="timming-home-body">
+                {{range $vo := .timming_list}}
+                <tr data-name="{{index $vo "name"}}" data-status="{{toint (index $vo "status")}}">
+                    <td>{{index $vo "name"}}</td>
+                    <td>{{index $vo "des"}}</td>
+                    <td>{{index $vo "interval_text"}}</td>
+                    <td>{{if eq (toint (index $vo "status")) 1}}<span style="color:#16b777;">启用</span>{{else}}<span style="color:#999;">禁用</span>{{end}}</td>
+                    <td class="js-runtime">{{index $vo "runtime_text"}}</td>
+                    <td>
+                        <a class="layui-btn layui-btn-xs" href="javascript:;" onclick="runTimmingTask('{{index $vo "name"}}', this)">执行</a>
+                        <a class="layui-btn layui-btn-primary layui-btn-xs" target="_blank" href="{{$.timming_api}}?enforce=1&name={{index $vo "name"}}">测试</a>
+                    </td>
+                </tr>
+                {{end}}
+                {{if not .timming_list}}
+                <tr><td colspan="6" style="color:#999;text-align:center;">暂无定时任务</td></tr>
+                {{end}}
+                </tbody>
+            </table>
+            <div id="timming-run-log" style="margin-top:8px;font-size:12px;color:#666;line-height:1.7;white-space:pre-wrap;"></div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+    function runTimmingTask(name, btn) {
+        var $ = layui.jquery;
+        var log = $('#timming-run-log');
+        if (btn) { $(btn).addClass('layui-btn-disabled').prop('disabled', true); }
+        log.text('执行中：' + name + ' ...');
+        $.get('{{.timming_api}}', {name: name, enforce: 1}, function (res) {
+            var msg = (res && (res.msg || res.message)) ? (res.msg || res.message) : JSON.stringify(res);
+            log.text('[' + name + '] ' + msg);
+            if (btn) { $(btn).removeClass('layui-btn-disabled').prop('disabled', false); }
+        }).fail(function (xhr) {
+            log.text('[' + name + '] 请求失败: ' + (xhr.status || '') + ' ' + (xhr.statusText || ''));
+            if (btn) { $(btn).removeClass('layui-btn-disabled').prop('disabled', false); }
+        });
+    }
+
+    (function(){
+        var $ = layui.jquery;
+        $('#btnTimmingRefresh').on('click', function(){ location.reload(); });
+        $('#btnTimmingRunAll').on('click', function(){
+            var names = [];
+            $('#timming-home-body tr[data-name]').each(function(){
+                if (parseInt($(this).attr('data-status') || '0', 10) === 1) {
+                    names.push($(this).attr('data-name'));
+                }
+            });
+            if (!names.length) { layer.msg('没有已启用的任务'); return; }
+            var i = 0;
+            var log = $('#timming-run-log');
+            function next(){
+                if (i >= names.length) { log.append('\n全部执行完成。'); return; }
+                var name = names[i++];
+                log.text('执行中(' + i + '/' + names.length + ')：' + name);
+                $.get('{{.timming_api}}', {name: name, enforce: 1}, function(res){
+                    var msg = (res && (res.msg || res.message)) ? (res.msg || res.message) : JSON.stringify(res);
+                    log.text('[' + name + '] ' + msg);
+                    setTimeout(next, 300);
+                }).fail(function(xhr){
+                    log.text('[' + name + '] 请求失败: ' + (xhr.status || ''));
+                    setTimeout(next, 300);
+                });
+            }
+            next();
+        });
+    })();
+    </script>
+
 </div>
 {{template "admin/public/foot.html" .}}
 </body>
