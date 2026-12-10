@@ -43,6 +43,14 @@
         <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示漫画模块</div>
     </div>
     <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">一起看功能</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="system_watch_together_status" type="radio" value="0" title="关闭" {{if ne .config.system_watch_together_status "1"}}checked{{end}}>
+            <input name="system_watch_together_status" type="radio" value="1" title="开启" {{if eq .config.system_watch_together_status "1"}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">关闭后前端APP不显示/不允许使用一起看功能</div>
+    </div>
+    <div class="layui-form-item">
         <label class="layui-form-label" style="width:180px">VPN检测</label>
         <div class="layui-input-inline" style="width:auto;display:inline-flex">
             <input name="system_vpn_check" type="radio" value="0" title="关闭" {{if ne .config.system_vpn_check "1"}}checked{{end}}>

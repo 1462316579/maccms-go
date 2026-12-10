@@ -33,9 +33,9 @@ func appModuleEnabled(name string) bool {
 		}
 	}
 	if value == "" {
-		// Match admin defaults: video is enabled, optional modules are disabled.
+		// Match admin defaults: video/watch-together enabled, optional modules disabled.
 		value = "0"
-		if name == "system_vod_status" {
+		if name == "system_vod_status" || name == "system_watch_together_status" {
 			value = "1"
 		}
 	}

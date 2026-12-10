@@ -5661,11 +5661,12 @@ func resolveCycaniSectionURL(sectionID string) (string, error) {
 // ModuleConfig GET /v1/module_config returns APP module visibility switches.
 func (c *AppApiController) ModuleConfig(r *ghttp.Request) {
 	modules := g.Map{
-		"vod":   appModuleEnabled("system_vod_status"),
-		"drama": appModuleEnabled("system_drama_status"),
-		"live":  appModuleEnabled("system_live_status"),
-		"novel": appModuleEnabled("system_novel_status"),
-		"manga": appModuleEnabled("system_manga_status"),
+		"vod":           appModuleEnabled("system_vod_status"),
+		"drama":         appModuleEnabled("system_drama_status"),
+		"live":          appModuleEnabled("system_live_status"),
+		"novel":         appModuleEnabled("system_novel_status"),
+		"manga":         appModuleEnabled("system_manga_status"),
+		"watch_together": appModuleEnabled("system_watch_together_status"),
 	}
 	c.writeAppJSON(r, 1, "success", g.Map{"modules": modules, "data": modules})
 }

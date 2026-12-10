@@ -138,9 +138,17 @@ func watchRoomTCPHost() string {
 	return watchTCPHostAuto
 }
 
+func watchTogetherEnabled() bool {
+	return appModuleEnabled("system_watch_together_status")
+}
+
 // CreateRoom creates a new watch-together room.
 // POST /api/v1/watch/create
 func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
+	if !watchTogetherEnabled() {
+		r.Response.WriteJsonExit(g.Map{"code": 0, "msg": "一起看功能已关闭"})
+		return
+	}
 	roomName := r.Get("room_name").String()
 	vodID := r.Get("vod_id").Int()
 	vodName := r.Get("vod_name").String()
@@ -469,6 +477,10 @@ func (c *WatchRoomApiController) RoomDetail(r *ghttp.Request) {
 // JoinRoom validates room access (password check) and returns the WebSocket URL.
 // POST /api/v1/watch/join
 func (c *WatchRoomApiController) JoinRoom(r *ghttp.Request) {
+	if !watchTogetherEnabled() {
+		r.Response.WriteJsonExit(g.Map{"code": 0, "msg": "一起看功能已关闭"})
+		return
+	}
 	roomID := r.Get("room_id").Int()
 	userID := appUserID(r)
 	if userID == 0 {
