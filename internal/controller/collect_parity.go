@@ -281,10 +281,13 @@ func (p collectPse) apply(s string) string {
 	return s
 }
 
-// collectVodSettings returns collect.vod config with the PHP defaults applied
-// for missing keys. Values are read straight from maccms_config.json; only
-// keys that are completely absent get the upstream default.
 func collectVodSettings() g.Map {
+	return collectSettingsBySection("vod")
+}
+
+// collectSettingsBySection returns collect.<section> config with vod-style defaults.
+// For drama, vod config is used as base fallback so existing behavior remains stable.
+func collectSettingsBySection(section string) g.Map {
 	defaults := g.Map{
 		"status":       "1",
 		"hits_start":   "1",
@@ -318,16 +321,39 @@ func collectVodSettings() g.Map {
 		return defaults
 	}
 	collectCfg := gconv.Map(cfgData["collect"])
-	vodCfg := gconv.Map(collectCfg["vod"])
-	if vodCfg == nil {
-		return defaults
-	}
+
+	// Base: defaults + vod (vod is the canonical source).
+	base := g.Map{}
 	for k, v := range defaults {
-		if _, ok := vodCfg[k]; !ok {
-			vodCfg[k] = v
+		base[k] = v
+	}
+	if vodCfg := gconv.Map(collectCfg["vod"]); vodCfg != nil {
+		for k, v := range vodCfg {
+			base[k] = v
 		}
 	}
-	return vodCfg
+	if section == "" || section == "vod" {
+		for k, v := range defaults {
+			if _, ok := base[k]; !ok {
+				base[k] = v
+			}
+		}
+		return base
+	}
+
+	// For drama/other sections: overlay explicit section values on top of vod/base.
+	secCfg := gconv.Map(collectCfg[section])
+	if secCfg == nil {
+		return base
+	}
+	out := g.Map{}
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range secCfg {
+		out[k] = v
+	}
+	return out
 }
 
 func collectContainsInt(list []int, v int) bool {

@@ -1233,7 +1233,11 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 
 	// Load collection config and prepare filters (mirrors the head of
 	// Collect::vod_data()).
-	vodCfg := collectVodSettings()
+	cfgSection := "vod"
+	if gconv.String(param["mid"]) == "13" {
+		cfgSection = "drama"
+	}
+	vodCfg := collectSettingsBySection(cfgSection)
 	filterArr := make([]string, 0)
 	for _, word := range strings.Split(gconv.String(vodCfg["filter"]), ",") {
 		if !phpEmpty(word) {
