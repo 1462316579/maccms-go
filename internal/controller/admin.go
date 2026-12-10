@@ -3801,6 +3801,15 @@ func timmingTaskDue(task g.Map, now time.Time, enforce bool) bool {
 }
 
 func timmingSetParams(r *ghttp.Request, param string) {
+	param = strings.TrimSpace(param)
+	// 兼容误填完整 URL：自动提取 query 参数
+	if strings.Contains(param, "?") {
+		if u, err := url.Parse(param); err == nil && u.RawQuery != "" {
+			param = u.RawQuery
+		} else {
+			param = param[strings.Index(param, "?")+1:]
+		}
+	}
 	values, err := url.ParseQuery(strings.TrimPrefix(param, "?"))
 	if err != nil {
 		return
