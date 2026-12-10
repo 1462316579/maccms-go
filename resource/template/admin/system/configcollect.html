@@ -35,14 +35,6 @@
 
                 <div class="layui-tab-item layui-show" id="movementTable">
 
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configcollect/status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="collect[vod][status]" value="0" title="{{lang "reviewed_not"}}"
-                                {{if ne (toint (index (index (index .config "collect") "vod") "status")) 1}}checked {{end}}>
-                            <input type="radio" name="collect[vod][status]" value="1" title="{{lang "reviewed"}}" {{if eq (toint (index (index (index .config "collect") "vod") "status")) 1}}checked {{end}}>
-                        </div>
-                    </div>
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configcollect/hits_rnd"}}：</label>
@@ -244,14 +236,6 @@
 
                 <div class="layui-tab-item" id="movementTable">
 
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configcollect/status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="collect[art][status]" value="0" title="{{lang "reviewed_not"}}"
-                                {{if ne (toint (index (index (index .config "collect") "art") "status")) 1}}checked {{end}}>
-                            <input type="radio" name="collect[art][status]" value="1" title="{{lang "reviewed"}}" {{if eq (toint (index (index (index .config "collect") "art") "status")) 1}}checked {{end}}>
-                        </div>
-                    </div>
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configcollect/hits_rnd"}}：</label>
@@ -355,14 +339,6 @@
 
                 <div class="layui-tab-item" id="movementTable">
 
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configcollect/status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="collect[actor][status]" value="0" title="{{lang "reviewed_not"}}"
-                                {{if ne (toint (index (index (index .config "collect") "actor") "status")) 1}}checked {{end}}>
-                            <input type="radio" name="collect[actor][status]" value="1" title="{{lang "reviewed"}}" {{if eq (toint (index (index (index .config "collect") "actor") "status")) 1}}checked {{end}}>
-                        </div>
-                    </div>
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configcollect/hits_rnd"}}：</label>
@@ -460,14 +436,6 @@
 
                 <div class="layui-tab-item" id="movementTable">
 
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configcollect/status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="collect[role][status]" value="0" title="{{lang "reviewed_not"}}"
-                                {{if ne (toint (index (index (index .config "collect") "role") "status")) 1}}checked {{end}}>
-                            <input type="radio" name="collect[role][status]" value="1" title="{{lang "reviewed"}}" {{if eq (toint (index (index (index .config "collect") "role") "status")) 1}}checked {{end}}>
-                        </div>
-                    </div>
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configcollect/hits_rnd"}}：</label>
@@ -565,15 +533,6 @@
 
                 <div class="layui-tab-item" id="movementTable">
 
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configcollect/status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="collect[website][status]" value="0"
-                                title="{{lang "reviewed_not"}}" {{if ne (toint (index (index (index .config "collect") "website") "status")) 1}}checked {{end}}>
-                            <input type="radio" name="collect[website][status]" value="1" title="{{lang "reviewed"}}"
-                                {{if eq (toint (index (index (index .config "collect") "website") "status")) 1}}checked {{end}}>
-                        </div>
-                    </div>
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configcollect/hits_rnd"}}：</label>
@@ -671,15 +630,6 @@
 
                 <div class="layui-tab-item" id="movementTable">
 
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configcollect/status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="collect[comment][status]" value="0"
-                                title="{{lang "reviewed_not"}}" {{if ne (toint (index (index (index .config "collect") "comment") "status")) 1}}checked {{end}}>
-                            <input type="radio" name="collect[comment][status]" value="1" title="{{lang "reviewed"}}"
-                                {{if eq (toint (index (index (index .config "collect") "comment") "status")) 1}}checked {{end}}>
-                        </div>
-                    </div>
 
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configcollect/updown_rnd"}}：</label>
@@ -741,13 +691,6 @@
                 </div>
 
                 <div class="layui-tab-item">
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configcollect/status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="collect[manga][status]" value="0" title="{{lang "reviewed_not"}}" {{if ne (toint (index (index (index .config "collect") "manga") "status")) 1}}checked {{end}}>
-                            <input type="radio" name="collect[manga][status]" value="1" title="{{lang "reviewed"}}" {{if eq (toint (index (index (index .config "collect") "manga") "status")) 1}}checked {{end}}>
-                        </div>
-                    </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configcollect/sync_pic"}}：</label>
                         <div class="layui-input-inline">
