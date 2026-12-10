@@ -4540,8 +4540,10 @@ func (c *AppApiController) GetVodExtends(r *ghttp.Request) {
 	langs := parseExtendOptions("lang")
 	years := parseExtendOptions("year")
 	classes := parseExtendOptions("class")
-	// 漫画不需要扩展年代功能
+	// 漫画分类只保留扩展分类
 	if mid == 12 {
+		areas = []string{}
+		langs = []string{}
 		years = []string{}
 	}
 	// 短剧分类只保留扩展分类
@@ -4584,9 +4586,11 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	area := r.Get("area").String()
 	year := r.Get("year").String()
 	lang := r.Get("lang").String()
-	// 漫画不需要扩展年代功能
+	// 漫画分类只保留扩展分类
 	if mid == 12 {
+		area = ""
 		year = ""
+		lang = ""
 	}
 	// 短剧分类只保留扩展分类
 	if mid == 13 {
