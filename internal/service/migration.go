@@ -25,26 +25,62 @@ type Migration struct {
 	Up   func(ctx context.Context, db gdb.DB, prefix string) error
 }
 
-// defaultDramaCategories is the canonical short-drama category tree. The
-// Class field becomes type_extend.class and is used by collection/class filters.
+// defaultDramaCategories is the canonical short-drama category tree.
 var defaultDramaCategories = []struct {
 	Name  string
 	En    string
 	Class string
 }{
-	{
-		Name: "真人剧", En: "zhenrenju",
-		Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争",
-	},
-	{
-		Name: "漫剧", En: "manju",
-		Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争",
-	},
-	{
-		Name: "AI剧", En: "aiju",
-		Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争",
-	},
+	{Name: "都市", En: "dushi", Class: ""},
+	{Name: "复仇", En: "fuchou", Class: ""},
+	{Name: "乡村", En: "xiangcun", Class: ""},
+	{Name: "伦理", En: "lunli", Class: ""},
+	{Name: "正能量", En: "zhengnengliang", Class: ""},
+	{Name: "家庭", En: "jiating", Class: ""},
+	{Name: "异能", En: "yineng", Class: ""},
+	{Name: "古装", En: "guzhuang", Class: ""},
+	{Name: "职场", En: "zhichang", Class: ""},
+	{Name: "年代", En: "niandai", Class: ""},
+	{Name: "修仙", En: "xiuxian", Class: ""},
+	{Name: "言情", En: "yanqing", Class: ""},
+	{Name: "爱情", En: "aiqing", Class: ""},
+	{Name: "玄幻", En: "xuanhuan", Class: ""},
+	{Name: "神豪", En: "shenhao", Class: ""},
+	{Name: "悬疑", En: "xuanyi", Class: ""},
+	{Name: "高武", En: "gaowu", Class: ""},
+	{Name: "民国", En: "minguo", Class: ""},
+	{Name: "奇幻", En: "qihuan", Class: ""},
+	{Name: "喜剧", En: "xiju", Class: ""},
+	{Name: "末世", En: "moshi", Class: ""},
+	{Name: "传统文化", En: "chuantongwenhua", Class: ""},
+	{Name: "娱乐圈", En: "yulequan", Class: ""},
+	{Name: "虐恋", En: "nuelian", Class: ""},
+	{Name: "灵异", En: "lingyi", Class: ""},
+	{Name: "宅斗", En: "zhadou", Class: ""},
+	{Name: "宫斗", En: "gongdou", Class: ""},
+	{Name: "青春", En: "qingchun", Class: ""},
+	{Name: "科幻", En: "kehuan", Class: ""},
+	{Name: "诡异", En: "guiyi", Class: ""},
+	{Name: "游戏", En: "youxi", Class: ""},
+	{Name: "强者回归", En: "qiangzhehuigui", Class: ""},
+	{Name: "后悔流", En: "houhuiliu", Class: ""},
+	{Name: "古代", En: "gudai", Class: ""},
+	{Name: "仙侠", En: "xianxia", Class: ""},
+	{Name: "惊悚", En: "jingsong", Class: ""},
+	{Name: "冒险", En: "maoxian", Class: ""},
+	{Name: "解说", En: "jieshuo", Class: ""},
+	{Name: "战争", En: "zhanzheng", Class: ""},
 }
+var dramaCategoriesV2Legacy = []struct {
+	Name  string
+	En    string
+	Class string
+}{
+	{Name: "真人剧", En: "zhenrenju", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
+	{Name: "漫剧", En: "manju", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
+	{Name: "AI剧", En: "aiju", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
+}
+
 
 // legacyDramaSeedEn values were inserted by the first version of
 // migrateDramaCategories. migrateDramaCategoriesV2 converts/removes them.
@@ -128,6 +164,12 @@ var migrations = []Migration{
 		ID:   "20261209_000029",
 		Name: "ensure_drama_categories_v3_ai",
 		Up:   migrateDramaCategoriesV3,
+	},
+
+	{
+		ID:   "20261210_000031",
+		Name: "ensure_drama_categories_v4_names",
+		Up:   migrateDramaCategoriesV4,
 	},
 
 	{
@@ -752,7 +794,7 @@ func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) err
 
 	// 目标分类已经齐全时，只校正扩展分类/排序，保证与当前定义一致。
 	allPresent := true
-	for _, item := range defaultDramaCategories {
+	for _, item := range dramaCategoriesV2Legacy {
 		n, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
 		if err != nil {
 			return err
@@ -767,7 +809,7 @@ func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) err
 	}
 
 	// 用旧默认分类的行来承载新分类，保留已有短剧数据引用的 type_id。
-	for i, item := range defaultDramaCategories {
+	for i, item := range dramaCategoriesV2Legacy {
 		exists, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
 		if err != nil {
 			return err
@@ -809,8 +851,8 @@ func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) err
 
 	// 剩余旧默认分类：没有数据引用就删除，有引用则仅停用，避免短剧丢失分类。
 	dramaTable := prefix + "drama"
-	targetNames := make(map[string]bool, len(defaultDramaCategories))
-	for _, item := range defaultDramaCategories {
+	targetNames := make(map[string]bool, len(dramaCategoriesV2Legacy))
+	for _, item := range dramaCategoriesV2Legacy {
 		targetNames[item.Name] = true
 	}
 	for _, en := range legacyDramaSeedEn {
@@ -837,7 +879,7 @@ func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) err
 }
 
 func syncDefaultDramaCategories(db gdb.DB, table string) error {
-	for i, item := range defaultDramaCategories {
+	for i, item := range dramaCategoriesV2Legacy {
 		_, err := db.Model(table).
 			Where("type_mid", 13).
 			Where("type_name", item.Name).
@@ -858,6 +900,53 @@ func syncDefaultDramaCategories(db gdb.DB, table string) error {
 
 // migrateDramaCategoriesV3 ensures the canonical drama categories include AI剧 and
 // refreshes class/extend config for existing canonical categories.
+
+func migrateDramaCategoriesV4(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "type"
+	if !tableExists(ctx, db, table) {
+		table = prefix + "drama_type"
+	}
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+	count, err := db.Model(table).Where("type_mid", 13).Count()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return nil
+	}
+	// Ensure requested drama categories exist; keep existing rows to avoid breaking data references.
+	for i, item := range defaultDramaCategories {
+		exists, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
+		if err != nil {
+			return err
+		}
+		if exists > 0 {
+			_, _ = db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Data(g.Map{
+				"type_en":     item.En,
+				"type_sort":   i + 1,
+				"type_pid":    0,
+				"type_status": 1,
+				"type_extend": dramaTypeExtend(item.Class),
+			}).Update()
+			continue
+		}
+		_, err = db.Model(table).Insert(g.Map{
+			"type_name":   item.Name,
+			"type_en":     item.En,
+			"type_sort":   i + 1,
+			"type_mid":    13,
+			"type_pid":    0,
+			"type_status": 1,
+			"type_extend": dramaTypeExtend(item.Class),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
 func migrateDramaCategoriesV3(ctx context.Context, db gdb.DB, prefix string) error {
 	table := prefix + "type"
 	if !tableExists(ctx, db, table) {
@@ -875,7 +964,7 @@ func migrateDramaCategoriesV3(ctx context.Context, db gdb.DB, prefix string) err
 		return nil
 	}
 
-	for i, item := range defaultDramaCategories {
+	for i, item := range dramaCategoriesV2Legacy {
 		record, _ := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).One()
 		if record == nil && item.Name == "AI剧" {
 			// best-effort match by legacy/custom en
