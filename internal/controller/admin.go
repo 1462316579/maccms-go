@@ -3858,8 +3858,8 @@ func timmingExecuteTask(r *ghttp.Request, task g.Map) string {
 	case "cj":
 		if r != nil && param != "" {
 			timmingSetParams(r, param)
-			// maccms10 cj() calls admin/cj col_all; route to cj index handler
-			NewCjController().Index(r)
+			// maccms10 cj() calls admin/cj col_all
+			NewCjController().ColAll(r)
 			return "__HANDLED__"
 		}
 		return fmt.Sprintf("任务[%s]已触发：%s(%s)", name, file, param)
