@@ -1707,6 +1707,8 @@ var EnUsMap = map[string]string{
 	"admin/system/configapi/role": "Role API Settings",
 	"admin/system/configapi/role_tip": "Prompt:<br>\n                        1. Role list URL /api.php/provide/role/?ac=list<br>\n                        2. Role detail URL /api.php/provide/role/?ac=detail",
 	"admin/system/configapi/status": "Interface Switch",
+	"admin/system/configapi/dataformat":                            "Data Format",
+	"admin/system/configapi/dataformat_tip":                        "Select default output format for the open API (request param at=xml/json can override)",
 	"admin/system/configapi/title": "Collection Interface API Configuration",
 	"admin/system/configapi/typefilter": "Category Filter Parameters",
 	"admin/system/configapi/typefilter_tip": "List the category IDs to display, for example: 11,12,13",

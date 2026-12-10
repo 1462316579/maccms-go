@@ -1878,6 +1878,10 @@ func (c *AdminController) ConfigApi(r *ghttp.Request) {
 		apiCfg := g.Map{}
 		apiSections := []string{"vod", "art", "actor", "role", "website", "manga", "publicapi"}
 		for _, section := range apiSections {
+			dataformat := strings.ToLower(strings.TrimSpace(getPostStr(r, "api["+section+"][dataformat]")))
+			if dataformat != "xml" {
+				dataformat = "json"
+			}
 			apiCfg[section] = g.Map{
 				"status":     getPostStr(r, "api["+section+"][status]"),
 				"charge":     getPostStr(r, "api["+section+"][charge]"),
@@ -1887,6 +1891,7 @@ func (c *AdminController) ConfigApi(r *ghttp.Request) {
 				"datafilter": getPostStr(r, "api["+section+"][datafilter]"),
 				"cachetime":  getPostStr(r, "api["+section+"][cachetime]"),
 				"auth":       getPostStr(r, "api["+section+"][auth]"),
+				"dataformat": dataformat,
 			}
 			if section == "vod" {
 				vodMap := apiCfg[section].(g.Map)
@@ -2259,7 +2264,7 @@ var (
 	}
 	apiSections = []string{"vod", "art", "actor", "role", "website", "manga", "publicapi"}
 	apiDefaults = []string{"status", "charge", "pagesize", "imgurl", "typefilter",
-		"datafilter", "cachetime", "auth", "detail_inc_hits", "from"}
+		"datafilter", "cachetime", "auth", "detail_inc_hits", "from", "dataformat"}
 	ifaceDefaults = []string{"status", "pass", "mid", "vodtype",
 		"dramatype", "arttype", "actortype", "websitetype", "mangatype"}
 )

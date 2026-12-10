@@ -1707,6 +1707,8 @@ var ZhCnMap = map[string]string{
 	"admin/system/configapi/role":                                 "角色API设置",
 	"admin/system/configapi/role_tip":                             "提示信息：<br>\n                            1,角色列表地址/api.php/provide/role/?ac=list<br>\n                            2,角色详情地址/api.php/provide/role/?ac=detail",
 	"admin/system/configapi/status":                               "接口开关",
+	"admin/system/configapi/dataformat":                            "数据格式",
+	"admin/system/configapi/dataformat_tip":                        "选择开放采集接口默认返回格式（请求参数 at=xml/json 可临时覆盖）",
 	"admin/system/configapi/title":                                "采集接口API配置",
 	"admin/system/configapi/typefilter":                           "分类过滤参数",
 	"admin/system/configapi/typefilter_tip":                       "列出需要显示的分类ids例如 11,12,13",

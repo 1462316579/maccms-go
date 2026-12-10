@@ -46,7 +46,9 @@ func (c *ApiController) ApiProvideArt(r *ghttp.Request) {
 		table:       "art",
 		fieldPrefix: "art_",
 		typeMid:     2,
+		supportXML:  true,
 		apiKey:      "art",
+		xmlItemTag:  "video",
 	})
 }
 
@@ -56,7 +58,9 @@ func (c *ApiController) ApiProvideActor(r *ghttp.Request) {
 		table:       "actor",
 		fieldPrefix: "actor_",
 		typeMid:     8,
+		supportXML:  true,
 		apiKey:      "actor",
+		xmlItemTag:  "video",
 	})
 }
 
@@ -65,7 +69,9 @@ func (c *ApiController) ApiProvideRole(r *ghttp.Request) {
 	provideList(r, provideConfig{
 		table:       "role",
 		fieldPrefix: "role_",
+		supportXML:  true,
 		apiKey:      "role",
+		xmlItemTag:  "video",
 	})
 }
 
@@ -88,7 +94,9 @@ func (c *ApiController) ApiProvideWebsite(r *ghttp.Request) {
 		table:       "website",
 		fieldPrefix: "website_",
 		typeMid:     11,
+		supportXML:  true,
 		apiKey:      "website",
+		xmlItemTag:  "video",
 	})
 }
 
@@ -97,7 +105,6 @@ func provideList(r *ghttp.Request, pc provideConfig) {
 	ac := r.Get("ac").String()
 	at := strings.ToLower(strings.TrimSpace(r.Get("at").String()))
 	fullData := ac == "videolist" || ac == "detail"
-	useXML := pc.supportXML && at == "xml"
 
 	pg := r.Get("pg").Int()
 	if pg <= 0 {
@@ -114,6 +121,15 @@ func provideList(r *ghttp.Request, pc provideConfig) {
 		r.Response.Write("closed")
 		return
 	}
+
+	// 输出格式：请求参数 at 优先，其次使用后台配置 dataformat（默认 json）
+	if at == "" {
+		at = strings.ToLower(strings.TrimSpace(gconv.String(apiKeyCfg["dataformat"])))
+	}
+	if at != "xml" {
+		at = "json"
+	}
+	useXML := pc.supportXML && at == "xml"
 
 	pagesize := r.Get("pagesize").Int()
 	if pagesize <= 0 {

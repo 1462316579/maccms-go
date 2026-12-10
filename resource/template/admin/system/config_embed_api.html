@@ -22,6 +22,15 @@
                             <input type="radio" name="api[vod][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index .config "api") "vod") "status")) 1}}checked {{end}}>
                         </div>
                     </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configapi/dataformat"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="api[vod][dataformat]" value="json" title="JSON" {{if ne (printf "%v" (index (index (index .config "api") "vod") "dataformat")) "xml"}}checked {{end}}>
+                            <input type="radio" name="api[vod][dataformat]" value="xml" title="XML" {{if eq (printf "%v" (index (index (index .config "api") "vod") "dataformat")) "xml"}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configapi/dataformat_tip"}}</div>
+                    </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configapi/charge"}}：</label>
                         <div class="layui-input-block">
@@ -118,6 +127,15 @@
                             <input type="radio" name="api[art][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index .config "api") "art") "status")) 1}}checked {{end}}>
                         </div>
                     </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configapi/dataformat"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="api[art][dataformat]" value="json" title="JSON" {{if ne (printf "%v" (index (index (index .config "api") "art") "dataformat")) "xml"}}checked {{end}}>
+                            <input type="radio" name="api[art][dataformat]" value="xml" title="XML" {{if eq (printf "%v" (index (index (index .config "api") "art") "dataformat")) "xml"}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configapi/dataformat_tip"}}</div>
+                    </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configapi/charge"}}：</label>
                         <div class="layui-input-block">
@@ -194,6 +212,15 @@
                             <input type="radio" name="api[actor][status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index (index .config "api") "actor") "status")) 1}}checked {{end}}>
                             <input type="radio" name="api[actor][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index .config "api") "actor") "status")) 1}}checked {{end}}>
                         </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configapi/dataformat"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="api[actor][dataformat]" value="json" title="JSON" {{if ne (printf "%v" (index (index (index .config "api") "actor") "dataformat")) "xml"}}checked {{end}}>
+                            <input type="radio" name="api[actor][dataformat]" value="xml" title="XML" {{if eq (printf "%v" (index (index (index .config "api") "actor") "dataformat")) "xml"}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configapi/dataformat_tip"}}</div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configapi/charge"}}：</label>
@@ -272,6 +299,15 @@
                             <input type="radio" name="api[role][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index .config "api") "role") "status")) 1}}checked {{end}}>
                         </div>
                     </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configapi/dataformat"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="api[role][dataformat]" value="json" title="JSON" {{if ne (printf "%v" (index (index (index .config "api") "role") "dataformat")) "xml"}}checked {{end}}>
+                            <input type="radio" name="api[role][dataformat]" value="xml" title="XML" {{if eq (printf "%v" (index (index (index .config "api") "role") "dataformat")) "xml"}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configapi/dataformat_tip"}}</div>
+                    </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configapi/charge"}}：</label>
                         <div class="layui-input-block">
@@ -349,6 +385,15 @@
                             <input type="radio" name="api[website][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index .config "api") "website") "status")) 1}}checked {{end}}>
                         </div>
                     </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configapi/dataformat"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="api[website][dataformat]" value="json" title="JSON" {{if ne (printf "%v" (index (index (index .config "api") "website") "dataformat")) "xml"}}checked {{end}}>
+                            <input type="radio" name="api[website][dataformat]" value="xml" title="XML" {{if eq (printf "%v" (index (index (index .config "api") "website") "dataformat")) "xml"}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configapi/dataformat_tip"}}</div>
+                    </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configapi/charge"}}：</label>
                         <div class="layui-input-block">
@@ -423,6 +468,15 @@
                             <input type="radio" name="api[manga][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index .config "api") "manga") "status")) 1}}checked {{end}}>
                         </div>
                     </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configapi/dataformat"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="api[manga][dataformat]" value="json" title="JSON" {{if ne (printf "%v" (index (index (index .config "api") "manga") "dataformat")) "xml"}}checked {{end}}>
+                            <input type="radio" name="api[manga][dataformat]" value="xml" title="XML" {{if eq (printf "%v" (index (index (index .config "api") "manga") "dataformat")) "xml"}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configapi/dataformat_tip"}}</div>
+                    </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configapi/charge"}}：</label>
                         <div class="layui-input-block">
@@ -485,6 +539,15 @@
                             <input type="radio" name="api[publicapi][status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index (index .config "api") "publicapi") "status")) 1}}checked {{end}}>
                             <input type="radio" name="api[publicapi][status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index (index .config "api") "publicapi") "status")) 1}}checked {{end}}>
                         </div>
+                    </div>
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">{{lang "admin/system/configapi/dataformat"}}：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="api[publicapi][dataformat]" value="json" title="JSON" {{if ne (printf "%v" (index (index (index .config "api") "publicapi") "dataformat")) "xml"}}checked {{end}}>
+                            <input type="radio" name="api[publicapi][dataformat]" value="xml" title="XML" {{if eq (printf "%v" (index (index (index .config "api") "publicapi") "dataformat")) "xml"}}checked {{end}}>
+                        </div>
+                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configapi/dataformat_tip"}}</div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configapi/charge"}}：</label>
