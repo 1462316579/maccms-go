@@ -313,13 +313,21 @@ func (c *CollectController) Del(r *ghttp.Request) {
 
 // ClearBind clears category bindings. Mirrors Collect::clearbind().
 
-func collectHealthFile() string { return "runtime/collect_health.json" }
+func collectHealthFile() string   { return "runtime/collect_health.json" }
 func collectHealthLogDir() string { return "runtime/collect_log" }
 
 func collectHealthDateRe(date string) bool {
-	if len(date)!=10 { return false }
-	for i,ch := range date {
-		if i==4 || i==7 { if ch!='-' { return false } } else if ch<'0' || ch>'9' { return false }
+	if len(date) != 10 {
+		return false
+	}
+	for i, ch := range date {
+		if i == 4 || i == 7 {
+			if ch != '-' {
+				return false
+			}
+		} else if ch < '0' || ch > '9' {
+			return false
+		}
 	}
 	return true
 }
@@ -331,7 +339,9 @@ func collectHealthKey(urlStr string) string {
 func collectHealthAll() map[string]interface{} {
 	out := map[string]interface{}{}
 	b, err := os.ReadFile(collectHealthFile())
-	if err == nil { _ = json.Unmarshal(b, &out) }
+	if err == nil {
+		_ = json.Unmarshal(b, &out)
+	}
 	return out
 }
 
@@ -345,13 +355,24 @@ func collectHealthSetStatus(urlStr string, status bool, name, source, admin stri
 	all := collectHealthAll()
 	key := collectHealthKey(urlStr)
 	row, _ := all[key].(map[string]interface{})
-	if row == nil { row = map[string]interface{}{"url": urlStr, "fail_count": 0} }
-	if name != "" { row["name"] = name }
-	if source != "" { row["source"] = source }
+	if row == nil {
+		row = map[string]interface{}{"url": urlStr, "fail_count": 0}
+	}
+	if name != "" {
+		row["name"] = name
+	}
+	if source != "" {
+		row["source"] = source
+	}
 	if status {
-		row["status"] = "1"; row["disabled_by"] = ""; row["reason"] = ""; row["fail_count"] = 0
+		row["status"] = "1"
+		row["disabled_by"] = ""
+		row["reason"] = ""
+		row["fail_count"] = 0
 	} else {
-		row["status"] = "0"; row["disabled_by"] = "admin"; row["reason"] = "管理员 " + admin + " 手动停用"
+		row["status"] = "0"
+		row["disabled_by"] = "admin"
+		row["reason"] = "管理员 " + admin + " 手动停用"
 	}
 	row["updated"] = time.Now().Unix()
 	all[key] = row
@@ -360,45 +381,67 @@ func collectHealthSetStatus(urlStr string, status bool, name, source, admin stri
 
 func collectHealthLogDates() []string {
 	entries, err := os.ReadDir(collectHealthLogDir())
-	if err != nil { return []string{} }
+	if err != nil {
+		return []string{}
+	}
 	out := []string{}
 	for _, e := range entries {
 		name := e.Name()
-		if strings.HasSuffix(name, ".log") { out = append(out, strings.TrimSuffix(name, ".log")) }
+		if strings.HasSuffix(name, ".log") {
+			out = append(out, strings.TrimSuffix(name, ".log"))
+		}
 	}
-	sort.Slice(out, func(i,j int) bool { return out[i] > out[j] })
+	sort.Slice(out, func(i, j int) bool { return out[i] > out[j] })
 	return out
 }
 
 func collectHealthReadLogs(date string, filter g.Map, page, limit int) ([]interface{}, int) {
 	file := filepath.Join(collectHealthLogDir(), date+".log")
 	b, err := os.ReadFile(file)
-	if err != nil { return []interface{}{}, 0 }
+	if err != nil {
+		return []interface{}{}, 0
+	}
 	lines := strings.Split(string(b), "\n")
 	items := []interface{}{}
 	key := strings.TrimSpace(fmt.Sprint(filter["key"]))
 	kind := strings.TrimSpace(fmt.Sprint(filter["kind"]))
 	result := strings.TrimSpace(fmt.Sprint(filter["result"]))
 	wd := strings.ToLower(strings.TrimSpace(fmt.Sprint(filter["wd"])))
-	for i := len(lines)-1; i >= 0; i-- {
+	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])
-		if line == "" { continue }
+		if line == "" {
+			continue
+		}
 		var m map[string]interface{}
-		if json.Unmarshal([]byte(line), &m) != nil { continue }
-		if key != "" && fmt.Sprint(m["key"]) != key { continue }
-		if kind != "" && fmt.Sprint(m["kind"]) != kind { continue }
-		if result != "" && fmt.Sprint(m["result"]) != result { continue }
+		if json.Unmarshal([]byte(line), &m) != nil {
+			continue
+		}
+		if key != "" && fmt.Sprint(m["key"]) != key {
+			continue
+		}
+		if kind != "" && fmt.Sprint(m["kind"]) != kind {
+			continue
+		}
+		if result != "" && fmt.Sprint(m["result"]) != result {
+			continue
+		}
 		if wd != "" {
 			hay := strings.ToLower(fmt.Sprint(m["name"]) + " " + fmt.Sprint(m["url"]) + " " + fmt.Sprint(m["msg"]))
-			if !strings.Contains(hay, wd) { continue }
+			if !strings.Contains(hay, wd) {
+				continue
+			}
 		}
 		items = append(items, m)
 	}
 	total := len(items)
-	start := (page-1)*limit
-	if start > total { start = total }
+	start := (page - 1) * limit
+	if start > total {
+		start = total
+	}
 	end := start + limit
-	if end > total { end = total }
+	if end > total {
+		end = total
+	}
 	return items[start:end], total
 }
 
@@ -412,36 +455,52 @@ func (c *CollectController) HealthToggle(r *ghttp.Request) {
 	status := r.Get("status").String() == "1"
 	name := strings.TrimSpace(r.Get("name").String())
 	source := r.Get("source").String()
-	if source != "hub" { source = "custom" }
+	if source != "hub" {
+		source = "custom"
+	}
 	if urlStr == "" || (!strings.HasPrefix(urlStr, "http://") && !strings.HasPrefix(urlStr, "https://")) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
 		return
 	}
 	adminName := ""
-	if a := r.GetCtxVar("admin_name"); a != nil { adminName = fmt.Sprint(a.Val()) }
+	if a := r.GetCtxVar("admin_name"); a != nil {
+		adminName = fmt.Sprint(a.Val())
+	}
 	if err := collectHealthSetStatus(urlStr, status, name, source, adminName); err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败"})
 		return
 	}
 	msg := "已启用"
-	if !status { msg = "已停用" }
+	if !status {
+		msg = "已停用"
+	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": msg})
 }
 
 // HealthLog shows collect health logs (mirrors Collect::healthlog).
 func (c *CollectController) HealthLog(r *ghttp.Request) {
 	param := r.GetMap()
-	if param == nil { param = g.Map{} }
-	page := gconv.Int(param["page"]); if page < 1 { page = 1 }
-	limit := gconv.Int(param["limit"]); if limit < 1 { limit = 50 }
+	if param == nil {
+		param = g.Map{}
+	}
+	page := gconv.Int(param["page"])
+	if page < 1 {
+		page = 1
+	}
+	limit := gconv.Int(param["limit"])
+	if limit < 1 {
+		limit = 50
+	}
 	date := fmt.Sprint(param["date"])
-	if !collectHealthDateRe(date) { date = time.Now().Format("2006-01-02") }
+	if !collectHealthDateRe(date) {
+		date = time.Now().Format("2006-01-02")
+	}
 	filterKey := strings.TrimSpace(fmt.Sprint(param["key"]))
 	filter := g.Map{
-		"key": filterKey,
-		"kind": fmt.Sprint(param["kind"]),
+		"key":    filterKey,
+		"kind":   fmt.Sprint(param["kind"]),
 		"result": fmt.Sprint(param["result"]),
-		"wd": strings.TrimSpace(fmt.Sprint(param["wd"])),
+		"wd":     strings.TrimSpace(fmt.Sprint(param["wd"])),
 	}
 	list, total := collectHealthReadLogs(date, filter, page, limit)
 	dates := collectHealthLogDates()
@@ -449,12 +508,18 @@ func (c *CollectController) HealthLog(r *ghttp.Request) {
 	if filterKey != "" {
 		all := collectHealthAll()
 		if v, ok := all[filterKey]; ok {
-			if m, ok2 := v.(map[string]interface{}); ok2 { endpoint = g.Map(m) } else if m2, ok3 := v.(g.Map); ok3 { endpoint = m2 }
+			if m, ok2 := v.(map[string]interface{}); ok2 {
+				endpoint = g.Map(m)
+			} else if m2, ok3 := v.(g.Map); ok3 {
+				endpoint = m2
+			}
 		}
 	}
 	filter["date"] = date
 	p2 := g.Map{}
-	for k,v := range filter { p2[k]=v }
+	for k, v := range filter {
+		p2[k] = v
+	}
 	p2["page"] = "{page}"
 	p2["limit"] = "{limit}"
 	RenderAdminTpl(r, "admin/collect/healthlog.html", g.Map{
@@ -561,8 +626,11 @@ func (c *CollectController) Bind(r *ghttp.Request) {
 		// try all mids; prefer exact match
 		localType, ok := typeList[val]
 		if !ok {
-			for _, m := range []string{"1","2","8","9","11","12","13"} {
-				if lt, ok2 := typeList[m+":"+val]; ok2 { localType, ok = lt, true; break }
+			for _, m := range []string{"1", "2", "8", "9", "11", "12", "13"} {
+				if lt, ok2 := typeList[m+":"+val]; ok2 {
+					localType, ok = lt, true
+					break
+				}
 			}
 		}
 		if ok {
@@ -1755,7 +1823,7 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 		if ref := r.GetHeader("Referer"); ref != "" {
 			redirectURL = ref
 		}
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 		r.Response.Write("</body></html>")
 		r.Response.Flush()
 		return
@@ -1764,17 +1832,15 @@ func (c *CollectController) collectVodData(r *ghttp.Request, param g.Map) {
 	// cjday / cjall: auto-paginate
 	if pageNow < pageCount {
 		nextPage := pageNow + 1
-		r.Response.Write(fmt.Sprintf("<span>正在跳转到第 %d 页...</span><br>", nextPage))
-		r.Response.Flush()
 		redirectURL := buildCollectRedirectURL(collectIDStr, param, ac)
 		redirectURL = setQueryParam(redirectURL, "page", fmt.Sprintf("%d", nextPage))
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 	} else {
 		// Last page, done
 		r.Response.Write("<span>采集完成</span><br>")
 		r.Response.Flush()
 		redirectURL := buildCollectRedirectURL(collectIDStr, param, "list")
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 	}
 	r.Response.Write("</body></html>")
 	r.Response.Flush()
@@ -1951,23 +2017,21 @@ func (c *CollectController) collectArtData(r *ghttp.Request, param g.Map) {
 		if ref := r.GetHeader("Referer"); ref != "" {
 			redirectURL = ref
 		}
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 		r.Response.Write("</body></html>")
 		r.Response.Flush()
 		return
 	}
 	if pageNow < pageCount {
 		nextPage := pageNow + 1
-		r.Response.Write(fmt.Sprintf("<span>正在跳转到第 %d 页...</span><br>", nextPage))
-		r.Response.Flush()
 		redirectURL := buildCollectRedirectURL(collectIDStr, param, ac)
 		redirectURL = setQueryParam(redirectURL, "page", fmt.Sprintf("%d", nextPage))
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 	} else {
 		r.Response.Write("<span>采集完成</span><br>")
 		r.Response.Flush()
 		redirectURL := buildCollectRedirectURL(collectIDStr, param, "list")
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 	}
 	r.Response.Write("</body></html>")
 	r.Response.Flush()
@@ -2148,23 +2212,21 @@ func (c *CollectController) collectMangaData(r *ghttp.Request, param g.Map) {
 		if ref := r.GetHeader("Referer"); ref != "" {
 			redirectURL = ref
 		}
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 		r.Response.Write("</body></html>")
 		r.Response.Flush()
 		return
 	}
 	if pageNow < pageCount {
 		nextPage := pageNow + 1
-		r.Response.Write(fmt.Sprintf("<span>正在跳转到第 %d 页...</span><br>", nextPage))
-		r.Response.Flush()
 		redirectURL := buildCollectRedirectURL(collectIDStr, param, ac)
 		redirectURL = setQueryParam(redirectURL, "page", fmt.Sprintf("%d", nextPage))
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 	} else {
 		r.Response.Write("<span>采集完成</span><br>")
 		r.Response.Flush()
 		redirectURL := buildCollectRedirectURL(collectIDStr, param, "list")
-		r.Response.Write(fmt.Sprintf("<script>setTimeout(function(){location.href='%s';},%d);</script>", redirectURL, timespan*1000))
+		writeCollectJumpHTML(r, redirectURL, timespan)
 	}
 	r.Response.Write("</body></html>")
 	r.Response.Flush()
@@ -2344,6 +2406,29 @@ func collectTimespan() int {
 		}
 	}
 	return 1
+}
+
+// writeCollectJumpHTML outputs the same jump UX as maccms10 (pause N seconds then continue, with manual link).
+func writeCollectJumpHTML(r *ghttp.Request, redirectURL string, timespan int) {
+	if timespan < 1 {
+		timespan = 1
+	}
+	sec := fmt.Sprintf("%d", timespan)
+	r.Response.Write("<br><span>暂停" + sec + "秒后继续  >>>  </span>")
+	r.Response.Write("<a href=\"" + html.EscapeString(redirectURL) + "\" id=\"page_next_link\">如果您的浏览器没有自动跳转，请点击这里</a><br>")
+	r.Response.Write("<script type=\"text/javascript\">")
+	r.Response.Write("var time = " + sec + ";")
+	r.Response.Write("var _t = setInterval(function(){time--; if(time<=0){clearInterval(_t); location.href='" + jsEscapeString(redirectURL) + "';}},1000);")
+	r.Response.Write("</script>")
+	r.Response.Flush()
+}
+
+func jsEscapeString(s string) string {
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, "'", "\\'")
+	s = strings.ReplaceAll(s, "\r", "")
+	s = strings.ReplaceAll(s, "\n", "")
+	return s
 }
 
 // buildCollectRedirectURL builds a URL for the collect/api endpoint, preserving
