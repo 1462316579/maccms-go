@@ -91,7 +91,7 @@ var legacyDramaSeedEn = []string{
 }
 
 func dramaTypeExtend(class string) string {
-	return `{"class":"` + class + `","area":"","lang":"","year":"","star":"","director":"","state":"","version":""}`
+	return `{"class":"` + class + `"}`
 }
 
 var migrations = []Migration{

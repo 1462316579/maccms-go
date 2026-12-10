@@ -4544,6 +4544,12 @@ func (c *AppApiController) GetVodExtends(r *ghttp.Request) {
 	if mid == 12 {
 		years = []string{}
 	}
+	// 短剧分类只保留扩展分类
+	if mid == 13 {
+		areas = []string{}
+		langs = []string{}
+		years = []string{}
+	}
 
 	r.Response.WriteJson(g.Map{
 		"code":  1,
@@ -4581,6 +4587,12 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	// 漫画不需要扩展年代功能
 	if mid == 12 {
 		year = ""
+	}
+	// 短剧分类只保留扩展分类
+	if mid == 13 {
+		area = ""
+		year = ""
+		lang = ""
 	}
 	className := r.Get("class").String()
 	if className == "" {
