@@ -732,14 +732,15 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		_ = config.GetInstance().UpdateCacheSettings("redis", cacheTime, cacheFlag, gconv.String(appMap["cache_core"]), gconv.String(appMap["cache_page"]), cacheTimePage)
 
 		// DB持久化（站点/预留参数等配置）
-		_ = service.SetConfigJSON(r.Context(), "cfg_site", siteMap)
-		if appMapFinal, ok := cfgData["app"].(map[string]interface{}); ok {
-			_ = service.SetConfigJSON(r.Context(), "cfg_app", appMapFinal)
-		}
-
-		if err := saveMaccmsConfig(cfgData); err != nil {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
+		if err := service.SetConfigJSON(r.Context(), "cfg_site", siteMap); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败(DB): " + err.Error()})
 			return
+		}
+		if appMapFinal, ok := cfgData["app"].(map[string]interface{}); ok {
+			if err := service.SetConfigJSON(r.Context(), "cfg_app", appMapFinal); err != nil {
+				r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败(DB): " + err.Error()})
+				return
+			}
 		}
 		if newLang != "" {
 			i18n.GetInstance().SetLang(newLang)
