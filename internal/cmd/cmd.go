@@ -2272,6 +2272,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					(appApi.AddFavorite)(r)
 				})
 				group.ALL("/v1/user/favorites/{id}", appApi.RemoveFavorite)
+				group.ALL("/v1/user/likes", appApi.GetLikes)
 				group.ALL("/v1/user/isliked", appApi.IsLiked)
 				group.ALL("/v1/user/like", appApi.LikeVideo)
 				group.ALL("/v1/user/isfavorite", appApi.IsFavorite)

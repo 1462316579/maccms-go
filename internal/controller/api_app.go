@@ -3808,6 +3808,94 @@ func (c *AppApiController) syncAppFavoriteMirrorAll(db gdb.DB, cfg *config.Confi
 }
 
 // GetFavorites GET /v1/user/favorites
+func (c *AppApiController) loadLikeList(db gdb.DB, cfg *config.Config, userID, mid, page, limit int) ([]interface{}, int, error) {
+	tableName := cfg.Database.Prefix + "ulog"
+	query := db.Model(tableName).
+		Where("user_id", userID).
+		Where("ulog_mid", mid).
+		Where("ulog_type", 6)
+	total, err := query.Count()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	offset := (page - 1) * limit
+	records, err := query.
+		Fields("ulog_id", "ulog_rid", "ulog_time").
+		OrderDesc("ulog_time").
+		Limit(limit).Offset(offset).
+		All()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	contentTable, idCol, nameCol, picCol, remarksCol, _ := appContentTable(cfg.Database.Prefix, mid)
+	meta := map[int]g.Map{}
+	if len(records) > 0 {
+		ids := make([]int, 0, len(records))
+		for _, record := range records {
+			ids = append(ids, gconv.Int(record["ulog_rid"]))
+		}
+		if rows, metaErr := db.Model(contentTable).
+			Fields(idCol, nameCol, picCol, remarksCol).
+			WhereIn(idCol, ids).All(); metaErr == nil {
+			for _, row := range rows {
+				meta[gconv.Int(row[idCol])] = g.Map{
+					"vod_name":    row[nameCol],
+					"vod_pic":     row[picCol],
+					"vod_remarks": row[remarksCol],
+				}
+			}
+		}
+	}
+
+	list := make([]interface{}, 0, len(records))
+	for _, record := range records {
+		rid := gconv.Int(record["ulog_rid"])
+		item := g.Map{
+			"like_id":  record["ulog_id"],
+			"vod_id":   rid,
+			"mid":      mid,
+			"add_time": record["ulog_time"],
+		}
+		if m, ok := meta[rid]; ok {
+			for k, v := range m {
+				item[k] = v
+			}
+		}
+		list = append(list, item)
+	}
+	return list, total, nil
+}
+
+func (c *AppApiController) GetLikes(r *ghttp.Request) {
+	page := r.Get("page").Int()
+	limit := r.Get("limit").Int()
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+
+	mid := appContentMid(r)
+	userID := appUserID(r)
+
+	db, err := service.GetDB()
+	if err != nil || db == nil || userID <= 0 {
+		c.writeAppList(r, []interface{}{}, 0, page, limit)
+		return
+	}
+	cfg := config.GetInstance()
+
+	list, total, err := c.loadLikeList(db, cfg, userID, mid, page, limit)
+	if err != nil {
+		c.writeAppJSON(r, 0, "读取点赞失败", nil)
+		return
+	}
+	c.writeAppList(r, list, total, page, limit)
+}
+
 func (c *AppApiController) GetFavorites(r *ghttp.Request) {
 	page := r.Get("page").Int()
 	limit := r.Get("limit").Int()
