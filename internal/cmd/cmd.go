@@ -2036,6 +2036,28 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 									}
 								}
 
+								// Guard: mistyped/dynamic URLs should 404, not "模板渲染失败: not found".
+								tplExists := false
+								pwd, _ := os.Getwd()
+								for _, cand := range []string{
+									filepath.Join(pwd, "template", tplPath),
+									filepath.Join(pwd, "resource", "template", tplPath),
+								} {
+									if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+										tplExists = true
+										break
+									}
+								}
+								if !tplExists {
+									if _, err := service.GetEmbeddedTemplateContent("template/" + tplPath); err == nil {
+										tplExists = true
+									}
+								}
+								if !tplExists {
+									r.Response.WriteStatus(http.StatusNotFound)
+									return
+								}
+
 								controller.RenderAdminTpl(r, tplPath, tplData)
 								return
 							}
