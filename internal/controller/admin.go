@@ -507,13 +507,35 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 				if skipKeys[k] {
 					continue
 				}
-				if v := r.Get(sectionName + "[" + k + "]"); v != nil && strings.TrimSpace(v.String()) != "" {
-					sectionMap[k] = strings.TrimSpace(v.String())
-					continue
+				if v := r.Get(sectionName + "[" + k + "]"); v != nil {
+					posted := false
+					if r.Request != nil {
+						if r.Request.PostForm != nil {
+							_, posted = r.Request.PostForm[sectionName+"["+k+"]"]
+						}
+						if !posted && r.Request.MultipartForm != nil && r.Request.MultipartForm.Value != nil {
+							_, posted = r.Request.MultipartForm.Value[sectionName+"["+k+"]"]
+						}
+					}
+					if posted || strings.TrimSpace(v.String()) != "" {
+						sectionMap[k] = strings.TrimSpace(v.String())
+						continue
+					}
 				}
-				if v := r.Get(sectionName + "." + k); v != nil && strings.TrimSpace(v.String()) != "" {
-					sectionMap[k] = strings.TrimSpace(v.String())
-					continue
+				if v := r.Get(sectionName + "." + k); v != nil {
+					posted := false
+					if r.Request != nil {
+						if r.Request.PostForm != nil {
+							_, posted = r.Request.PostForm[sectionName+"."+k]
+						}
+						if !posted && r.Request.MultipartForm != nil && r.Request.MultipartForm.Value != nil {
+							_, posted = r.Request.MultipartForm.Value[sectionName+"."+k]
+						}
+					}
+					if posted || strings.TrimSpace(v.String()) != "" {
+						sectionMap[k] = strings.TrimSpace(v.String())
+						continue
+					}
 				}
 				if raw, exists := formMap[k]; exists {
 					sectionMap[k] = strings.TrimSpace(gconv.String(raw))
