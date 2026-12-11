@@ -138,6 +138,11 @@ var migrations = []Migration{
 		Name: "ensure_drama_category_juji",
 		Up:   migrateDramaCategoriesV5,
 	},
+	{
+		ID:   "20261210_000033",
+		Name: "cleanup_drama_categories_only_juji",
+		Up:   migrateDramaCategoriesV6,
+	},
 
 	{
 		ID:   "20261201_000015",
@@ -1052,6 +1057,52 @@ func migrateDramaCategoriesV5(ctx context.Context, db gdb.DB, prefix string) err
 		}
 	}
 	return nil
+}
+
+func migrateDramaCategoriesV6(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "type"
+	if !tableExists(ctx, db, table) {
+		table = prefix + "drama_type"
+	}
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+	// Ensure 剧集 exists (reuse V5).
+	if err := migrateDramaCategoriesV5(ctx, db, prefix); err != nil {
+		return err
+	}
+	rec, _ := db.Model(table).Where("type_mid", 13).Where("type_name", "剧集").One()
+	if rec == nil {
+		return nil
+	}
+	jujiID := rec["type_id"].Int()
+	if jujiID <= 0 {
+		return nil
+	}
+	rows, err := db.Model(table).Where("type_mid", 13).WhereNot("type_id", jujiID).All()
+	if err != nil {
+		return err
+	}
+	oldIDs := make([]int, 0, len(rows))
+	for _, row := range rows {
+		if id := row["type_id"].Int(); id > 0 {
+			oldIDs = append(oldIDs, id)
+		}
+	}
+	if len(oldIDs) == 0 {
+		return nil
+	}
+	dramaTable := prefix + "drama"
+	if tableExists(ctx, db, dramaTable) {
+		if tableHasColumn(ctx, db, dramaTable, "type_id") {
+			_, _ = db.Model(dramaTable).WhereIn("type_id", oldIDs).Data(g.Map{"type_id": jujiID}).Update()
+		}
+		if tableHasColumn(ctx, db, dramaTable, "type_id_1") {
+			_, _ = db.Model(dramaTable).WhereIn("type_id_1", oldIDs).Data(g.Map{"type_id_1": 0}).Update()
+		}
+	}
+	_, err = db.Model(table).Where("type_mid", 13).WhereIn("type_id", oldIDs).Delete()
+	return err
 }
 
 func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) error {
