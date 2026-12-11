@@ -1034,16 +1034,22 @@ func (c *AppApiController) GetBootstrap(r *ghttp.Request) {
 		})
 	}
 
-	// banners (level 9)
+	// banners (level 9) - vod 优先，空则回退 drama(短剧)
 	banners := []interface{}{}
-	bannerRecords, _ := db.Model(cfg.Database.Prefix+"vod").Fields("vod_id,vod_name,vod_pic,vod_pic_slide").
-		Where("vod_level", 9).Where("vod_status", 1).OrderDesc("vod_time").Limit(8).All()
-	for _, record := range bannerRecords {
-		picture := record["vod_pic_slide"].String()
-		if picture == "" {
-			picture = record["vod_pic"].String()
+	collectBanners := func(table string) {
+		records, _ := db.Model(cfg.Database.Prefix+table).Fields("vod_id,vod_name,vod_pic,vod_pic_slide").
+			Where("vod_level", 9).Where("vod_status", 1).OrderDesc("vod_time").Limit(8).All()
+		for _, record := range records {
+			picture := record["vod_pic_slide"].String()
+			if picture == "" {
+				picture = record["vod_pic"].String()
+			}
+			banners = append(banners, g.Map{"vod_id": record["vod_id"], "vod_name": record["vod_name"], "image_url": picture})
 		}
-		banners = append(banners, g.Map{"vod_id": record["vod_id"], "vod_name": record["vod_name"], "image_url": picture})
+	}
+	collectBanners("vod")
+	if len(banners) == 0 {
+		collectBanners("drama")
 	}
 	if banners == nil {
 		banners = []interface{}{}
@@ -1081,16 +1087,18 @@ func (c *AppApiController) GetBanners(r *ghttp.Request) {
 	fields := []string{"vod_id", "vod_name", "vod_pic", "vod_pic_slide", "vod_remarks", "vod_level", "vod_time"}
 
 	// 轮播图默认为空，仅返回后台配置的轮播内容（vod_level=9）。
-	records, err := db.Model(cfg.Database.Prefix+"vod").
-		Fields(fields).
-		Where("vod_level", 9).
-		Where("vod_status", 1).
-		OrderDesc("vod_time").
-		Limit(limit).
-		All()
-
 	var list []interface{}
-	if err == nil {
+	collect := func(table string) {
+		records, err := db.Model(cfg.Database.Prefix+table).
+			Fields(fields).
+			Where("vod_level", 9).
+			Where("vod_status", 1).
+			OrderDesc("vod_time").
+			Limit(limit).
+			All()
+		if err != nil {
+			return
+		}
 		for _, record := range records {
 			picture := record["vod_pic_slide"].String()
 			if picture == "" {
@@ -1108,6 +1116,10 @@ func (c *AppApiController) GetBanners(r *ghttp.Request) {
 				"image_url": picture,
 			})
 		}
+	}
+	collect("vod")
+	if len(list) == 0 {
+		collect("drama")
 	}
 	if list == nil {
 		list = []interface{}{}
