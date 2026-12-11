@@ -1039,6 +1039,12 @@ func (c *AppApiController) GetBanners(r *ghttp.Request) {
 			if picture == "" {
 				picture = record["vod_pic"].String()
 			}
+			if picture == "" {
+				picture = record["vod_pic_thumb"].String()
+			}
+			if picture == "" {
+				picture = record["vod_pic_screenshot"].String()
+			}
 			list = append(list, g.Map{
 				"vod_id":    record["vod_id"],
 				"vod_name":  record["vod_name"],
@@ -2511,7 +2517,7 @@ func appRecordUserDevice(db gdb.DB, prefix string, userID int, token string, r *
 	}
 	now := time.Now().Unix()
 	hash := appTokenHash(token)
-	_, _ = db.Model(prefix+"user_device").Data(g.Map{
+	_, _ = db.Model(prefix + "user_device").Data(g.Map{
 		"user_id":          userID,
 		"token_hash":       hash,
 		"device_name":      deviceName,
@@ -5057,10 +5063,16 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 			conds := map[string]string{"m3u8": ".m3u8", "mp4": ".mp4", "flv": ".flv"}
 			if raw := strings.TrimSpace(gconv.String(pcfg["conditions"])); raw != "" {
 				var m map[string]interface{}
-				if err := json.Unmarshal([]byte(raw), &m); err == nil { for k,v := range m { conds[k]=gconv.String(v) } }
+				if err := json.Unmarshal([]byte(raw), &m); err == nil {
+					for k, v := range m {
+						conds[k] = gconv.String(v)
+					}
+				}
 			}
 			exclude := strings.TrimSpace(gconv.String(pcfg["exclude_content"]))
-			if exclude == "" { exclude = strings.TrimSpace(gconv.String(pcfg["exclude"])) }
+			if exclude == "" {
+				exclude = strings.TrimSpace(gconv.String(pcfg["exclude"]))
+			}
 			sniffURL := originalURL
 			if ext := resolveExternalJiexiURL(playerCode, gconv.Int(r.Get("mid").String())); ext != "" {
 				sniffURL = joinParseURL(ext, originalURL)
@@ -5249,13 +5261,25 @@ func parseJiexiBody(b []byte) (string, string, error) {
 		if (urlVal != "" || contentVal != "") && (okCode || !hasJSONKey(out, "code")) {
 			// 酷秒嗅探模式：Type=1 返回嗅探页URL+规则，尝试服务端嗅探提取真实媒体地址
 			typeVal := gconv.Int(out["Type"])
-			if typeVal == 0 { typeVal = gconv.Int(out["type"]) }
+			if typeVal == 0 {
+				typeVal = gconv.Int(out["type"])
+			}
 			if typeVal == 1 && urlVal != "" && !looksLikeMediaURL(urlVal) {
 				conds := map[string]string{}
-				if cobj, ok := out["Conditions"].(map[string]interface{}); ok { for k,v := range cobj { conds[k]=gconv.String(v) } }
-				if cobj, ok := out["conditions"].(map[string]interface{}); ok { for k,v := range cobj { conds[k]=gconv.String(v) } }
+				if cobj, ok := out["Conditions"].(map[string]interface{}); ok {
+					for k, v := range cobj {
+						conds[k] = gconv.String(v)
+					}
+				}
+				if cobj, ok := out["conditions"].(map[string]interface{}); ok {
+					for k, v := range cobj {
+						conds[k] = gconv.String(v)
+					}
+				}
 				exclude := gconv.String(out["Exclude_content"])
-				if m := serverSideSniff(urlVal, conds, exclude); m != "" { return m, "", nil }
+				if m := serverSideSniff(urlVal, conds, exclude); m != "" {
+					return m, "", nil
+				}
 				return "", "", fmt.Errorf("sniff mode: no media found from sniff url")
 			}
 			return urlVal, contentVal, nil
@@ -5410,7 +5434,9 @@ func resolveExternalJiexiURL(playerCode string, mid int) string {
 
 func resolvePlayerConfig(playerCode string, mid int) map[string]interface{} {
 	cfgData := loadMaccmsConfig()
-	if cfgData == nil { return nil }
+	if cfgData == nil {
+		return nil
+	}
 	code := strings.TrimSpace(playerCode)
 	groups := []string{"vodplayer", "artsource", "mangasource", "vodserver", "dramaplayer"}
 	if mid == 13 {
@@ -5418,19 +5444,31 @@ func resolvePlayerConfig(playerCode string, mid int) map[string]interface{} {
 	}
 	for _, group := range groups {
 		items, ok := cfgData[group].(map[string]interface{})
-		if !ok { continue }
+		if !ok {
+			continue
+		}
 		var v interface{}
 		has := false
 		if code != "" {
 			v, has = items[code]
 			if !has {
 				lc := strings.ToLower(code)
-				for k, vv := range items { if strings.ToLower(k) == lc { v = vv; has = true; break } }
+				for k, vv := range items {
+					if strings.ToLower(k) == lc {
+						v = vv
+						has = true
+						break
+					}
+				}
 			}
 		}
-		if !has { continue }
+		if !has {
+			continue
+		}
 		m, ok2 := v.(map[string]interface{})
-		if ok2 { return m }
+		if ok2 {
+			return m
+		}
 	}
 	return nil
 }
@@ -5674,11 +5712,11 @@ func resolveCycaniSectionURL(sectionID string) (string, error) {
 // ModuleConfig GET /v1/module_config returns APP module visibility switches.
 func (c *AppApiController) ModuleConfig(r *ghttp.Request) {
 	modules := g.Map{
-		"vod":           appModuleEnabled("system_vod_status"),
-		"drama":         appModuleEnabled("system_drama_status"),
-		"live":          appModuleEnabled("system_live_status"),
-		"novel":         appModuleEnabled("system_novel_status"),
-		"manga":         appModuleEnabled("system_manga_status"),
+		"vod":            appModuleEnabled("system_vod_status"),
+		"drama":          appModuleEnabled("system_drama_status"),
+		"live":           appModuleEnabled("system_live_status"),
+		"novel":          appModuleEnabled("system_novel_status"),
+		"manga":          appModuleEnabled("system_manga_status"),
 		"watch_together": appModuleEnabled("system_watch_together_status"),
 	}
 	c.writeAppJSON(r, 1, "success", g.Map{"modules": modules, "data": modules})
@@ -5775,7 +5813,6 @@ func appVersionParts(value string) []int {
 	return parts
 }
 
-
 // CustomMenus GET /v1/custom_menus
 func (c *AppApiController) CustomMenus(r *ghttp.Request) {
 	db, err := service.GetDB()
@@ -5784,7 +5821,7 @@ func (c *AppApiController) CustomMenus(r *ghttp.Request) {
 		return
 	}
 	prefix := config.GetInstance().Database.Prefix
-	records, err := db.Model(prefix + "idsapp_custom_menu").Where("status", 1).OrderAsc("sort").OrderAsc("id").All()
+	records, err := db.Model(prefix+"idsapp_custom_menu").Where("status", 1).OrderAsc("sort").OrderAsc("id").All()
 	if err != nil {
 		c.writeAppJSON(r, 1, "ok", []interface{}{})
 		return
