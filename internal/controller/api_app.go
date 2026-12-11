@@ -1829,27 +1829,117 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 
 	var list []interface{}
 	if err == nil {
+		topIDs := make([]int, 0, len(records))
 		for _, record := range records {
+			topIDs = append(topIDs, gconv.Int(record["comment_id"]))
+		}
+		// 头像映射
+		avatarMap := map[int]string{}
+		userIDs := make([]int, 0, len(records))
+		for _, record := range records {
+			uid := gconv.Int(record["user_id"])
+			if uid > 0 {
+				userIDs = append(userIDs, uid)
+			}
+		}
+		// 回复
+		replyMap := map[int][]g.Map{}
+		if len(topIDs) > 0 {
+			replyRows, _ := db.Model(tableName).
+				Fields("comment_id", "comment_pid", "user_id", "comment_name", "comment_content", "comment_time", "comment_up").
+				Where("comment_rid", vodID).
+				Where("comment_mid", mid).
+				WhereIn("comment_pid", topIDs).
+				Where("comment_status", 1).
+				OrderAsc("comment_time").
+				All()
+			for _, rr := range replyRows {
+				uid := gconv.Int(rr["user_id"])
+				if uid > 0 {
+					userIDs = append(userIDs, uid)
+				}
+			}
+			// 获取用户头像
+			if len(userIDs) > 0 {
+				uniq := make([]int, 0, len(userIDs))
+				seen := map[int]bool{}
+				for _, id := range userIDs {
+					if id > 0 && !seen[id] {
+						seen[id] = true
+						uniq = append(uniq, id)
+					}
+				}
+				userRows, _ := db.Model(cfg.Database.Prefix+"user").
+					Fields("user_id", "user_portrait").
+					WhereIn("user_id", uniq).
+					All()
+				for _, ur := range userRows {
+					avatarMap[gconv.Int(ur["user_id"])] = gconv.String(ur["user_portrait"])
+				}
+			}
+			for _, rr := range replyRows {
+				pid := gconv.Int(rr["comment_pid"])
+				uid := gconv.Int(rr["user_id"])
+				replyMap[pid] = append(replyMap[pid], g.Map{
+					"comment_id":      rr["comment_id"],
+					"comment_pid":     pid,
+					"user_id":         uid,
+					"comment_name":    rr["comment_name"],
+					"comment_content": rr["comment_content"],
+					"comment_time":    gconv.Int64(rr["comment_time"]),
+					"comment_up":      gconv.Int(rr["comment_up"]),
+					"user_portrait":   avatarMap[uid],
+				})
+			}
+		} else if len(userIDs) > 0 {
+			uniq := make([]int, 0, len(userIDs))
+			seen := map[int]bool{}
+			for _, id := range userIDs {
+				if id > 0 && !seen[id] {
+					seen[id] = true
+					uniq = append(uniq, id)
+				}
+			}
+			userRows, _ := db.Model(cfg.Database.Prefix+"user").
+				Fields("user_id", "user_portrait").
+				WhereIn("user_id", uniq).
+				All()
+			for _, ur := range userRows {
+				avatarMap[gconv.Int(ur["user_id"])] = gconv.String(ur["user_portrait"])
+			}
+		}
+
+		for _, record := range records {
+			cid := gconv.Int(record["comment_id"])
+			uid := gconv.Int(record["user_id"])
+			replies := replyMap[cid]
+			if replies == nil {
+				replies = []g.Map{}
+			}
+			replyAny := make([]interface{}, 0, len(replies))
+			for _, rp := range replies {
+				replyAny = append(replyAny, rp)
+			}
 			list = append(list, g.Map{
 				"comment_id":              record["comment_id"],
 				"comment_mid":             mid,
 				"comment_rid":             vodID,
 				"comment_pid":             gconv.Int(record["comment_pid"]),
-				"user_id":                 gconv.Int(record["user_id"]),
+				"user_id":                 uid,
 				"comment_status":          1,
 				"comment_name":            record["comment_name"],
 				"comment_time":            gconv.Int64(record["comment_time"]),
 				"comment_content":         record["comment_content"],
 				"comment_up":              gconv.Int(record["comment_up"]),
 				"comment_down":            gconv.Int(record["comment_down"]),
-				"comment_reply":           gconv.Int(record["comment_reply"]),
+				"comment_reply":           len(replyAny),
 				"comment_score":           gconv.Int(record["comment_score"]),
 				"comment_danmaku_episode": record["comment_danmaku_episode"].Int(),
 				"comment_danmaku_time":    record["comment_danmaku_time"].Float64(),
 				"comment_danmaku_mode":    record["comment_danmaku_mode"].Int(),
 				"comment_danmaku_color":   record["comment_danmaku_color"].String(),
-				"user_portrait":           "",
-				"replies":                 []interface{}{},
+				"user_portrait":           avatarMap[uid],
+				"replies":                 replyAny,
 			})
 		}
 	}
