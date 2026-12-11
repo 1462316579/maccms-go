@@ -1127,12 +1127,16 @@ func (c *AppApiController) SearchHot(r *ghttp.Request) {
 			}
 		}
 	}
+	app := gconv.Map(cfg["app"])
 	// DB优先，文件兜底
 	raw := ""
 	if v, ok, _ := service.GetConfigValue(r.Context(), key); ok {
 		raw = v
 	} else {
 		raw = strings.TrimSpace(gconv.String(site[key]))
+		if raw == "" {
+			raw = strings.TrimSpace(gconv.String(app[key]))
+		}
 	}
 	// 兼容旧单字段
 	if raw == "" && key != "search_hot" {
@@ -1140,6 +1144,9 @@ func (c *AppApiController) SearchHot(r *ghttp.Request) {
 			raw = v
 		} else if raw == "" {
 			raw = strings.TrimSpace(gconv.String(site["search_hot"]))
+			if raw == "" {
+				raw = strings.TrimSpace(gconv.String(app["search_hot"]))
+			}
 		}
 	}
 	parts := make([]string, 0)

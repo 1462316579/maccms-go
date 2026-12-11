@@ -555,11 +555,15 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			siteMap["site_url"] = strings.TrimSpace(v)
 		}
 		siteMap["admin_path"] = validatedAdminPath
-		// 热搜配置（允许新增/清空）
+		// 热搜配置（允许新增/清空，兼容 site/app 两种字段名）
 		for _, k := range []string{"search_hot_vod", "search_hot_drama", "search_hot_novel", "search_hot_comic"} {
 			if v := r.Get("site[" + k + "]"); v != nil && !v.IsNil() {
 				siteMap[k] = strings.TrimSpace(v.String())
 			} else if v := r.Get("site." + k); v != nil && !v.IsNil() {
+				siteMap[k] = strings.TrimSpace(v.String())
+			} else if v := r.Get("app[" + k + "]"); v != nil && !v.IsNil() {
+				siteMap[k] = strings.TrimSpace(v.String())
+			} else if v := r.Get("app." + k); v != nil && !v.IsNil() {
 				siteMap[k] = strings.TrimSpace(v.String())
 			}
 		}
