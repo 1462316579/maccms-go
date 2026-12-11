@@ -888,10 +888,31 @@
                     </div>
 
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{:lang('admin/system/config/search_hot')}：</label>
+                        <label class="layui-form-label">影视热搜：</label>
                         <div class="layui-input-block">
-                            <input type="text" name="app[search_hot]" placeholder="{:lang('multi_separate_tip')}"
-                                value="{$config['app']['search_hot']}" class="layui-input" form="form_config_main">
+                            <input type="text" name="site[search_hot_vod]" placeholder="多个用逗号分隔（可填名称或ID）"
+                                value="{$config['site']['search_hot_vod']|default=$config['site']['search_hot']}" class="layui-input" form="form_config_main">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">短剧热搜：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site[search_hot_drama]" placeholder="多个用逗号分隔（可填名称或ID）"
+                                value="{$config['site']['search_hot_drama']}" class="layui-input" form="form_config_main">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">小说热搜：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site[search_hot_novel]" placeholder="多个用逗号分隔（可填名称或ID）"
+                                value="{$config['site']['search_hot_novel']}" class="layui-input" form="form_config_main">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">漫画热搜：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="site[search_hot_comic]" placeholder="多个用逗号分隔（可填名称或ID）"
+                                value="{$config['site']['search_hot_comic']}" class="layui-input" form="form_config_main">
                         </div>
                     </div>
 

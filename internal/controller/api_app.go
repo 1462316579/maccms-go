@@ -1098,21 +1098,181 @@ func (c *AppApiController) GetHotvedios(r *ghttp.Request) {
 	c.writeAppListData(r, list)
 }
 
-// SearchHot GET /v1/search_hot
+// SearchHot GET /v1/search_hot?mid=1
+// 返回热搜内容项（含图片和名称），用于前端搜索页展示。
 func (c *AppApiController) SearchHot(r *ghttp.Request) {
+	mid := r.Get("mid").Int()
+	if mid <= 0 {
+		mid = 1
+	}
 	cfg := loadMaccmsConfig()
 	site := gconv.Map(cfg["site"])
-	raw := strings.TrimSpace(gconv.String(site["search_hot"]))
-	words := make([]string, 0)
+
+	// 配置键：影视/短剧/小说/漫画
+	key := "search_hot"
+	switch mid {
+	case 13:
+		key = "search_hot_drama"
+	case 2:
+		key = "search_hot_novel"
+	case 12:
+		key = "search_hot_comic"
+	default:
+		// 兼容：优先 search_hot_vod，其次旧 search_hot
+		key = "search_hot_vod"
+		if strings.TrimSpace(gconv.String(site[key])) == "" {
+			key = "search_hot"
+		}
+	}
+	raw := strings.TrimSpace(gconv.String(site[key]))
+	parts := make([]string, 0)
 	for _, part := range strings.FieldsFunc(raw, func(ch rune) bool {
-		return ch == ',' || ch == '，' || ch == '\n' || ch == '\r' || ch == '|' || ch == ' ' || ch == '\t'
+		return ch == ',' || ch == '，' || ch == '\n' || ch == '\r' || ch == '|'
 	}) {
 		p := strings.TrimSpace(part)
 		if p != "" {
-			words = append(words, p)
+			parts = append(parts, p)
 		}
 	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": words})
+	if len(parts) == 0 {
+		c.writeAppListData(r, []interface{}{})
+		return
+	}
+
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		// 降级返回纯文本
+		words := make([]interface{}, 0, len(parts))
+		for _, p := range parts {
+			words = append(words, g.Map{"name": p, "title": p})
+		}
+		c.writeAppListData(r, words)
+		return
+	}
+	prefix := config.GetInstance().Database.Prefix
+
+	// 数字ID列表
+	ids := make([]int, 0, len(parts))
+	names := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if n, err2 := strconv.Atoi(p); err2 == nil && n > 0 {
+			ids = append(ids, n)
+		} else {
+			names = append(names, p)
+		}
+	}
+
+	type item struct {
+		id   int
+		name string
+		pic  string
+	}
+	out := make([]interface{}, 0, len(parts))
+
+	appendVod := func(records gdb.Result) {
+		for _, rec := range records {
+			out = append(out, g.Map{
+				"vod_id":   gconv.Int(rec["vod_id"]),
+				"vod_name": rec["vod_name"].String(),
+				"vod_pic":  rec["vod_pic"].String(),
+				"type_id":  gconv.Int(rec["type_id"]),
+			})
+		}
+	}
+	appendArt := func(records gdb.Result) {
+		for _, rec := range records {
+			out = append(out, g.Map{
+				"art_id":   gconv.Int(rec["art_id"]),
+				"art_name": rec["art_name"].String(),
+				"art_pic":  rec["art_pic"].String(),
+				"type_id":  gconv.Int(rec["type_id"]),
+			})
+		}
+	}
+	appendManga := func(records gdb.Result) {
+		for _, rec := range records {
+			out = append(out, g.Map{
+				"manga_id":   gconv.Int(rec["manga_id"]),
+				"manga_name": rec["manga_name"].String(),
+				"manga_pic":  rec["manga_pic"].String(),
+				"type_id":    gconv.Int(rec["type_id"]),
+			})
+		}
+	}
+
+	switch mid {
+	case 2: // 小说
+		m := db.Model(prefix+"art").Fields("art_id,art_name,art_pic,type_id").Where("art_status", 1)
+		if len(ids) > 0 {
+			recs, _ := m.Clone().WhereIn("art_id", ids).Limit(len(ids)).All()
+			appendArt(recs)
+		}
+		for _, name := range names {
+			recs, _ := m.Clone().WhereLike("art_name", "%"+name+"%").Limit(1).All()
+			if len(recs) == 0 {
+				out = append(out, g.Map{"art_name": name, "name": name})
+			} else {
+				appendArt(recs)
+			}
+		}
+	case 12: // 漫画
+		m := db.Model(prefix+"manga").Fields("manga_id,manga_name,manga_pic,type_id").Where("manga_status", 1)
+		if len(ids) > 0 {
+			recs, _ := m.Clone().WhereIn("manga_id", ids).Limit(len(ids)).All()
+			appendManga(recs)
+		}
+		for _, name := range names {
+			recs, _ := m.Clone().WhereLike("manga_name", "%"+name+"%").Limit(1).All()
+			if len(recs) == 0 {
+				out = append(out, g.Map{"manga_name": name, "name": name})
+			} else {
+				appendManga(recs)
+			}
+		}
+	default: // 影视/短剧
+		m := db.Model(prefix+"vod").Fields("vod_id,vod_name,vod_pic,type_id").Where("vod_status", 1)
+		if mid == 13 {
+			m = m.Where("type_id_1", 13)
+		}
+		if len(ids) > 0 {
+			recs, _ := m.Clone().WhereIn("vod_id", ids).Limit(len(ids)).All()
+			appendVod(recs)
+		}
+		for _, name := range names {
+			q := m.Clone().WhereLike("vod_name", "%"+name+"%")
+			recs, _ := q.Limit(1).All()
+			if len(recs) == 0 {
+				out = append(out, g.Map{"vod_name": name, "name": name})
+			} else {
+				appendVod(recs)
+			}
+		}
+	}
+
+	// 兼容旧客户端：data 为字符串数组；新客户端使用 list（对象含图+名）
+	namesOut := make([]string, 0, len(out))
+	for _, it := range out {
+		m := gconv.Map(it)
+		name := strings.TrimSpace(gconv.String(m["vod_name"]))
+		if name == "" {
+			name = strings.TrimSpace(gconv.String(m["art_name"]))
+		}
+		if name == "" {
+			name = strings.TrimSpace(gconv.String(m["manga_name"]))
+		}
+		if name == "" {
+			name = strings.TrimSpace(gconv.String(m["name"]))
+		}
+		if name != "" {
+			namesOut = append(namesOut, name)
+		}
+	}
+	r.Response.WriteJson(g.Map{
+		"code": 1,
+		"msg":  "success",
+		"data": namesOut,
+		"list": out,
+	})
 }
 
 // Search GET /v1/search?keyword=X
