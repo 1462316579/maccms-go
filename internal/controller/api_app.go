@@ -1009,6 +1009,63 @@ func vodToAppItem(record g.Map) g.Map {
 
 // ==================== API Endpoints ====================
 
+// GetBootstrap GET /v1/bootstrap
+// 聚合首屏小数据，减少多请求卡顿（仅返回轻量字段）。
+func (c *AppApiController) GetBootstrap(r *ghttp.Request) {
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 1, "success", g.Map{"categories": []interface{}{}, "banners": []interface{}{}, "notice": ""})
+		return
+	}
+	cfg := config.GetInstance()
+	mid := r.Get("mid").Int()
+
+	// categories
+	categories := []interface{}{}
+	typeModel := db.Model(cfg.Database.Prefix+"type").Where("type_status", 1).OrderAsc("type_sort")
+	if mid > 0 {
+		typeModel = typeModel.Where("type_mid", mid)
+	}
+	typeRecords, _ := typeModel.All()
+	for _, rec := range typeRecords {
+		categories = append(categories, g.Map{
+			"type_id": rec["type_id"], "type_name": rec["type_name"], "type_en": rec["type_en"],
+			"type_pid": rec["type_pid"], "type_mid": rec["type_mid"],
+		})
+	}
+
+	// banners (level 9)
+	banners := []interface{}{}
+	bannerRecords, _ := db.Model(cfg.Database.Prefix+"vod").Fields("vod_id,vod_name,vod_pic,vod_pic_slide").
+		Where("vod_level", 9).Where("vod_status", 1).OrderDesc("vod_time").Limit(8).All()
+	for _, record := range bannerRecords {
+		picture := record["vod_pic_slide"].String()
+		if picture == "" {
+			picture = record["vod_pic"].String()
+		}
+		banners = append(banners, g.Map{"vod_id": record["vod_id"], "vod_name": record["vod_name"], "image_url": picture})
+	}
+	if banners == nil {
+		banners = []interface{}{}
+	}
+
+	// notice (latest)
+	notice := ""
+	noticeRec, _ := db.Model(cfg.Database.Prefix+"art").Where("art_status", 1).Where("type_id", 0).OrderDesc("art_time").Fields("art_name,art_blurb").One()
+	if !noticeRec.IsEmpty() {
+		notice = strings.TrimSpace(noticeRec["art_name"].String())
+		if notice == "" {
+			notice = strings.TrimSpace(noticeRec["art_blurb"].String())
+		}
+	}
+
+	c.writeAppJSON(r, 1, "success", g.Map{
+		"categories": categories,
+		"banners":    banners,
+		"notice":     notice,
+	})
+}
+
 // GetBanners GET /v1/banners
 func (c *AppApiController) GetBanners(r *ghttp.Request) {
 	db, err := service.GetDB()

@@ -2223,6 +2223,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 
 				// Banner & home
 				group.ALL("/v1/banners", appApi.GetBanners)
+				group.ALL("/v1/bootstrap", appApi.GetBootstrap)
 				group.ALL("/v1/advert/config", appApi.GetAdvertConfig)
 				group.ALL("/v1/advert/reward_callback", appApi.AdvertRewardCallback)
 				group.ALL("/v1/hotvedios", appApi.GetHotvedios)
