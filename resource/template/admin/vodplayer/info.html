@@ -40,11 +40,12 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "status_parse"}}：</label>
+                        <label class="layui-form-label">解析状态：</label>
                         <div class="layui-input-block">
-                            <input name="ps" type="radio" value="0" title="{{lang "disable"}}" {{if ne (index .info "ps") "1"}}checked {{end}}>
-                            <input name="ps" type="radio" value="1" title="{{lang "enable"}}" {{if eq (index .info "ps") "1"}}checked {{end}}>
+                            <input name="ps" type="radio" value="0" title="直连" {{if ne (index .info "ps") "1"}}checked {{end}}>
+                            <input name="ps" type="radio" value="1" title="json解析" {{if eq (index .info "ps") "1"}}checked {{end}}>
                         </div>
+                        <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">直连=直接播放地址；json解析=调用解析接口获取播放地址</div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">解析模式：</label>
