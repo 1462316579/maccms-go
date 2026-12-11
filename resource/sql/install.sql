@@ -2851,3 +2851,10 @@ INSERT INTO `{prefix}art_type` VALUES ('26', '动画', 'cat26', '26', '2', '0', 
 INSERT INTO `{prefix}art_type` VALUES ('27', '战争', 'cat27', '27', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":""}','','','');
 INSERT INTO `{prefix}art_type` VALUES ('28', '灾难', 'cat28', '28', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":""}','','','');
 INSERT INTO `{prefix}drama_type` VALUES ('1', '剧集', 'juji', '1', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"}','','','');
+
+DROP TABLE IF EXISTS `{prefix}config`;
+CREATE TABLE `{prefix}config` (
+  `config_name` varchar(64) NOT NULL DEFAULT '' COMMENT '配置键',
+  `config_value` text COMMENT '配置值',
+  PRIMARY KEY (`config_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统键值配置表';

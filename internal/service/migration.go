@@ -43,7 +43,6 @@ var dramaCategoriesV2Legacy = []struct {
 	{Name: "AI剧", En: "aiju", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
 }
 
-
 // legacyDramaSeedEn values were inserted by the first version of
 // migrateDramaCategories. migrateDramaCategoriesV2 converts/removes them.
 var legacyDramaSeedEn = []string{
@@ -174,6 +173,12 @@ var migrations = []Migration{
 		Name: "prefix_idsapp_tables",
 		Up:   migratePrefixIdsappTables,
 	},
+
+	{
+		ID:   "20261211_000034",
+		Name: "create_config_kv_table",
+		Up:   migrateConfigKVTable,
+	},
 	{
 		ID:   "20261204_000021",
 		Name: "create_user_device_table",
@@ -272,6 +277,16 @@ func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string)
 		WHERE NOT EXISTS (SELECT 1 FROM %s d WHERE d.vod_id = v.vod_id)`,
 		quoteIdentifier(dramaTable), columns, strings.Join(selects, ", "),
 		quoteIdentifier(prefix+"vod"), quoteIdentifier(typeTable), typeWhere, quoteIdentifier(dramaTable)))
+	return err
+}
+
+func migrateConfigKVTable(ctx context.Context, db gdb.DB, prefix string) error {
+	_, err := db.Exec(ctx, fmt.Sprintf(`
+CREATE TABLE IF NOT EXISTS %sconfig (
+  config_name varchar(64) NOT NULL DEFAULT '' COMMENT '配置键',
+  config_value text COMMENT '配置值',
+  PRIMARY KEY (config_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统键值配置表'`, prefix))
 	return err
 }
 

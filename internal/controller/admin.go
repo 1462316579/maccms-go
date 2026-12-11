@@ -563,6 +563,10 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 				siteMap[k] = strings.TrimSpace(v.String())
 			}
 		}
+		// 同步写入数据库（go版本采用DB存储）
+		for _, k := range []string{"search_hot_vod", "search_hot_drama", "search_hot_novel", "search_hot_comic"} {
+			_ = service.SetConfigValue(r.Context(), k, gconv.String(siteMap[k]))
+		}
 		cfgData["site"] = siteMap
 
 		appMap, _ := cfgData["app"].(map[string]interface{})
@@ -731,6 +735,15 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 	cfgData := loadMaccmsConfig()
 	if cfgData == nil {
 		cfgData = g.Map{}
+	}
+	// DB 热搜配置覆盖（DB优先）
+	if siteSection, _ := cfgData["site"].(map[string]interface{}); siteSection != nil {
+		for _, k := range []string{"search_hot_vod", "search_hot_drama", "search_hot_novel", "search_hot_comic"} {
+			if v, ok, _ := service.GetConfigValue(r.Context(), k); ok {
+				siteSection[k] = v
+			}
+		}
+		cfgData["site"] = siteSection
 	}
 
 	// config.html 模板使用大写键 App.Domain / AppName / Version，

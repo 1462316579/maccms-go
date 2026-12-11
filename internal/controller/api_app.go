@@ -1121,10 +1121,27 @@ func (c *AppApiController) SearchHot(r *ghttp.Request) {
 		// 兼容：优先 search_hot_vod，其次旧 search_hot
 		key = "search_hot_vod"
 		if strings.TrimSpace(gconv.String(site[key])) == "" {
-			key = "search_hot"
+			// 也检查DB
+			if v, ok, _ := service.GetConfigValue(r.Context(), "search_hot_vod"); !ok || v == "" {
+				key = "search_hot"
+			}
 		}
 	}
-	raw := strings.TrimSpace(gconv.String(site[key]))
+	// DB优先，文件兜底
+	raw := ""
+	if v, ok, _ := service.GetConfigValue(r.Context(), key); ok {
+		raw = v
+	} else {
+		raw = strings.TrimSpace(gconv.String(site[key]))
+	}
+	// 兼容旧单字段
+	if raw == "" && key != "search_hot" {
+		if v, ok, _ := service.GetConfigValue(r.Context(), "search_hot"); ok && v != "" {
+			raw = v
+		} else if raw == "" {
+			raw = strings.TrimSpace(gconv.String(site["search_hot"]))
+		}
+	}
 	parts := make([]string, 0)
 	for _, part := range strings.FieldsFunc(raw, func(ch rune) bool {
 		return ch == ',' || ch == '，' || ch == '\n' || ch == '\r' || ch == '|'
