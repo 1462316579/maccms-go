@@ -36,7 +36,7 @@
                 </td>
                 <td>{{index $vo "runtime_text"}}</td>
                 <td>
-                    <a class="layui-badge-rim" style="height: 32px;line-height: 32px;padding: 0 15px;" target="_blank" href="/api.php/timming/index.html?enforce=1&name={{index $vo "name"}}" title="{{lang "test"}}">{{lang "test"}}</a>
+                    <a class="layui-badge-rim" style="height: 32px;line-height: 32px;padding: 0 15px;" target="_blank" href="{{.timming_api}}?enforce=1&name={{index $vo "name"}}" title="{{lang "test"}}">{{lang "test"}}</a>
                     <a class="layui-badge-rim j-iframe" data-href="{{url "info"}}?id={{index $vo "name"}}" href="javascript:;" title="{{lang "edit"}}">{{lang "edit"}}</a>
                     <a class="layui-badge-rim j-tr-del" data-href="{{url "del"}}?ids={{index $vo "name"}}" href="javascript:;" title="{{lang "del"}}">{{lang "del"}}</a>
                 </td>
