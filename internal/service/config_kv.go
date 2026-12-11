@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"maccms-go/internal/config"
@@ -51,4 +52,26 @@ func SetConfigValue(ctx context.Context, name, value string) error {
 		"config_value": value,
 	}).Insert()
 	return err
+}
+
+// GetConfigJSON reads a JSON object from mac_config.
+func GetConfigJSON(ctx context.Context, name string) (map[string]interface{}, bool) {
+	raw, ok, err := GetConfigValue(ctx, name)
+	if err != nil || !ok || strings.TrimSpace(raw) == "" {
+		return nil, false
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		return nil, false
+	}
+	return m, true
+}
+
+// SetConfigJSON writes a JSON object to mac_config.
+func SetConfigJSON(ctx context.Context, name string, value map[string]interface{}) error {
+	b, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return SetConfigValue(ctx, name, string(b))
 }

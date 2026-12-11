@@ -731,6 +731,12 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 		}
 		_ = config.GetInstance().UpdateCacheSettings("redis", cacheTime, cacheFlag, gconv.String(appMap["cache_core"]), gconv.String(appMap["cache_page"]), cacheTimePage)
 
+		// DB持久化（站点/预留参数等配置）
+		_ = service.SetConfigJSON(r.Context(), "cfg_site", siteMap)
+		if appMapFinal, ok := cfgData["app"].(map[string]interface{}); ok {
+			_ = service.SetConfigJSON(r.Context(), "cfg_app", appMapFinal)
+		}
+
 		if err := saveMaccmsConfig(cfgData); err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 			return
@@ -763,14 +769,27 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 	if cfgData == nil {
 		cfgData = g.Map{}
 	}
-	// DB 热搜配置覆盖（DB优先）
+	// DB 配置覆盖（DB优先）
 	if siteSection, _ := cfgData["site"].(map[string]interface{}); siteSection != nil {
+		if dbSite, ok := service.GetConfigJSON(r.Context(), "cfg_site"); ok {
+			for k, v := range dbSite {
+				siteSection[k] = v
+			}
+		}
 		for _, k := range []string{"search_hot_vod", "search_hot_drama", "search_hot_novel", "search_hot_comic"} {
 			if v, ok, _ := service.GetConfigValue(r.Context(), k); ok {
 				siteSection[k] = v
 			}
 		}
 		cfgData["site"] = siteSection
+	}
+	if appSection0, _ := cfgData["app"].(map[string]interface{}); appSection0 != nil {
+		if dbApp, ok := service.GetConfigJSON(r.Context(), "cfg_app"); ok {
+			for k, v := range dbApp {
+				appSection0[k] = v
+			}
+		}
+		cfgData["app"] = appSection0
 	}
 
 	// config.html 模板使用大写键 App.Domain / AppName / Version，
