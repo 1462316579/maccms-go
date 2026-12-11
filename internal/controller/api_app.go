@@ -5032,7 +5032,7 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	}
 	originalURL := urlStr
 	mode := strings.TrimSpace(strings.ToLower(r.Get("mode").String()))
-	pcfg := resolvePlayerConfig(playerCode)
+	pcfg := resolvePlayerConfig(playerCode, gconv.Int(r.Get("mid").String()))
 	sniffConfigured := false
 	if pcfg != nil {
 		t := strings.ToLower(strings.TrimSpace(gconv.String(pcfg["type"])))
@@ -5062,7 +5062,7 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 			exclude := strings.TrimSpace(gconv.String(pcfg["exclude_content"]))
 			if exclude == "" { exclude = strings.TrimSpace(gconv.String(pcfg["exclude"])) }
 			sniffURL := originalURL
-			if ext := resolveExternalJiexiURL(playerCode); ext != "" {
+			if ext := resolveExternalJiexiURL(playerCode, gconv.Int(r.Get("mid").String())); ext != "" {
 				sniffURL = joinParseURL(ext, originalURL)
 			}
 			r.Response.WriteJson(g.Map{"code": 200, "msg": "sniff", "url": sniffURL, "Type": 1, "Conditions": conds, "Exclude_content": exclude})
@@ -5095,7 +5095,7 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 	}
 	// Proxy to external jiexi.php when configured for video players/sources.
-	if external := resolveExternalJiexiURL(playerCode); external != "" {
+	if external := resolveExternalJiexiURL(playerCode, gconv.Int(r.Get("mid").String())); external != "" {
 		if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
 			writeResp(200, "解析成功", resolved, content)
 			return
@@ -5105,7 +5105,7 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	}
 	// fallback: wildcard jiexi config
 	if playerCode != "*" {
-		if external := resolveExternalJiexiURL("*"); external != "" {
+		if external := resolveExternalJiexiURL("*", gconv.Int(r.Get("mid").String())); external != "" {
 			if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
 				writeResp(200, "解析成功", resolved, content)
 				return
@@ -5343,7 +5343,7 @@ func looksLikeMediaURL(s string) bool {
 // resolveExternalJiexiURL looks up a parse/jiexi URL from user-configured player/source codes.
 // It supports all user-added codes (not hardcoded): vodplayer, artsource (novel), mangasource, vodserver.
 // Priority: exact code in each group > vodplayer wildcard "*".
-func resolveExternalJiexiURL(playerCode string) string {
+func resolveExternalJiexiURL(playerCode string, mid int) string {
 	cfgData := loadMaccmsConfig()
 	if cfgData == nil {
 		return ""
@@ -5384,25 +5384,38 @@ func resolveExternalJiexiURL(playerCode string) string {
 		return ""
 	}
 	code := strings.TrimSpace(playerCode)
+	groups := []string{"vodplayer", "artsource", "mangasource", "vodserver", "dramaplayer"}
+	if mid == 13 {
+		groups = []string{"dramaplayer", "vodplayer", "artsource", "mangasource", "vodserver"}
+	}
 	if code != "" {
-		for _, group := range []string{"vodplayer", "artsource", "mangasource", "vodserver"} {
+		for _, group := range groups {
 			if u := lookupIn(group, code); u != "" {
 				return u
 			}
 		}
 	}
-	// Wildcard fallback (vodplayer only) for legacy configs.
-	if u := lookupIn("vodplayer", "*"); u != "" {
-		return u
+	// Wildcard fallback.
+	wildGroups := []string{"vodplayer", "dramaplayer"}
+	if mid == 13 {
+		wildGroups = []string{"dramaplayer", "vodplayer"}
+	}
+	for _, g := range wildGroups {
+		if u := lookupIn(g, "*"); u != "" {
+			return u
+		}
 	}
 	return ""
 }
 
-func resolvePlayerConfig(playerCode string) map[string]interface{} {
+func resolvePlayerConfig(playerCode string, mid int) map[string]interface{} {
 	cfgData := loadMaccmsConfig()
 	if cfgData == nil { return nil }
 	code := strings.TrimSpace(playerCode)
-	groups := []string{"vodplayer", "artsource", "mangasource", "vodserver"}
+	groups := []string{"vodplayer", "artsource", "mangasource", "vodserver", "dramaplayer"}
+	if mid == 13 {
+		groups = []string{"dramaplayer", "vodplayer", "artsource", "mangasource", "vodserver"}
+	}
 	for _, group := range groups {
 		items, ok := cfgData[group].(map[string]interface{})
 		if !ok { continue }
