@@ -233,12 +233,6 @@
                                 placeholder="{:lang('admin/system/config/cache_port_tip')}"
                                 value="{$config['app']['cache_port']}" class="layui-input" form="form_config_main">
                         </div>
-                        <label class="layui-form-label">{:lang('admin/system/config/cache_username')}：</label>
-                        <div class="layui-input-inline">
-                            <input type="text" name="app[cache_username]"
-                                placeholder="{:lang('admin/system/config/cache_username_tip')}"
-                                value="{$config['app']['cache_username']}" class="layui-input" form="form_config_main">
-                        </div>
                         <label class="layui-form-label">{:lang('admin/system/config/cache_password')}：</label>
                         <div class="layui-input-inline">
                             <input type="text" name="app[cache_password]"
@@ -1187,7 +1181,6 @@
         var type = $("input[name='app[cache_type]']:checked").val();
         var host = $("input[name='app[cache_host]']").val();
         var port = $("input[name='app[cache_port]']").val();
-        var user_name = $("input[name='app[cache_username]']").val();
         var password = $("input[name='app[cache_password]']").val();
         var db = $("input[name='app[cache_db]']").val();
         layer.msg("{:lang('wait_submit')}", { time: 500000 });
@@ -1195,7 +1188,7 @@
             url: "{:url('system/test_cache')}",
             type: "post",
             dataType: "json",
-            data: { type: type, host: host, port: port, username: user_name, password: password, db: db },
+            data: { type: type, host: host, port: port, password: password, db: db },
             beforeSend: function () {
             },
             error: function (r) {

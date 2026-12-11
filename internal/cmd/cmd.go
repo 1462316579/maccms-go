@@ -436,6 +436,11 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl.TestSms(r)
 						})
 
+						adminGroup.ALL("/system/test_cache", func(r *ghttp.Request) {
+							ctrl := controller.NewAdminController()
+							ctrl.SystemTestCache(r)
+						})
+
 						// 会员参数配置
 						adminGroup.ALL("/system/configuser", func(r *ghttp.Request) {
 							ctrl := controller.NewAdminController()

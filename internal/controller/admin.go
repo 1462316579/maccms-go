@@ -30,6 +30,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gfile"
 	"github.com/gogf/gf/v2/util/gconv"
+	"github.com/redis/go-redis/v9"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/consts"
@@ -1646,6 +1647,55 @@ func buildSystemConfigPage() string {
 		html.EscapeString(cfg.App.Name),
 		debugChecked,
 	)
+}
+
+// SystemTestCache tests Redis connection from admin performance settings.
+func (c *AdminController) SystemTestCache(r *ghttp.Request) {
+	if r.Method != "POST" {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "method not allowed"})
+		return
+	}
+	host := strings.TrimSpace(r.Get("host").String())
+	if host == "" {
+		host = strings.TrimSpace(systemConfigFormValue(r, "app", "cache_host"))
+	}
+	if host == "" {
+		host = config.GetInstance().Redis.Host
+	}
+	port := gconv.Int(r.Get("port").Int())
+	if port <= 0 {
+		port = gconv.Int(systemConfigFormValue(r, "app", "cache_port"))
+	}
+	if port <= 0 {
+		port = config.GetInstance().Redis.Port
+	}
+	if port <= 0 {
+		port = 6379
+	}
+	password := r.Get("password").String()
+	if password == "" && r.Get("password").IsNil() {
+		password = config.GetInstance().Redis.Password
+	}
+	username := strings.TrimSpace(r.Get("username").String())
+	dbNum := gconv.Int(r.Get("db").Int())
+	if dbNum < 0 {
+		dbNum = 0
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	client := redis.NewClient(&redis.Options{
+		Addr:     fmt.Sprintf("%s:%d", host, port),
+		Username: username,
+		Password: password,
+		DB:       dbNum,
+	})
+	defer client.Close()
+	if err := client.Ping(ctx).Err(); err != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "连接失败: " + err.Error()})
+		return
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "连接成功"})
 }
 
 // ConfigEmail handles the email configuration page (GET) and saving (POST).
