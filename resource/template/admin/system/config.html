@@ -84,76 +84,9 @@
                         </div>
                     </div>
 
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{:lang('admin/system/config/install_dir')}：</label>
-                        <div class="layui-input-block">
-                            <input type="text" name="site[install_dir]"
-                                placeholder="{:lang('admin/system/config/install_dir_tip')}"
-                                value="{$config['site']['install_dir']}" class="layui-input" form="form_config_main">
-                        </div>
-                    </div>
-
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{:lang('admin/system/config/site_logo')}：</label>
-                        <div class="layui-input-inline w600">
-                            <input type="text" name="site[site_logo]"
-                                placeholder="{:lang('admin/system/config/site_logo_tip')}"
-                                value="{$config['site']['site_logo']}" class="layui-input upload-input" form="form_config_main">
-                        </div>
-                        <div class="layui-input-inline ">
-                            <button type="button" class="layui-btn layui-upload"
-                                lay-data="{data:{thumb:0,thumb_class:'site[site_logo]'}}"
-                                id="upload1">{:lang('upload_pic')}</button>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{:lang('admin/system/config/site_waplogo')}：</label>
-                        <div class="layui-input-inline w600">
-                            <input type="text" name="site[site_waplogo]"
-                                placeholder="{:lang('admin/system/config/site_logo_tip')}"
-                                value="{$config['site']['site_waplogo']}" class="layui-input upload-input" form="form_config_main">
-                        </div>
-                        <div class="layui-input-inline ">
-                            <button type="button" class="layui-btn layui-upload"
-                                lay-data="{data:{thumb:0,thumb_class:'upload-thumb'}}"
-                                id="upload2">{:lang('upload_pic')}</button>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{:lang('admin/system/config/site_banner')}：</label>
-                        <div class="layui-input-block">
-                            <input type="hidden" name="site[site_banner]" id="hidden_site_banner" value="{$config['site']['site_banner']}" form="form_config_main">
-                            <div id="banner-inputs-container"></div>
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label"></label>
-                        <div class="layui-input-inline ">
-                            <button type="button" class="layui-btn" id="upload_banner">{:lang('upload_pic_one_by_one')}</button>
-                        </div>
-                    </div>
-
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{:lang('admin/system/config/site_app_launch_image')}：</label>
-                        <div class="layui-input-inline w600">
-                            <input type="text" name="site[site_app_launch_image]" placeholder="" value="{$config['site']['site_app_launch_image']}" class="layui-input upload-input" form="form_config_main">
-                        </div>
-                        <div class="layui-input-inline ">
-                            <button type="button" class="layui-btn layui-upload" lay-data="{data:{thumb:0,thumb_class:''}}" id="upload_app_launch_image">{:lang('upload_pic')}</button>
-                        </div>
-                    </div>
 
 
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{:lang('admin/system/config/template_dir')}<span class="mac-required">{:lang('admin/system/config/required_mark')}</span>：</label>
-                        <div class="layui-input-inline">
-                            <select class="w150" name="site[template_dir]" form="form_config_main">
-                                {volist name="templates" id="vo"}
-                                <option value="{$vo}" {if condition="$config['site']['template_dir'] eq $vo" }selected
-                                    {/if}>{$vo}</option>
-                                {/volist}
-                            </select>
-                        </div>
                         <label class="layui-form-label">{:lang('admin/system/config/html_dir')}：</label>
                         <div class="layui-input-inline">
                             <input type="text" name="site[html_dir]" placeholder=""
@@ -1245,9 +1178,12 @@
         });
 
 
-        // Banner upload
+        // Banner upload (optional field)
         var bannerContainer = $('#banner-inputs-container');
         var hiddenBannerInput = $('#hidden_site_banner');
+        if (!bannerContainer.length || !hiddenBannerInput.length) {
+            // banner fields removed from page
+        } else {
 
         function addBannerInput(url) {
             var item = $('<div class="layui-form-item" style="margin-bottom: 10px;">' +
@@ -1290,6 +1226,7 @@
         }
 
         initBannerInputs();
+        }
 
         // 地址发布页 — 域名组（结构化表单 → 服务端组装 JSON）
         (function () {
