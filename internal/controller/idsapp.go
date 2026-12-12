@@ -303,7 +303,7 @@ func (c *IdsappController) Upload(r *ghttp.Request) {
 	name = strings.ReplaceAll(name, " ", "_")
 	day := time.Now().Format("20060102")
 	relDir := filepath.ToSlash(filepath.Join("upload", "app", day))
-	absDir := filepath.Join("public", "static", relDir)
+	absDir := filepath.Join("resource", "public", "static", relDir)
 	if err := os.MkdirAll(absDir, 0755); err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "创建目录失败: " + err.Error()})
 		return
