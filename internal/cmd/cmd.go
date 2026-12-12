@@ -763,15 +763,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl.Batch(r)
 						})
 
-						adminGroup.ALL("/drama/audit", func(r *ghttp.Request) {
-							ctrl := controller.NewDramaController()
-							ctrl.Audit(r)
-						})
 
-						adminGroup.ALL("/drama/selectStatus", func(r *ghttp.Request) {
-							ctrl := controller.NewDramaController()
-							ctrl.SelectStatus(r)
-						})
 
 						adminGroup.ALL("/art/data", func(r *ghttp.Request) {
 							ctrl := controller.NewArtController()
@@ -933,30 +925,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl.Extend(r)
 						})
 
-						adminGroup.ALL("/vodauditrule/index", func(r *ghttp.Request) {
-							ctrl := controller.NewVodAuditRuleController()
-							ctrl.Index(r)
-						})
-
-						adminGroup.ALL("/vodauditrule/info", func(r *ghttp.Request) {
-							ctrl := controller.NewVodAuditRuleController()
-							ctrl.Info(r)
-						})
-
-						adminGroup.ALL("/vodauditrule/save", func(r *ghttp.Request) {
-							ctrl := controller.NewVodAuditRuleController()
-							ctrl.Save(r)
-						})
-
-						adminGroup.ALL("/vodauditrule/del", func(r *ghttp.Request) {
-							ctrl := controller.NewVodAuditRuleController()
-							ctrl.Del(r)
-						})
-
-						adminGroup.ALL("/vodauditrule/field", func(r *ghttp.Request) {
-							ctrl := controller.NewVodAuditRuleController()
-							ctrl.Field(r)
-						})
 
 						// ===== 基础模块 =====
 						// 专题管理
@@ -1279,7 +1247,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						// 提现记录 Cash
 						adminGroup.ALL("/cash/index", func(r *ghttp.Request) { controller.NewCashController().Index(r) })
 						adminGroup.ALL("/cash/del", func(r *ghttp.Request) { controller.NewCashController().Del(r) })
-						adminGroup.ALL("/cash/audit", func(r *ghttp.Request) { controller.NewCashController().Audit(r) })
 
 						// 消息中心 Notify
 						adminGroup.ALL("/notify/index", func(r *ghttp.Request) { controller.NewNotifyController().Index(r) })

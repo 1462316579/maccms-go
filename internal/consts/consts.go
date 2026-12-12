@@ -377,7 +377,6 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--标为推荐", "controller": "content_quality", "action": "markRecommend"},
 			{"show": 1, "name": "提现记录", "controller": "cash", "action": "index"},
 			{"show": 0, "name": "--提现删除", "controller": "cash", "action": "del"},
-			{"show": 0, "name": "--提现审核", "controller": "cash", "action": "audit"},
 			{"show": 1, "name": "优惠券", "controller": "coupon", "action": "index"},
 			{"show": 0, "name": "--添加", "controller": "coupon", "action": "info"},
 			{"show": 0, "name": "--删除", "controller": "coupon", "action": "del"},

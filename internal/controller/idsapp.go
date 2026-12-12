@@ -573,10 +573,10 @@ func (c *IdsappController) ViewUserList(r *ghttp.Request) {
 	})
 }
 
-// ViewCommentList 评论审核
+// ViewCommentList 评论列表
 func (c *IdsappController) ViewCommentList(r *ghttp.Request) {
 	RenderAdminTpl(r, "admin/idsapp/comment_list.html", g.Map{
-		"title": "评论审核",
+		"title": "评论列表",
 	})
 }
 
