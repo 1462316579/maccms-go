@@ -2044,8 +2044,6 @@ var EnUsMap = map[string]string{
 	"admin/system/configuser/login_verify": "Login Verification Code",
 	"admin/system/configuser/model": "Member Module",
 	"admin/system/configuser/phone_reg_verify": "Mobile Registration Verification",
-	"admin/system/configuser/portrait_size": "Avatar Size",
-	"admin/system/configuser/portrait_size_tip": "Recommended size: 100x100",
 	"admin/system/configuser/portrait_status": "Avatar Upload",
 	"admin/system/configuser/reg_num": "Registration Limit per IP",
 	"admin/system/configuser/reg_num_tip": "Limit on the number of registrations per IP address per day",

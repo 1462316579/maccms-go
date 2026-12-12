@@ -96,22 +96,6 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/portrait_status"}}：</label>
-                        <div class="layui-input-block">
-                            <input type="radio" name="user[portrait_status]" value="0" title="{{lang "close"}}" {{if ne (toint (index (index .config "user") "portrait_status")) 1}}checked {{end}} form="form_config_user">
-                            <input type="radio" name="user[portrait_status]" value="1" title="{{lang "open"}}" {{if eq (toint (index (index .config "user") "portrait_status")) 1}}checked {{end}} form="form_config_user">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">{{lang "admin/system/configuser/portrait_size"}}：</label>
-                        <div class="layui-input-inline w150">
-                            <input type="text" name="user[portrait_size]" placeholder=""
-                                value="{{.config.user.portrait_size}}" class="layui-input" form="form_config_user">
-                        </div>
-                        <div class="layui-form-mid layui-word-aux">{{lang "admin/system/configuser/portrait_size_tip"}}
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configuser/filter_words"}}：</label>
                         <div class="layui-input-block">
                             <textarea name="user[filter_words]" class="layui-textarea"

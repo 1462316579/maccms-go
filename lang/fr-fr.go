@@ -2042,8 +2042,6 @@ var FrFrMap = map[string]string{
 	"admin/system/configuser/login_verify": "Code de vérification de connexion",
 	"admin/system/configuser/model": "Module de membres",
 	"admin/system/configuser/phone_reg_verify": "Vérification d'inscription par téléphone",
-	"admin/system/configuser/portrait_size": "Taille d'avatar",
-	"admin/system/configuser/portrait_size_tip": "Recommandé : 100x100 pixels",
 	"admin/system/configuser/portrait_status": "Téléchargement d'avatar",
 	"admin/system/configuser/reg_num": "Limite d'inscriptions par IP",
 	"admin/system/configuser/reg_num_tip": "Nombre maximum d'inscriptions autorisées par jour et par adresse IP",

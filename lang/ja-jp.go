@@ -2042,8 +2042,6 @@ var JaJpMap = map[string]string{
 	"admin/system/configuser/login_verify": "ログイン確認コード",
 	"admin/system/configuser/model": "会員モジュール",
 	"admin/system/configuser/phone_reg_verify": "携帯電話の登録確認",
-	"admin/system/configuser/portrait_size": "アバターのサイズ",
-	"admin/system/configuser/portrait_size_tip": "サイズは100x100にすることをお勧めします",
 	"admin/system/configuser/portrait_status": "アバターのアップロード",
 	"admin/system/configuser/reg_num": "IPごとの制限",
 	"admin/system/configuser/reg_num_tip": "IPあたり1日あたりの登録回数の制限",

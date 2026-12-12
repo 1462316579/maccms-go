@@ -2042,8 +2042,6 @@ var EsEsMap = map[string]string{
 	"admin/system/configuser/login_verify": "Código de Verificación de Inicio de Sesión",
 	"admin/system/configuser/model": "Módulo de Miembro",
 	"admin/system/configuser/phone_reg_verify": "Verificación de Registro por Teléfono",
-	"admin/system/configuser/portrait_size": "Tamaño de Avatar",
-	"admin/system/configuser/portrait_size_tip": "Se recomienda el tamaño 100x100",
 	"admin/system/configuser/portrait_status": "Carga de Avatar",
 	"admin/system/configuser/reg_num": "Límite de Registro por IP",
 	"admin/system/configuser/reg_num_tip": "Número máximo de registros permitidos por IP por día",

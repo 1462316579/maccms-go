@@ -2042,8 +2042,6 @@ var DeDeMap = map[string]string{
 	"admin/system/configuser/login_verify": "Login-Verifizierungscode",
 	"admin/system/configuser/model": "Mitglieder-Modell",
 	"admin/system/configuser/phone_reg_verify": "Mobilregistrierungs-Verifizierung",
-	"admin/system/configuser/portrait_size": "Tamanho do Avatar",
-	"admin/system/configuser/portrait_size_tip": "Sugestão de tamanho: 100x100",
 	"admin/system/configuser/portrait_status": "Upload de Avatar",
 	"admin/system/configuser/reg_num": "Limite de Registro por IP",
 	"admin/system/configuser/reg_num_tip": "Begrenzung der Registrierungen pro IP-Adresse pro Tag",

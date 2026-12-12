@@ -11,10 +11,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"math"
 	"net"
@@ -2920,14 +2916,13 @@ func appRegisterCodeWindow(ac string) int64 {
 // Tells the APP which verification field to show on the register page.
 func (c *AppApiController) GetRegisterConfig(r *ghttp.Request) {
 	emailEnabled, phoneEnabled := appRegisterConfig()
-	userConfig := appConfigMap(map[string]interface{}(loadMaccmsConfig()), "user")
 	c.writeAppJSON(r, 1, "ok", g.Map{
 		"email":           emailEnabled,
 		"phone":           phoneEnabled,
 		"email_register":  emailEnabled,
 		"phone_register":  phoneEnabled,
-		"portrait_status": getStr(userConfig, "portrait_status"),
-		"portrait_size":   getStr(userConfig, "portrait_size"),
+		"portrait_status": strings.TrimSpace(idsappConfigValue("portrait_status")),
+		"portrait":        strings.TrimSpace(idsappConfigValue("portrait")),
 	})
 }
 
@@ -3536,8 +3531,7 @@ func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "未登录", nil)
 		return
 	}
-	userConfig := appConfigMap(map[string]interface{}(loadMaccmsConfig()), "user")
-	if getStr(userConfig, "portrait_status") != "1" {
+	if idsappConfigValue("portrait_status") != "1" {
 		c.writeAppJSON(r, 0, "头像上传功能未开放", nil)
 		return
 	}
@@ -3555,32 +3549,13 @@ func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 		return
 	}
 
-	// Check portrait size limit if configured
-	portraitSize := strings.TrimSpace(getStr(userConfig, "portrait_size"))
-	if portraitSize != "" {
-		f, err := avatarFile.Open()
-		if err == nil {
-			cfgImg, _, decErr := image.DecodeConfig(f)
-			_, _ = f.Seek(0, 0)
-			_ = f.Close()
-			if decErr == nil {
-				parts := regexp.MustCompile(`[xX*×]`).Split(portraitSize, 2)
-				if len(parts) == 2 {
-					mw, _ := strconv.Atoi(strings.TrimSpace(parts[0]))
-					mh, _ := strconv.Atoi(strings.TrimSpace(parts[1]))
-					if mw > 0 && mh > 0 && (cfgImg.Width > mw || cfgImg.Height > mh) {
-						c.writeAppJSON(r, 0, fmt.Sprintf("头像尺寸不能超过%dx%d", mw, mh), nil)
-						return
-					}
-				}
-			}
-		}
-	}
-
 	// Save avatar file
 	execDir, _ := os.Executable()
 	avatarDir := filepath.Join(filepath.Dir(execDir), "public", "static", "upload", "avatar")
-	os.MkdirAll(avatarDir, 0755)
+	if err := os.MkdirAll(avatarDir, 0755); err != nil {
+		c.writeAppJSON(r, 0, "保存头像失败", nil)
+		return
+	}
 
 	fileName, err := avatarFile.Save(avatarDir, true)
 	if err != nil {

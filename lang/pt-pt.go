@@ -2042,8 +2042,6 @@ var PtPtMap = map[string]string{
 	"admin/system/configuser/login_verify": "Código de verificação de login",
 	"admin/system/configuser/model": "Módulo de membro",
 	"admin/system/configuser/phone_reg_verify": "Verificação de registro de celular",
-	"admin/system/configuser/portrait_size": "Tamanho do avatar",
-	"admin/system/configuser/portrait_size_tip": "Recomenda-se 100x100",
 	"admin/system/configuser/portrait_status": "Upload de avatar",
 	"admin/system/configuser/reg_num": "Limite por IP",
 	"admin/system/configuser/reg_num_tip": "Limite de vezes de registro por IP por dia",

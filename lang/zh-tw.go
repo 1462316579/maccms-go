@@ -2042,8 +2042,6 @@ var ZhTwMap = map[string]string{
 	"admin/system/configuser/login_verify":                        "登錄驗證碼",
 	"admin/system/configuser/model":                               "會員模塊",
 	"admin/system/configuser/phone_reg_verify":                    "手機註冊驗證",
-	"admin/system/configuser/portrait_size":                       "頭像尺寸",
-	"admin/system/configuser/portrait_size_tip":                   "尺寸建議100x100",
 	"admin/system/configuser/portrait_status":                     "頭像上傳",
 	"admin/system/configuser/reg_num":                             "每IP限製",
 	"admin/system/configuser/reg_num_tip":                         "每個IP每日限製註冊次數",

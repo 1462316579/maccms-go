@@ -59,6 +59,23 @@
         <div class="layui-form-mid layui-word-aux">开启后前端APP检测到VPN/代理网络时将拦截访问（默认关闭）</div>
     </div>
     <hr style="margin:20px 0;border-color:#eee;">
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">头像上传</label>
+        <div class="layui-input-inline" style="width:auto;display:inline-flex">
+            <input name="portrait_status" type="radio" value="0" title="关闭" {{if ne (toint .config.portrait_status) 1}}checked{{end}}>
+            <input name="portrait_status" type="radio" value="1" title="开启" {{if eq (toint .config.portrait_status) 1}}checked{{end}}>
+        </div>
+        <div class="layui-form-mid layui-word-aux">关闭后前端用户不能上传头像</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">默认头像</label>
+        <div class="layui-input-inline" style="width:360px;max-width:60%">
+            <input type="text" name="portrait" id="portrait" value="{{.config.portrait}}" class="layui-input upload-input" placeholder="请输入头像路径或上传">
+        </div>
+        <div class="layui-input-inline">
+            <button type="button" class="layui-btn" id="portraitUpload">上传</button>
+        </div>
+    </div>
     <div class="layui-form-item layui-form-text">
         <label class="layui-form-label" style="width:180px">免责声明</label>
         <div class="layui-input-block" style="margin-left:200px;">
@@ -101,8 +118,30 @@
 </div>
 
 <script>
-layui.use(['form', 'layer'], function () {
-    var form = layui.form, $ = layui.$, layer = layui.layer;
+layui.use(['form', 'layer', 'upload'], function () {
+    var form = layui.form, $ = layui.$, layer = layui.layer, upload = layui.upload;
+
+    upload.render({
+        elem: '#portraitUpload',
+        url: '{{url "idsapp/upload"}}',
+        method: 'post',
+        accept: 'images',
+        acceptMime: 'image/*',
+        before: function () { layer.msg('头像上传中...', { time: 3000000 }); },
+        done: function (res) {
+            layer.closeAll();
+            if (res.code == 0 || res.code === false) {
+                layer.msg(res.msg || "上传失败");
+                return false;
+            }
+            var path = (res.data && res.data.file) || res.url || '';
+            if (!path) { layer.msg(res.msg || "上传成功，但未返回头像路径"); return false; }
+            $('#portrait').val(path);
+            layer.msg(res.msg || "上传成功");
+        },
+        error: function () { layer.closeAll(); layer.msg("上传请求失败"); }
+    });
+
     form.on('submit(layuiadmin-app-form-submit)', function (data) {
         $.ajax({ url: "save_system_form", type: 'post', data: data.field, dataType: 'json',
             success: function (res) {

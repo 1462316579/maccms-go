@@ -2042,8 +2042,6 @@ var KoKrMap = map[string]string{
 	"admin/system/configuser/login_verify": "로그인 인증 코드",
 	"admin/system/configuser/model": "회원 모듈",
 	"admin/system/configuser/phone_reg_verify": "휴대폰 가입 인증",
-	"admin/system/configuser/portrait_size": "프로필 사진 크기",
-	"admin/system/configuser/portrait_size_tip": "크기는 100x100으로 하는 것이 좋습니다.",
 	"admin/system/configuser/portrait_status": "프로필 사진 업로드",
 	"admin/system/configuser/reg_num": "IP당 제한",
 	"admin/system/configuser/reg_num_tip": "IP당 매일 가입 횟수 제한",

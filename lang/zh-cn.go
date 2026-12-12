@@ -2044,8 +2044,6 @@ var ZhCnMap = map[string]string{
 	"admin/system/configuser/login_verify":                        "登录验证码",
 	"admin/system/configuser/model":                               "会员模块",
 	"admin/system/configuser/phone_reg_verify":                    "手机注册验证",
-	"admin/system/configuser/portrait_size":                       "头像尺寸",
-	"admin/system/configuser/portrait_size_tip":                   "尺寸建议100x100",
 	"admin/system/configuser/portrait_status":                     "头像上传",
 	"admin/system/configuser/reg_num":                             "每IP限制",
 	"admin/system/configuser/reg_num_tip":                         "每个IP每日限制注册次数",
