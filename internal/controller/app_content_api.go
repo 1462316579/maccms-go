@@ -479,6 +479,8 @@ func (c *AppApiController) DramaList(r *ghttp.Request) {
 	}
 	if wd := strings.TrimSpace(r.Get("wd").String()); wd != "" {
 		model = model.WhereLike("vod_name", "%"+wd+"%")
+	} else if kw := strings.TrimSpace(r.Get("keyword").String()); kw != "" {
+		model = model.WhereLike("vod_name", "%"+kw+"%")
 	}
 
 	total, _ = model.Count()
