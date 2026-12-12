@@ -488,9 +488,6 @@ func (c *DramaController) Save(r *ghttp.Request) {
 		return
 	}
 
-	// 审核规则: 命中违禁词时转为驳回状态（不阻断保存）
-	applyDramaAuditRules(db, cfg.Database.Prefix, data)
-
 	// 父分类与视频模块保持一致，仅从短剧(type_mid=13)分类中查找
 	if typeID := gconv.Int(data["type_id"]); typeID > 0 {
 		typeRecord, _ := db.Model(typeTableByMid(13)).
