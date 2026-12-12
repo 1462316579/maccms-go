@@ -1037,7 +1037,7 @@ func (c *AppApiController) GetBootstrap(r *ghttp.Request) {
 	// banners (level 9) - 仅视频(vod)推荐9
 	banners := []interface{}{}
 	records, _ := db.Model(cfg.Database.Prefix+"vod").Fields("vod_id,vod_name,vod_pic,vod_pic_slide").
-		Where("vod_level", 9).Where("vod_status", 1).OrderDesc("vod_time").Limit(8).All()
+		Where("vod_level", 9).OrderDesc("vod_time").Limit(8).All()
 	for _, record := range records {
 		picture := record["vod_pic_slide"].String()
 		if picture == "" {
@@ -1084,7 +1084,6 @@ func (c *AppApiController) GetBanners(r *ghttp.Request) {
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields(fields).
 		Where("vod_level", 9).
-		Where("vod_status", 1).
 		OrderDesc("vod_time").
 		Limit(limit).
 		All()
@@ -1131,7 +1130,6 @@ func (c *AppApiController) GetHotvedios(r *ghttp.Request) {
 
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits").
-		Where("vod_status", 1).
 		OrderDesc("vod_hits_day").
 		Limit(limit).
 		All()
@@ -1311,7 +1309,7 @@ func (c *AppApiController) SearchHot(r *ghttp.Request) {
 			}
 		}
 	default: // 影视/短剧
-		m := db.Model(prefix+"vod").Fields("vod_id,vod_name,vod_pic,type_id").Where("vod_status", 1)
+		m := db.Model(prefix + "vod").Fields("vod_id,vod_name,vod_pic,type_id")
 		if mid == 13 {
 			m = m.Where("type_id_1", 13)
 		}
@@ -1405,14 +1403,12 @@ func (c *AppApiController) Search(r *ghttp.Request) {
 	}
 
 	total, _ := db.Model(cfg.Database.Prefix+"vod").
-		Where("vod_status", 1).
 		Where(where, args...).
 		Count()
 
 	offset := (page - 1) * limit
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits").
-		Where("vod_status", 1).
 		Where(where, args...).
 		OrderDesc("vod_time").
 		Limit(limit).Offset(offset).
@@ -1503,7 +1499,7 @@ func (c *AppApiController) GetClassify(r *ghttp.Request) {
 		}
 	}
 
-	query := db.Model(cfg.Database.Prefix+"vod").Where("vod_status", 1)
+	query := db.Model(cfg.Database.Prefix + "vod")
 	if typeID > 0 {
 		// Include sub-categories
 		typeIDs := []int{typeID}
@@ -1588,7 +1584,6 @@ func (c *AppApiController) GetVideoDetail(r *ghttp.Request) {
 
 	record, err := db.Model(cfg.Database.Prefix+"vod").
 		Where("vod_id", id).
-		Where("vod_status", 1).
 		One()
 
 	if err != nil || record == nil {
@@ -1796,7 +1791,6 @@ func (c *AppApiController) GetTopDay(r *ghttp.Request) {
 
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_hits_day", "vod_time").
-		Where("vod_status", 1).
 		OrderDesc("vod_hits_day").
 		Limit(limit).
 		All()
@@ -1836,7 +1830,6 @@ func (c *AppApiController) GetCaicai(r *ghttp.Request) {
 	// Random pick from recent videos
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits").
-		Where("vod_status", 1).
 		OrderDesc("vod_time").
 		Limit(50).
 		All()
@@ -4386,7 +4379,6 @@ func (c *AppApiController) GetSchedule(r *ghttp.Request) {
 		cfg := config.GetInstance()
 		records, err := db.Model(cfg.Database.Prefix+"vod").
 			Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time").
-			Where("vod_status", 1).
 			Where("vod_recycle_time", 0).
 			WhereIn("vod_level", []int{1, 2, 3, 4, 5, 6, 7, 9}).
 			OrderDesc("vod_time").
@@ -5159,7 +5151,7 @@ func (c *AppApiController) GetTop(r *ghttp.Request) {
 	}
 	cfg := config.GetInstance()
 
-	query := db.Model(cfg.Database.Prefix+"vod").Where("vod_status", 1)
+	query := db.Model(cfg.Database.Prefix + "vod")
 	if typeID > 0 {
 		query = query.Where("type_id", typeID)
 	}
