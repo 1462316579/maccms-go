@@ -3549,9 +3549,8 @@ func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 		return
 	}
 
-	// Save avatar file
-	execDir, _ := os.Executable()
-	avatarDir := filepath.Join(filepath.Dir(execDir), "public", "static", "upload", "avatar")
+	// Save avatar file in the directory mapped to /static.
+	avatarDir := filepath.Join("resource", "public", "static", "upload", "avatar")
 	if err := os.MkdirAll(avatarDir, 0755); err != nil {
 		c.writeAppJSON(r, 0, "保存头像失败", nil)
 		return
