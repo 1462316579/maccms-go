@@ -994,9 +994,13 @@ func (c *ReceiveController) importArtData(db gdb.DB, cfg *config.Config, item ma
 		return errEmptyName
 	}
 
-	chapterFrom := normalizeUrl(gconv.String(item["vod_play_from"]))
-	chapterUrl := normalizeUrl(gconv.String(item["vod_play_url"]))
-	chapterNote := normalizeUrl(gconv.String(item["vod_play_note"]))
+	chapterFrom := normalizeUrl(receiveField(item, "vod_play_from", "manga_chapter_from", "manga_play_from"))
+	chapterUrl := normalizeUrl(receiveField(item, "vod_play_url", "manga_chapter_url", "manga_play_url"))
+	chapterNote := normalizeUrl(receiveField(item, "vod_play_note", "manga_chapter_note", "manga_play_note"))
+	// 单源且来源码为空时默认 direct，避免入库后来源显示/解析异常。
+	if strings.TrimSpace(chapterFrom) == "" && strings.TrimSpace(chapterUrl) != "" {
+		chapterFrom = "direct"
+	}
 
 	// 站外入库：若本地配置了小说源则按源过滤；未配置/未匹配时保留原始章节数据，避免外部推送被误拦截。
 	if strings.TrimSpace(chapterFrom) != "" {
