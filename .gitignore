@@ -22,3 +22,4 @@ updates/
 maccms_config.json
 config.json
 dist/
+*.php
