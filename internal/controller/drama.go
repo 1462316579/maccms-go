@@ -2,7 +2,6 @@ package controller
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -197,56 +196,6 @@ func PublishScheduledDramas() {
 		Where("vod_publish_time >", 0).
 		Where("vod_publish_time <=", time.Now().Unix()).
 		Data(g.Map{"vod_status": 1}).Update()
-}
-
-// applyDramaAuditRules applies active vod_audit_rule keyword/regex rules to
-// drama saves. It is intentionally non-fatal: rule table errors are ignored.
-func applyDramaAuditRules(db gdb.DB, prefix string, data g.Map) {
-	if db == nil {
-		return
-	}
-	records, err := db.Model(prefix+"vod_audit_rule").Where("rule_status", 1).OrderAsc("rule_sort").All()
-	if err != nil {
-		return
-	}
-	title := gconv.String(data["vod_name"])
-	content := gconv.String(data["vod_content"])
-
-	for _, record := range records {
-		pattern := strings.TrimSpace(record["rule_pattern"].String())
-		if pattern == "" {
-			continue
-		}
-		matched := false
-		switch record["rule_type"].String() {
-		case "title_keyword":
-			matched = strings.Contains(title, pattern)
-		case "content_keyword":
-			matched = strings.Contains(content, pattern)
-		case "title_regex":
-			re, err := regexp.Compile(pattern)
-			matched = err == nil && re.MatchString(title)
-		case "content_regex":
-			re, err := regexp.Compile(pattern)
-			matched = err == nil && re.MatchString(content)
-		default:
-			matched = strings.Contains(title, pattern) || strings.Contains(content, pattern)
-		}
-		if !matched {
-			continue
-		}
-
-		remark := record["rule_name"].String()
-		if remark == "" {
-			remark = pattern
-		}
-		if detail := record["rule_remark"].String(); detail != "" {
-			remark += "：" + detail
-		}
-		data["vod_status"] = 2
-		data["vod_audit_remark"] = remark
-		return
-	}
 }
 
 // getDramaTypeTree returns only type_mid=13 (短剧) categories for drama forms.
@@ -472,7 +421,6 @@ func (c *DramaController) Save(r *ghttp.Request) {
 		"type_id":          r.Get("type_id").Int(),
 		"type_id_1":        r.Get("type_id_1").Int(),
 		"group_id":         r.Get("group_id").Int(),
-		"vod_audit_remark": r.Get("vod_audit_remark").String(),
 		"vod_publish_time": r.Get("vod_publish_time").Int64(),
 	}
 	post := r.GetMap()
@@ -736,36 +684,6 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	}
 	n, _ := res.RowsAffected()
 	r.Response.WriteJson(g.Map{"code": 1, "msg": fmt.Sprintf("批量操作成功，共影响 %d 条", n)})
-}
-
-func (c *DramaController) Audit(r *ghttp.Request) {
-	ids := r.Get("ids").Strings()
-	status := r.Get("status").Int()
-
-	if len(ids) == 0 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要审核的记录"})
-		return
-	}
-
-	cfg := config.GetInstance()
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
-		return
-	}
-
-	tableName := cfg.Database.Prefix + "drama"
-	_, err = db.Model(tableName).WhereIn("vod_id", ids).Data(withDramaFields(g.Map{"vod_status": status})).Update()
-	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "审核失败: " + err.Error()})
-		return
-	}
-
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "审核成功"})
-}
-
-func (c *DramaController) SelectStatus(r *ghttp.Request) {
-	RenderAdminTpl(r, "admin/drama/select_status.html", g.Map{})
 }
 
 // BatchPage renders the batch operations form page for drama (mid=13, 短剧).

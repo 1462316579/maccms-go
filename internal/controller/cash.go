@@ -2,7 +2,6 @@ package controller
 
 import (
 	"net/url"
-	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -135,48 +134,4 @@ func (c *CashController) Del(r *ghttp.Request) {
 		return
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
-}
-
-// Audit 审核通过：cash_status=1，扣减用户冻结积分，写积分日志
-func (c *CashController) Audit(r *ghttp.Request) {
-	ids := r.Get("ids").Strings()
-	if len(ids) == 0 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "参数错误"})
-		return
-	}
-
-	cfg := config.GetInstance()
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库连接失败"})
-		return
-	}
-	cashTable := cfg.Database.Prefix + "cash"
-	userTable := cfg.Database.Prefix + "user"
-	plogTable := cfg.Database.Prefix + "plog"
-
-	records, _ := db.Model(cashTable).WhereIn("cash_id", ids).All()
-	now := time.Now().Unix()
-	for _, v := range records {
-		uid := v["user_id"].Int()
-		points := v["cash_points"].Int()
-		_, err = db.Model(cashTable).WhereIn("cash_id", ids).Data(g.Map{
-			"cash_status":     1,
-			"cash_time_audit": now,
-		}).Update()
-		if err != nil {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "审核失败: " + err.Error()})
-			return
-		}
-		if uid > 0 {
-			db.Model(userTable).Where("user_id", uid).Decrement("user_points_froze", points)
-			db.Model(plogTable).Data(g.Map{
-				"user_id":     uid,
-				"plog_type":   9,
-				"plog_points": points,
-				"plog_time":   now,
-			}).Insert()
-		}
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "审核成功"})
 }

@@ -624,7 +624,6 @@ func (c *VodController) Save(r *ghttp.Request) {
 		"vod_reurl":          r.Get("vod_reurl").String(),
 		"vod_rel_vod":        r.Get("vod_rel_vod").String(),
 		"vod_rel_art":        r.Get("vod_rel_art").String(),
-		"vod_audit_remark":   r.Get("vod_audit_remark").String(),
 	}
 	post := r.GetMap()
 	if _, ok := post["vod_status"]; ok {
