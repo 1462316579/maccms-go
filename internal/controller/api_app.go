@@ -5090,6 +5090,13 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 		query = query.OrderDesc(tc.hits)
 	case "score":
 		query = query.OrderDesc(tc.score)
+	case "comments":
+		commentTable := cfg.Database.Prefix + "comment"
+		commentCount := fmt.Sprintf(
+			"(SELECT COUNT(1) FROM %s c WHERE c.comment_mid=%d AND c.comment_rid=%s.%s AND c.comment_status=1) DESC",
+			commentTable, mid, tc.table, tc.id,
+		)
+		query = query.Order(gdb.Raw(commentCount))
 	default:
 		query = query.OrderDesc(tc.time)
 	}
