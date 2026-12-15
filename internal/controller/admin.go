@@ -2317,6 +2317,10 @@ func ensureCollectDefaults(rootMap g.Map) {
 						continue
 					}
 				}
+				if key == "score" {
+					sectionMap[key] = "0"
+					continue
+				}
 				sectionMap[key] = ""
 			}
 		}

@@ -2238,6 +2238,7 @@ func (c *AppApiController) DeleteComment(r *ghttp.Request) {
 // GetScoreAverage GET /v1/score/average
 func (c *AppApiController) GetScoreAverage(r *ghttp.Request) {
 	vodID := r.Get("vod_id").Int()
+	mid := appContentMid(r)
 	if vodID <= 0 {
 		c.writeAppJSON(r, 0, "参数错误", nil)
 		return
@@ -2260,6 +2261,30 @@ func (c *AppApiController) GetScoreAverage(r *ghttp.Request) {
 		return
 	}
 
+	// 优先使用真实影评(comment_score>0)统计，避免 vod_score 与影评列表不一致
+	commentTable := cfg.Database.Prefix + "comment"
+	stat, statErr := db.Model(commentTable).
+		Fields("COUNT(*) as cnt, AVG(comment_score) as avg_score, SUM(comment_score) as sum_score").
+		Where("comment_rid", vodID).
+		Where("comment_mid", mid).
+		Where("comment_pid", 0).
+		Where("comment_status", 1).
+		Where("comment_score >", 0).
+		Where("comment_danmaku_episode", nil).
+		One()
+	if statErr == nil && stat != nil {
+		cnt := gconv.Int(stat["cnt"])
+		if cnt > 0 {
+			c.writeAppJSON(r, 0, "success", g.Map{
+				"vod_id":    vodID,
+				"score":     fmt.Sprintf("%.1f", gconv.Float64(stat["avg_score"])),
+				"score_num": cnt,
+				"score_all": gconv.Int(stat["sum_score"]),
+			})
+			return
+		}
+	}
+
 	c.writeAppJSON(r, 0, "success", g.Map{
 		"vod_id":    vodID,
 		"score":     record["vod_score"],
@@ -2271,6 +2296,7 @@ func (c *AppApiController) GetScoreAverage(r *ghttp.Request) {
 // GetScoreDetails GET /v1/score/details
 func (c *AppApiController) GetScoreDetails(r *ghttp.Request) {
 	vodID := r.Get("vod_id").Int()
+	mid := appContentMid(r)
 	if vodID <= 0 {
 		c.writeAppJSON(r, 0, "参数错误", nil)
 		return
@@ -2294,21 +2320,58 @@ func (c *AppApiController) GetScoreDetails(r *ghttp.Request) {
 	}
 
 	dist := scoreStarDistribution(db, cfg.Database.Prefix, vodID)
-	realNum := 0
+	diggNum := 0
 	for _, item := range dist {
-		realNum += gconv.Int(item["count"])
+		diggNum += gconv.Int(item["count"])
 	}
 	scoreNum := gconv.Int(record["vod_score_num"])
 	var score interface{} = record["vod_score"].Val()
 	scoreAll := gconv.Int(record["vod_score_all"])
-	// 优先使用真实评分分布统计，避免 vod 表历史脏数据导致“无人评分却显示人数”
-	if realNum > 0 {
-		scoreNum = realNum
-	} else {
-		// 无真实评分记录时不显示虚假人数
-		scoreNum = 0
-		scoreAll = 0
-		score = 0
+
+	// 优先使用真实影评(comment_score>0)统计，避免 vod_score 与影评列表不一致
+	commentTable := cfg.Database.Prefix + "comment"
+	stat, statErr := db.Model(commentTable).
+		Fields("COUNT(*) as cnt, AVG(comment_score) as avg_score, SUM(comment_score) as sum_score").
+		Where("comment_rid", vodID).
+		Where("comment_mid", mid).
+		Where("comment_pid", 0).
+		Where("comment_status", 1).
+		Where("comment_score >", 0).
+		Where("comment_danmaku_episode", nil).
+		One()
+	usedCommentStats := false
+	if statErr == nil && stat != nil {
+		cnt := gconv.Int(stat["cnt"])
+		if cnt > 0 {
+			scoreNum = cnt
+			scoreAll = gconv.Int(stat["sum_score"])
+			score = fmt.Sprintf("%.1f", gconv.Float64(stat["avg_score"]))
+			dist = scoreStarDistributionFromComments(db, cfg.Database.Prefix, vodID, mid)
+			usedCommentStats = true
+		}
+	}
+
+	// 无真实影评时回退到 user_digg 评分分布
+	if !usedCommentStats {
+		if diggNum > 0 {
+			row, avgErr := db.Model(cfg.Database.Prefix+"user_digg").
+				Fields("COUNT(*) as cnt, AVG(score) as avg_score, SUM(score) as sum_score").
+				Where("vod_id", vodID).
+				Where("digg_type", 3).
+				One()
+			if avgErr == nil && row != nil && gconv.Int(row["cnt"]) > 0 {
+				scoreNum = gconv.Int(row["cnt"])
+				scoreAll = gconv.Int(row["sum_score"])
+				score = fmt.Sprintf("%.1f", gconv.Float64(row["avg_score"]))
+			} else {
+				scoreNum = diggNum
+			}
+		} else {
+			// 无真实评分记录时不显示虚假人数/旧分
+			scoreNum = 0
+			scoreAll = 0
+			score = 0
+		}
 	}
 	c.writeAppJSON(r, 0, "success", g.Map{
 		"vod_id":       vodID,
@@ -2368,8 +2431,11 @@ func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
 	}
 
 	list := make([]g.Map, 0, len(records))
+	seenUsers := map[int]bool{}
 	for _, record := range records {
 		reviewID := record["comment_id"].Int()
+		uid := record["user_id"].Int()
+		seenUsers[uid] = true
 		liked := false
 		reported := false
 		if userID > 0 {
@@ -2382,7 +2448,7 @@ func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
 		}
 		list = append(list, g.Map{
 			"review_id":    reviewID,
-			"user_id":      record["user_id"].Int(),
+			"user_id":      uid,
 			"user_name":    record["comment_name"].String(),
 			"score":        record["comment_score"].Int(),
 			"content":      record["comment_content"].String(),
@@ -2392,6 +2458,49 @@ func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
 			"liked":        liked,
 			"reported":     reported,
 		})
+	}
+
+	// 兼容历史仅评分（user_digg）但无影评评论行的数据
+	if len(list) == 0 && page == 1 {
+		diggRows, _ := db.Model(cfg.Database.Prefix+"user_digg").
+			Fields("user_id, score, create_time").
+			Where("vod_id", vodID).
+			Where("digg_type", 3).
+			Where("score >", 0).
+			OrderDesc("create_time").
+			Limit(limit).
+			All()
+		for _, dr := range diggRows {
+			uid := dr["user_id"].Int()
+			if uid > 0 && seenUsers[uid] {
+				continue
+			}
+			userName := fmt.Sprintf("用户%d", uid)
+			if uid > 0 {
+				if ur, _ := db.Model(cfg.Database.Prefix+"user").Fields("user_name,user_nick_name").Where("user_id", uid).One(); ur != nil {
+					if n := strings.TrimSpace(ur["user_nick_name"].String()); n != "" {
+						userName = n
+					} else if n := strings.TrimSpace(ur["user_name"].String()); n != "" {
+						userName = n
+					}
+				}
+			}
+			list = append(list, g.Map{
+				"review_id":    0,
+				"user_id":      uid,
+				"user_name":    userName,
+				"score":        dr["score"].Int(),
+				"content":      "",
+				"create_time":  dr["create_time"].Int64(),
+				"up_count":     0,
+				"report_count": 0,
+				"liked":        false,
+				"reported":     false,
+			})
+		}
+		if len(list) > 0 {
+			total = len(list)
+		}
 	}
 
 	c.writeAppJSON(r, 0, "success", g.Map{
@@ -2529,6 +2638,52 @@ func emptyScoreDistribution(labels map[int]string) []g.Map {
 	return result
 }
 
+// scoreStarDistributionFromComments 与影评列表同源（comment_score 1-10）
+func scoreStarDistributionFromComments(db gdb.DB, prefix string, vodID int, mid int) []g.Map {
+	labels := map[int]string{5: "佳作", 4: "不错", 3: "还行", 2: "一般", 1: "较差"}
+	counts := map[int]int{5: 0, 4: 0, 3: 0, 2: 0, 1: 0}
+	if db == nil || vodID <= 0 {
+		return emptyScoreDistribution(labels)
+	}
+	rows, err := db.Model(prefix+"comment").
+		Fields("comment_score as score, COUNT(*) AS cnt").
+		Where("comment_rid", vodID).
+		Where("comment_mid", mid).
+		Where("comment_pid", 0).
+		Where("comment_status", 1).
+		Where("comment_score >", 0).
+		Where("comment_danmaku_episode", nil).
+		Group("comment_score").
+		All()
+	if err == nil {
+		for _, row := range rows {
+			value := gconv.Int(row["score"])
+			cnt := gconv.Int(row["cnt"])
+			star := 0
+			switch {
+			case value >= 9:
+				star = 5
+			case value >= 7:
+				star = 4
+			case value >= 5:
+				star = 3
+			case value >= 3:
+				star = 2
+			case value >= 1:
+				star = 1
+			}
+			if star > 0 {
+				counts[star] += cnt
+			}
+		}
+	}
+	result := make([]g.Map, 0, 5)
+	for star := 5; star >= 1; star-- {
+		result = append(result, g.Map{"star": star, "label": labels[star], "count": counts[star]})
+	}
+	return result
+}
+
 // AddScore POST /v1/score/add
 func (c *AppApiController) AddScore(r *ghttp.Request) {
 	userID := appUserID(r)
@@ -2610,53 +2765,50 @@ func (c *AppApiController) AddScore(r *ghttp.Request) {
 		return
 	}
 
-	// Optional review text: store it as a scored comment row so the APP can
-	// list it without a separate review table. Ordinary comments have score 0.
+	// Always store a scored comment row so score-only ratings also appear in review list.
 	reviewID := 0
 	reviewText := strings.TrimSpace(r.Get("content").String())
 	if reviewText == "" {
 		reviewText = strings.TrimSpace(r.Get("comment").String())
 	}
-	if reviewText != "" {
-		userName := strings.TrimSpace(r.Get("username").String())
-		if userName == "" {
-			userName = gconv.String(r.Session.MustGet("user_name"))
-		}
-		if userName == "" {
-			userRecord, _ := db.Model(cfg.Database.Prefix+"user").
-				Fields("user_name", "user_nick_name").Where("user_id", userID).One()
-			if userRecord != nil {
-				userName = userRecord["user_nick_name"].String()
-				if userName == "" {
-					userName = userRecord["user_name"].String()
-				}
+	userName := strings.TrimSpace(r.Get("username").String())
+	if userName == "" {
+		userName = gconv.String(r.Session.MustGet("user_name"))
+	}
+	if userName == "" {
+		userRecord, _ := db.Model(cfg.Database.Prefix+"user").
+			Fields("user_name", "user_nick_name").Where("user_id", userID).One()
+		if userRecord != nil {
+			userName = userRecord["user_nick_name"].String()
+			if userName == "" {
+				userName = userRecord["user_name"].String()
 			}
 		}
-		if userName == "" {
-			userName = fmt.Sprintf("用户%d", userID)
-		}
+	}
+	if userName == "" {
+		userName = fmt.Sprintf("用户%d", userID)
+	}
 
-		result, reviewErr := db.Model(cfg.Database.Prefix + "comment").Data(g.Map{
-			"comment_mid":     appContentMid(r),
-			"comment_rid":     vodID,
-			"comment_pid":     0,
-			"user_id":         userID,
-			"comment_status":  1,
-			"comment_name":    userName,
-			"comment_ip":      ipToLong(r.GetClientIp()),
-			"comment_time":    time.Now().Unix(),
-			"comment_content": reviewText,
-			"comment_score":   int(score),
-			"comment_up":      0,
-			"comment_down":    0,
-			"comment_reply":   0,
-			"comment_report":  0,
-		}).Insert()
-		if reviewErr == nil {
-			reviewID = gconv.Int(result)
-		} else {
-			g.Log().Noticef(r.GetCtx(), "[AddScore] review insert failed: %v", reviewErr)
-		}
+	result, reviewErr := db.Model(cfg.Database.Prefix + "comment").Data(g.Map{
+		"comment_mid":     appContentMid(r),
+		"comment_rid":     vodID,
+		"comment_pid":     0,
+		"user_id":         userID,
+		"comment_status":  1,
+		"comment_name":    userName,
+		"comment_ip":      ipToLong(r.GetClientIp()),
+		"comment_time":    time.Now().Unix(),
+		"comment_content": reviewText,
+		"comment_score":   int(score),
+		"comment_up":      0,
+		"comment_down":    0,
+		"comment_reply":   0,
+		"comment_report":  0,
+	}).Insert()
+	if reviewErr == nil {
+		reviewID = gconv.Int(result)
+	} else {
+		g.Log().Noticef(r.GetCtx(), "[AddScore] review insert failed: %v", reviewErr)
 	}
 
 	c.writeAppJSON(r, 0, "success", g.Map{
