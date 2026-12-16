@@ -562,33 +562,46 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 		}
 	}
 
-	// 统一使用一套SDK广告位配置（后台仅保留一组）。
-	// 仅对实际配置的SDK返回启用+广告位，避免把同一组ID误下发给其它SDK导致初始化/拉取失败。
+	// 按后台每个SDK单独配置下发（支持穿山甲2/雨枫4/Ad-Mill5等）。
+	// 兼容旧数据：若某SDK未单独配置，则回退读取历史5号位配置。
 	sdkList := make([]interface{}, 0, 5)
-	canonical := "4"
-	if strings.TrimSpace(settings["advert_third_appId"+canonical]) == "" && strings.TrimSpace(settings["advert_third_appId5"]) != "" {
-		canonical = "5"
-	}
-	value := func(name string) string {
-		v := strings.TrimSpace(settings["advert_third_"+name+canonical])
-		if v != "" {
-			return v
-		}
-		// 兼容旧数据：回退读取历史5号位
+	legacyValue := func(name string) string {
 		return strings.TrimSpace(settings["advert_third_"+name+"5"])
 	}
-	canonicalID := 4
-	if canonical == "5" {
-		canonicalID = 5
-	}
 	for sdkID := 1; sdkID <= 5; sdkID++ {
-		enabled := sdkID == canonicalID && value("adOpen") == "1"
+		sid := gconv.String(sdkID)
+		value := func(name string) string {
+			v := strings.TrimSpace(settings["advert_third_"+name+sid])
+			if v != "" {
+				return v
+			}
+			return ""
+		}
+		appID := value("appId")
+		adOpen := value("adOpen") == "1"
+		// 兼容旧数据：仅SDK 5 回退读取历史5号位（避免误把5号位ID下发给其他SDK）
+		if sdkID == 5 && appID == "" && !adOpen {
+			appID = legacyValue("appId")
+			adOpen = legacyValue("adOpen") == "1"
+			if appID != "" || adOpen {
+				value = func(name string) string {
+					v := strings.TrimSpace(settings["advert_third_"+name+sid])
+					if v != "" {
+						return v
+					}
+					return legacyValue(name)
+				}
+				appID = value("appId")
+				adOpen = value("adOpen") == "1"
+			}
+		}
+		enabled := adOpen && appID != ""
 		item := g.Map{
 			"sdk_id":  sdkID,
 			"enabled": enabled,
 		}
 		if enabled {
-			item["app_id"] = value("appId")
+			item["app_id"] = appID
 			item["app_key"] = value("appKey")
 			item["detail_id"] = value("detailId")
 			item["video_id"] = value("videoId")
@@ -601,6 +614,7 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 			item["draw_id"] = value("drawId")
 			item["patch_id"] = value("patchId")
 			item["ks_content_id"] = value("ksContentId")
+			item["read_reward_id"] = value("readRewardId")
 		} else {
 			item["app_id"] = ""
 			item["app_key"] = ""
@@ -615,6 +629,7 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 			item["draw_id"] = ""
 			item["patch_id"] = ""
 			item["ks_content_id"] = ""
+			item["read_reward_id"] = ""
 		}
 		sdkList = append(sdkList, item)
 	}
