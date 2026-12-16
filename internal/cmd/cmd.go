@@ -2193,6 +2193,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/bootstrap", appApi.GetBootstrap)
 				group.ALL("/v1/advert/config", appApi.GetAdvertConfig)
 				group.ALL("/v1/advert/reward_callback", appApi.AdvertRewardCallback)
+				group.ALL("/v1/advert/event", appApi.AdvertEventReport)
 				group.ALL("/v1/hotvedios", appApi.GetHotvedios)
 				group.ALL("/v1/top_day", appApi.GetTopDay)
 				group.ALL("/v1/caicai", appApi.GetCaicai)

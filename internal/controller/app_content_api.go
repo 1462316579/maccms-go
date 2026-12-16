@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -799,4 +800,66 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 
 	_, _ = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points)
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "isValid": true, "data": g.Map{"user_id": userID, "points": points, "trans_id": transID}})
+}
+
+// AdvertEventReport POST /api/v1/advert/event
+// 记录广告事件回调（曝光/点击/关闭/失败/跳过等），用于前后端联调与统计。
+func (c *AppApiController) AdvertEventReport(r *ghttp.Request) {
+	event := strings.TrimSpace(r.Get("event").String())
+	if event == "" {
+		event = strings.TrimSpace(r.Get("type").String())
+	}
+	adType := strings.TrimSpace(r.Get("ad_type").String())
+	sdk := strings.TrimSpace(r.Get("sdk").String())
+	slot := strings.TrimSpace(r.Get("slot").String())
+	scene := strings.TrimSpace(r.Get("scene").String())
+	transID := strings.TrimSpace(r.Get("trans_id").String())
+	errMsg := strings.TrimSpace(r.Get("error").String())
+	userID := gconv.Int(r.Get("user_id").Int())
+	if userID <= 0 {
+		// best-effort from token-bound context is not available here; keep 0
+		userID = 0
+	}
+	if len(event) > 50 {
+		event = event[:50]
+	}
+	if len(errMsg) > 500 {
+		errMsg = errMsg[:500]
+	}
+	if len(transID) > 100 {
+		transID = transID[:100]
+	}
+
+	// best-effort persist; table may not exist in old installs
+	if db, err := service.GetDB(); err == nil && db != nil {
+		prefix := config.GetInstance().Database.Prefix
+		ctx := context.Background()
+		_, _ = db.Exec(ctx, `CREATE TABLE IF NOT EXISTS `+prefix+`idsapp_ad_event_logs (
+  id bigint NOT NULL AUTO_INCREMENT,
+  user_id int NOT NULL DEFAULT 0,
+  event varchar(50) NOT NULL DEFAULT '',
+  ad_type varchar(50) NOT NULL DEFAULT '',
+  sdk varchar(30) NOT NULL DEFAULT '',
+  slot varchar(100) NOT NULL DEFAULT '',
+  scene varchar(100) NOT NULL DEFAULT '',
+  trans_id varchar(100) NOT NULL DEFAULT '',
+  error_msg varchar(500) NOT NULL DEFAULT '',
+  create_time int NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_user_time (user_id, create_time),
+  KEY idx_event_time (event, create_time)
+)`)
+		_, _ = db.Model(prefix+"idsapp_ad_event_logs").Data(g.Map{
+			"user_id":     userID,
+			"event":       event,
+			"ad_type":     adType,
+			"sdk":         sdk,
+			"slot":        slot,
+			"scene":       scene,
+			"trans_id":    transID,
+			"error_msg":   errMsg,
+			"create_time": time.Now().Unix(),
+		}).Insert()
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{"event": event}})
 }
