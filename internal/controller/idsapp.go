@@ -671,30 +671,17 @@ func (c *IdsappController) ViewAdvertThird(r *ghttp.Request) {
 		}
 	}
 	adList := []interface{}{
-		g.Map{"sdkId": "1", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
-			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
-		g.Map{"sdkId": "2", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
-			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
-		g.Map{"sdkId": "3", "adOpen": "1", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
-			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
-		g.Map{"sdkId": "4", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
-			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
-		g.Map{"sdkId": "5", "adOpen": "0", "appId": "", "appKey": "", "detailId": "", "videoId": "", "splashId": "",
-			"bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "",
-			"rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
+		g.Map{"sdkId": "1", "adOpen": "0", "appId": "", "splashId": "", "bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "", "rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
+		g.Map{"sdkId": "2", "adOpen": "0", "appId": "", "splashId": "", "bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "", "rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
+		g.Map{"sdkId": "3", "adOpen": "1", "appId": "", "splashId": "", "bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "", "rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
+		g.Map{"sdkId": "4", "adOpen": "0", "appId": "", "splashId": "", "bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "", "rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
+		g.Map{"sdkId": "5", "adOpen": "0", "appId": "", "splashId": "", "bannerId": "", "nativeId": "", "interstitialId": "", "interstitialId2": "", "rewardId": "", "drawId": "", "patchId": "", "ksContentId": ""},
 	}
 	for i, ad := range adList {
 		m := ad.(g.Map)
 		sid := m["sdkId"].(string)
 		m["adOpen"] = saved["advert_third_adOpen"+sid]
 		m["appId"] = saved["advert_third_appId"+sid]
-		m["appKey"] = saved["advert_third_appKey"+sid]
-		m["detailId"] = saved["advert_third_detailId"+sid]
-		m["videoId"] = saved["advert_third_videoId"+sid]
 		m["splashId"] = saved["advert_third_splashId"+sid]
 		m["bannerId"] = saved["advert_third_bannerId"+sid]
 		m["nativeId"] = saved["advert_third_nativeId"+sid]
@@ -704,7 +691,6 @@ func (c *IdsappController) ViewAdvertThird(r *ghttp.Request) {
 		m["drawId"] = saved["advert_third_drawId"+sid]
 		m["patchId"] = saved["advert_third_patchId"+sid]
 		m["ksContentId"] = saved["advert_third_ksContentId"+sid]
-		m["readRewardId"] = saved["advert_third_readRewardId"+sid]
 		adList[i] = m
 	}
 	RenderAdminTpl(r, "admin/idsapp/advert_third.html", g.Map{

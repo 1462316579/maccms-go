@@ -602,9 +602,6 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 		}
 		if enabled {
 			item["app_id"] = appID
-			item["app_key"] = value("appKey")
-			item["detail_id"] = value("detailId")
-			item["video_id"] = value("videoId")
 			item["splash_id"] = value("splashId")
 			item["banner_id"] = value("bannerId")
 			item["native_id"] = value("nativeId")
@@ -614,12 +611,8 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 			item["draw_id"] = value("drawId")
 			item["patch_id"] = value("patchId")
 			item["ks_content_id"] = value("ksContentId")
-			item["read_reward_id"] = value("readRewardId")
 		} else {
 			item["app_id"] = ""
-			item["app_key"] = ""
-			item["detail_id"] = ""
-			item["video_id"] = ""
 			item["splash_id"] = ""
 			item["banner_id"] = ""
 			item["native_id"] = ""
@@ -629,7 +622,6 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 			item["draw_id"] = ""
 			item["patch_id"] = ""
 			item["ks_content_id"] = ""
-			item["read_reward_id"] = ""
 		}
 		sdkList = append(sdkList, item)
 	}
