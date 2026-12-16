@@ -3672,16 +3672,12 @@ func (c *AppApiController) ResetPassword(r *ghttp.Request) {
 	c.writeAppJSON(r, 1, "密码重置成功", nil)
 }
 
-// UploadAvatar handles avatar upload
-// POST /api/v1/user/avatar
+// UploadAvatar handles avatar upload/fetch
+// GET/POST /api/v1/user/avatar
 func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 	userID := appUserID(r)
 	if userID == 0 {
 		c.writeAppJSON(r, 0, "未登录", nil)
-		return
-	}
-	if idsappConfigValue("portrait_status") != "1" {
-		c.writeAppJSON(r, 0, "头像上传功能未开放", nil)
 		return
 	}
 
@@ -3691,6 +3687,28 @@ func (c *AppApiController) UploadAvatar(r *ghttp.Request) {
 		return
 	}
 	cfg := config.GetInstance()
+
+	// GET: return current avatar from backend.
+	if r.Method == "GET" {
+		record, err := db.Model(cfg.Database.Prefix+"user").Where("user_id", userID).Fields("user_portrait").One()
+		if err != nil || record == nil {
+			c.writeAppJSON(r, 0, "用户不存在", nil)
+			return
+		}
+		avatarURL := gconv.String(record["user_portrait"])
+		c.writeAppJSON(r, 1, "ok", g.Map{
+			"user_id":       userID,
+			"user_portrait": avatarURL,
+			"avatar":        avatarURL,
+			"url":           avatarURL,
+		})
+		return
+	}
+
+	if idsappConfigValue("portrait_status") != "1" {
+		c.writeAppJSON(r, 0, "头像上传功能未开放", nil)
+		return
+	}
 
 	avatarFile := r.GetUploadFile("avatar")
 	if avatarFile == nil {
