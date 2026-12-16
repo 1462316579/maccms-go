@@ -4326,6 +4326,10 @@ func (c *AppApiController) IsLiked(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "参数错误", nil)
 		return
 	}
+	if mid != 13 {
+		c.writeAppJSON(r, 1, "success", g.Map{"liked": false})
+		return
+	}
 
 	db, err := service.GetDB()
 	if err != nil || db == nil {
@@ -4356,6 +4360,10 @@ func (c *AppApiController) LikeVideo(r *ghttp.Request) {
 	like := r.Get("dianzan").Bool()
 	if vodID <= 0 {
 		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	if mid != 13 {
+		c.writeAppJSON(r, 0, "仅支持短剧点赞", nil)
 		return
 	}
 
