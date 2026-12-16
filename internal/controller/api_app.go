@@ -3902,15 +3902,31 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		Where("ulog_rid", vodID).
 		Where("ulog_sid", sid).
 		Where("ulog_nid", episode)
-	count, err := query.Count()
+	existing, err := query.Fields("ulog_id", "ulog_point", "ulog_duration").One()
 	if err != nil {
 		c.writeAppJSON(r, 0, "读取观看历史失败", nil)
 		return
 	}
+	count := len(existing)
+
+	// 防止页面刚打开时的 0 进度覆盖已有观看进度（视频/短剧/小说/漫画通用）。
+	// 仅当新进度>0，或旧进度本来就为空时才更新进度；否则保留旧进度。
+	saveProgress := progress
+	saveDuration := duration
+	if count > 0 {
+		oldProgress := gconv.Int(existing["ulog_point"])
+		oldDuration := gconv.Int(existing["ulog_duration"])
+		if saveProgress <= 0 && oldProgress > 0 {
+			saveProgress = oldProgress
+		}
+		if saveDuration <= 0 && oldDuration > 0 {
+			saveDuration = oldDuration
+		}
+	}
 
 	data := g.Map{
-		"ulog_point":    progress,
-		"ulog_duration": duration,
+		"ulog_point":    saveProgress,
+		"ulog_duration": saveDuration,
 		"ulog_time":     now,
 	}
 	if count > 0 {
@@ -3930,9 +3946,8 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 	}
 
 	if count > 0 {
-		// MySQL may select a different surviving auto-increment ID after a save.
-		if row, findErr := query.Fields("ulog_id").One(); findErr == nil && row != nil {
-			data["ulog_id"] = row["ulog_id"]
+		if existing != nil {
+			data["ulog_id"] = existing["ulog_id"]
 		}
 	}
 	c.syncAppHistoryMirror(db, cfg, userID, mid)
