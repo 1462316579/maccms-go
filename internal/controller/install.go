@@ -317,6 +317,16 @@ func (c *InstallController) step5(r *ghttp.Request) {
 	if cfg.Redis.Port <= 0 {
 		cfg.Redis.Port = 6379
 	}
+	redisAddr := fmt.Sprintf("%s:%d", cfg.Redis.Host, cfg.Redis.Port)
+	redisClient := redis.NewClient(&redis.Options{Addr: redisAddr, Password: cfg.Redis.Password, DB: cfg.Redis.DB})
+	ctxPing, cancelPing := context.WithTimeout(context.Background(), 3*time.Second)
+	_, redisErr := redisClient.Ping(ctxPing).Result()
+	cancelPing()
+	_ = redisClient.Close()
+	if redisErr != nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": i18n.GetInstance().T("install/redis_connect_err", lang) + ": " + redisErr.Error()})
+		return
+	}
 
 	// 与 PHP 版安装流程一致：后台管理员来自本地 {prefix}admin 表。
 	adminName := strings.TrimSpace(r.Get("admin_name").String())

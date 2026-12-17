@@ -267,6 +267,17 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 		data["title"] = siteTitle()
 	}
 
+	cacheKey := ""
+	if frontPageCacheable(r) {
+		cacheKey = frontPageCacheKey(r, theme, pageRel)
+		if html, err := service.GetPageCache(cacheKey); err == nil && strings.TrimSpace(html) != "" {
+			r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			r.Response.Header().Set("X-Cache", "HIT")
+			r.Response.Write(html)
+			return
+		}
+	}
+
 	r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
 	var buf strings.Builder
 	if err := tmpl.ExecuteTemplate(&buf, pageRel, data); err != nil {
@@ -277,7 +288,12 @@ func renderFront(r *ghttp.Request, theme, page string, data g.Map) {
 		r.Response.Write("<hr>template error: " + err.Error())
 		return
 	}
-	r.Response.Write(buf.String())
+	html := buf.String()
+	if cacheKey != "" {
+		_ = service.SetPageCache(cacheKey, html)
+		r.Response.Header().Set("X-Cache", "MISS")
+	}
+	r.Response.Write(html)
 }
 
 func renderFrontFallback(r *ghttp.Request, theme, page, pageRel string, data g.Map) bool {
@@ -391,6 +407,30 @@ func ensureFrontData(_ string, data g.Map) {
 	}
 }
 
+func frontPageCacheable(r *ghttp.Request) bool {
+	if r == nil || r.Method != "GET" {
+		return false
+	}
+	if !service.CachePageEnabled() {
+		return false
+	}
+	// Skip user-specific pages to avoid leaking personalized content.
+	p := strings.ToLower(r.URL.Path)
+	for _, prefix := range []string{"/user", "/index.php/user", "/admin"} {
+		if strings.HasPrefix(p, prefix) {
+			return false
+		}
+	}
+	if r.Cookie.Get("user_id").String() != "" || r.Cookie.Get("maccms_user").String() != "" {
+		return false
+	}
+	return true
+}
+
+func frontPageCacheKey(r *ghttp.Request, theme, page string) string {
+	return strings.ToLower(theme) + "|" + strings.ToLower(page) + "|" + r.URL.RequestURI()
+}
+
 func renderFrontEmbedded(r *ghttp.Request, theme, page string, data g.Map) {
 	efs, ok := embeddedFrontThemeFS(theme)
 	if !ok {
@@ -404,6 +444,17 @@ func renderFrontEmbedded(r *ghttp.Request, theme, page string, data g.Map) {
 		r.Response.WriteStatus(404)
 		r.Response.Write("template not found: " + pageRel)
 		return
+	}
+
+	cacheKey := ""
+	if frontPageCacheable(r) {
+		cacheKey = frontPageCacheKey(r, theme, pageRel)
+		if html, err := service.GetPageCache(cacheKey); err == nil && strings.TrimSpace(html) != "" {
+			r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			r.Response.Header().Set("X-Cache", "HIT")
+			r.Response.Write(html)
+			return
+		}
 	}
 
 	adsDir := adsDirForEmbedded(theme, efs)
@@ -455,7 +506,12 @@ func renderFrontEmbedded(r *ghttp.Request, theme, page string, data g.Map) {
 		r.Response.Write("<hr>template error: " + err.Error())
 		return
 	}
-	r.Response.Write(buf.String())
+	html := buf.String()
+	if cacheKey != "" {
+		_ = service.SetPageCache(cacheKey, html)
+		r.Response.Header().Set("X-Cache", "MISS")
+	}
+	r.Response.Write(html)
 }
 
 func adsDirForEmbedded(theme string, efs fs.FS) string {

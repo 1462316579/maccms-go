@@ -730,6 +730,10 @@ func (c *AdminController) SystemConfig(r *ghttp.Request) {
 			return
 		}
 		_ = config.GetInstance().UpdateCacheSettings("redis", cacheTime, cacheFlag, gconv.String(appMap["cache_core"]), gconv.String(appMap["cache_page"]), cacheTimePage)
+		if err := service.ReinitRedisFromConfig(); err != nil {
+			r.Response.WriteJson(g.Map{"code": 0, "msg": "Redis配置已保存，但连接失败: " + err.Error()})
+			return
+		}
 
 		// DB持久化（站点/预留参数等配置）
 		if err := service.SetConfigJSON(r.Context(), "cfg_site", siteMap); err != nil {

@@ -20,18 +20,38 @@ var (
 // InitRedis initializes the Redis client. Redis is optional: every helper
 // below degrades to a no-op when the client is unavailable.
 func InitRedis(addr, password string, db int) error {
-	redisClient = redis.NewClient(&redis.Options{
+	client := redis.NewClient(&redis.Options{
 		Addr:     addr,
 		Password: password,
 		DB:       db,
 	})
 
-	_, err := redisClient.Ping(redisCtx).Result()
+	_, err := client.Ping(redisCtx).Result()
 	if err != nil {
-		redisClient = nil
+		_ = client.Close()
 		return fmt.Errorf("redis connection failed: %w", err)
 	}
+	old := redisClient
+	redisClient = client
+	if old != nil {
+		_ = old.Close()
+	}
 	return nil
+}
+
+// ReinitRedisFromConfig reinitializes Redis using current config.
+func ReinitRedisFromConfig() error {
+	cfg := config.GetInstance()
+	addr := fmt.Sprintf("%s:%d", cfg.Redis.Host, cfg.Redis.Port)
+	return InitRedis(addr, cfg.Redis.Password, cfg.Redis.DB)
+}
+
+// CloseRedis closes the current Redis client.
+func CloseRedis() {
+	if redisClient != nil {
+		_ = redisClient.Close()
+		redisClient = nil
+	}
 }
 
 // GetRedis returns the Redis client (nil when Redis is disabled/down).
@@ -88,6 +108,41 @@ func CacheCoreEnabled() bool { return cacheCoreEnabled() }
 
 // CachePageEnabled reports whether Redis page cache is enabled.
 func CachePageEnabled() bool { return cachePageEnabled() }
+
+func pageCacheTTL() time.Duration {
+	seconds := config.GetInstance().App.CacheTimePage
+	if seconds <= 0 {
+		seconds = config.GetInstance().App.CacheTime
+	}
+	if seconds <= 0 {
+		seconds = 300
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+func pageCacheKey(key string) string {
+	flag := strings.TrimSpace(config.GetInstance().App.CacheFlag)
+	if flag == "" {
+		flag = "hot"
+	}
+	return flag + ":page:" + key
+}
+
+// GetPageCache gets cached HTML page.
+func GetPageCache(key string) (string, error) {
+	if !cachePageEnabled() || !IsRedisAvailable() {
+		return "", fmt.Errorf("page cache not available")
+	}
+	return redisClient.Get(redisCtx, pageCacheKey(key)).Result()
+}
+
+// SetPageCache caches rendered HTML page.
+func SetPageCache(key string, html string) error {
+	if !cachePageEnabled() || !IsRedisAvailable() || strings.TrimSpace(html) == "" {
+		return nil
+	}
+	return redisClient.Set(redisCtx, pageCacheKey(key), html, pageCacheTTL()).Err()
+}
 
 // CacheHotData caches frequently accessed data.
 func CacheHotData(key string, data interface{}) error {
