@@ -4111,7 +4111,8 @@ func StartTimmingScheduler() {
 				continue
 			}
 			port := consts.DefaultPort
-			url := fmt.Sprintf("http://127.0.0.1:%d%s/timming/index", port, config.GetInstance().GetAdminPath())
+			// 调用公共执行入口（TimmingRun），不要调用后台列表页
+			url := fmt.Sprintf("http://127.0.0.1:%d/timming/index", port)
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			r, err := g.Client().Get(ctx, url)
 			if err == nil && r != nil {
