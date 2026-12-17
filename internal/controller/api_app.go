@@ -3859,6 +3859,17 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "参数错误", nil)
 		return
 	}
+	reqID := strings.TrimSpace(r.Get("req_id").String())
+	if reqID != "" {
+		if redis := service.GetRedis(); redis != nil {
+			key := fmt.Sprintf("history:req:%d:%s", userID, reqID)
+			ok, err := redis.SetNX(r.Context(), key, "1", 10*time.Minute).Result()
+			if err == nil && !ok {
+				c.writeAppJSON(r, 1, "success", nil)
+				return
+			}
+		}
+	}
 
 	db, err := service.GetDB()
 	if err != nil || db == nil {
