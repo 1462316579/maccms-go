@@ -3917,7 +3917,13 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		Where("ulog_rid", vodID).
 		Where("ulog_sid", sid).
 		Where("ulog_nid", episode)
-	existing, err := query.Fields("ulog_id", "ulog_point", "ulog_duration").One()
+	existing, err := query.Fields("ulog_id", "ulog_point", "ulog_duration", "ulog_client_ts", "ulog_version").One()
+	hasExtCols := true
+	if err != nil {
+		// 兼容未迁移库：回退到旧字段
+		existing, err = query.Fields("ulog_id", "ulog_point", "ulog_duration").One()
+		hasExtCols = false
+	}
 	if err != nil {
 		c.writeAppJSON(r, 0, "读取观看历史失败", nil)
 		return
@@ -3931,6 +3937,18 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 	if count > 0 {
 		oldProgress := gconv.Int(existing["ulog_point"])
 		oldDuration := gconv.Int(existing["ulog_duration"])
+		oldVersion := int64(0)
+		if hasExtCols {
+			oldVersion = gconv.Int64(existing["ulog_version"])
+			if oldVersion <= 0 {
+				oldVersion = gconv.Int64(existing["ulog_client_ts"])
+			}
+		}
+		// 旧版本且不比现有进度更远：视为乱序/离线延迟上报，忽略
+		if oldVersion > 0 && clientTS > 0 && clientTS < oldVersion && saveProgress <= oldProgress {
+			c.writeAppJSON(r, 1, "success", nil)
+			return
+		}
 		if saveProgress <= 0 && oldProgress > 0 {
 			saveProgress = oldProgress
 		}
@@ -3958,9 +3976,18 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		"ulog_req_id":    reqID,
 	}
 	if count > 0 {
-		_, err = query.Data(data).FieldsEx("ulog_client_ts,ulog_version,ulog_req_id").Update()
-		if err == nil {
-			_, _ = query.Data(extData).Update() // best-effort when migration columns exist
+		_, err = query.Data(data).Update()
+		if err == nil && hasExtCols {
+			// 不回退版本号
+			oldVersion := gconv.Int64(existing["ulog_version"])
+			if oldVersion <= 0 {
+				oldVersion = gconv.Int64(existing["ulog_client_ts"])
+			}
+			if clientTS >= oldVersion {
+				_, _ = query.Data(extData).Update()
+			} else if reqID != "" {
+				_, _ = query.Data(g.Map{"ulog_req_id": reqID}).Update()
+			}
 		}
 	} else {
 		insertData := g.Map{}
@@ -3971,9 +3998,11 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		insertData["ulog_rid"] = vodID
 		insertData["ulog_sid"] = sid
 		insertData["ulog_nid"] = episode
-		_, err = db.Model(tableName).Data(insertData).Insert()
-		if err == nil {
-			_, _ = db.Model(tableName).Where("user_id", userID).Where("ulog_mid", mid).Where("ulog_type", 4).Where("ulog_rid", vodID).Where("ulog_sid", sid).Where("ulog_nid", episode).Data(extData).Update()
+		if hasExtCols {
+			for k, v := range extData { insertData[k] = v }
+			_, err = db.Model(tableName).Data(insertData).Insert()
+		} else {
+			_, err = db.Model(tableName).Data(insertData).Insert()
 		}
 	}
 	if err != nil {
