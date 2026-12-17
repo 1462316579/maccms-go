@@ -3910,7 +3910,7 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 	count := len(existing)
 
 	// 防止页面刚打开时的 0 进度覆盖已有观看进度（视频/短剧/小说/漫画通用）。
-	// 仅当新进度>0，或旧进度本来就为空时才更新进度；否则保留旧进度。
+	// 同时采用“最远有效进度优先”：乱序/延迟上报的旧进度不回退已记录进度。
 	saveProgress := progress
 	saveDuration := duration
 	if count > 0 {
@@ -3919,7 +3919,15 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		if saveProgress <= 0 && oldProgress > 0 {
 			saveProgress = oldProgress
 		}
+		// 小于旧进度的非零上报视为乱序/旧设备延迟，不回退（避免多端把进度拉回开头）
+		if saveProgress > 0 && oldProgress > 0 && saveProgress < oldProgress {
+			// 允许接近结尾后重新开始的明显回退（<3秒）不在此分支；0 已在上面处理
+			saveProgress = oldProgress
+		}
 		if saveDuration <= 0 && oldDuration > 0 {
+			saveDuration = oldDuration
+		}
+		if saveDuration > 0 && oldDuration > 0 && saveDuration < oldDuration {
 			saveDuration = oldDuration
 		}
 	}
