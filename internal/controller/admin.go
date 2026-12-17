@@ -262,7 +262,8 @@ func (c *AdminController) Welcome(r *ghttp.Request) {
 	data["title"] = "欢迎页面"
 	data["dashboard_data"] = getAdminDashboardData()
 	data["timming_list"] = timmingRows()
-	data["timming_api"] = config.GetInstance().GetAdminPath() + "/timming/index"
+	// 任务执行接口；不要指向后台 timming/index 列表页
+	data["timming_api"] = config.GetInstance().GetAdminPath() + "/timming/run"
 	RenderAdminTpl(r, "admin/index/welcome.html", data)
 }
 
@@ -3779,7 +3780,8 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 		"list":        timmingRows(),
 		"title":       "定时任务",
 		"adminPath":   config.GetInstance().GetAdminPath(),
-		"timming_api": config.GetInstance().GetAdminPath() + "/timming/index",
+		// 任务执行接口；不要指向后台 timming/index 列表页
+		"timming_api": config.GetInstance().GetAdminPath() + "/timming/run",
 	})
 }
 

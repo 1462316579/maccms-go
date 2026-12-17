@@ -545,6 +545,9 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl := controller.NewAdminController()
 							ctrl.Timming(r)
 						})
+						adminGroup.ALL("/timming/run", func(r *ghttp.Request) {
+							controller.NewAdminController().TimmingRun(r)
+						})
 						adminGroup.ALL("/timming/info", func(r *ghttp.Request) {
 							ctrl := controller.NewAdminController()
 							ctrl.Timming(r)
