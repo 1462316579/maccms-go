@@ -229,6 +229,28 @@ var migrations = []Migration{
 		Name: "enlarge_novel_manga_chapter_columns_to_longtext",
 		Up:   migrateNovelMangaChapterColumnsToLongtext,
 	},
+	{
+		ID:   "20261217_000029",
+		Name: "ensure_ulog_progress_sync_columns",
+		Up:   migrateUlogProgressSyncColumns,
+	},
+}
+
+func migrateUlogProgressSyncColumns(ctx context.Context, db gdb.DB, prefix string) error {
+	table := prefix + "ulog"
+	if !tableExists(ctx, db, table) {
+		return nil
+	}
+	if err := addColumnIfMissing(ctx, db, table, "ulog_client_ts", "bigint NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := addColumnIfMissing(ctx, db, table, "ulog_version", "bigint NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := addColumnIfMissing(ctx, db, table, "ulog_req_id", "varchar(64) NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	return nil
 }
 
 func migrateIndependentDramaTable(ctx context.Context, db gdb.DB, prefix string) error {

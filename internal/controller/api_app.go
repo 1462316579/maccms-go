@@ -3860,6 +3860,10 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		return
 	}
 	reqID := strings.TrimSpace(r.Get("req_id").String())
+	clientTS := r.Get("client_ts").Int64()
+	if clientTS <= 0 {
+		clientTS = time.Now().UnixMilli()
+	}
 	if reqID != "" {
 		if redis := service.GetRedis(); redis != nil {
 			key := fmt.Sprintf("history:req:%d:%s", userID, reqID)
@@ -3948,16 +3952,29 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		"ulog_duration": saveDuration,
 		"ulog_time":     now,
 	}
+	extData := g.Map{
+		"ulog_client_ts": clientTS,
+		"ulog_version":   clientTS,
+		"ulog_req_id":    reqID,
+	}
 	if count > 0 {
-		_, err = query.Update(data)
+		_, err = query.Data(data).FieldsEx("ulog_client_ts,ulog_version,ulog_req_id").Update()
+		if err == nil {
+			_, _ = query.Data(extData).Update() // best-effort when migration columns exist
+		}
 	} else {
-		data["user_id"] = userID
-		data["ulog_mid"] = mid
-		data["ulog_type"] = 4
-		data["ulog_rid"] = vodID
-		data["ulog_sid"] = sid
-		data["ulog_nid"] = episode
-		_, err = db.Model(tableName).Data(data).Insert()
+		insertData := g.Map{}
+		for k, v := range data { insertData[k] = v }
+		insertData["user_id"] = userID
+		insertData["ulog_mid"] = mid
+		insertData["ulog_type"] = 4
+		insertData["ulog_rid"] = vodID
+		insertData["ulog_sid"] = sid
+		insertData["ulog_nid"] = episode
+		_, err = db.Model(tableName).Data(insertData).Insert()
+		if err == nil {
+			_, _ = db.Model(tableName).Where("user_id", userID).Where("ulog_mid", mid).Where("ulog_type", 4).Where("ulog_rid", vodID).Where("ulog_sid", sid).Where("ulog_nid", episode).Data(extData).Update()
+		}
 	}
 	if err != nil {
 		c.writeAppJSON(r, 0, "保存失败", nil)
