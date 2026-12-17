@@ -44,6 +44,8 @@ func advertPositionText(position int) string {
 		return "播放页详情顶部"
 	case 5:
 		return "播放页评论顶部"
+	case 6:
+		return "启动页广告"
 	default:
 		return "未知"
 	}
