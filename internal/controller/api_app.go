@@ -1900,8 +1900,9 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 		for _, record := range records {
 			topIDs = append(topIDs, gconv.Int(record["comment_id"]))
 		}
-		// 头像映射
+		// 头像/昵称映射
 		avatarMap := map[int]string{}
+		nameMap := map[int]string{}
 		userIDs := make([]int, 0, len(records))
 		for _, record := range records {
 			uid := gconv.Int(record["user_id"])
@@ -1911,8 +1912,9 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 		}
 		// 回复
 		replyMap := map[int][]g.Map{}
+		var replyRows gdb.Result
 		if len(topIDs) > 0 {
-			replyRows, _ := db.Model(tableName).
+			replyRows, _ = db.Model(tableName).
 				Fields("comment_id", "comment_pid", "user_id", "comment_name", "comment_content", "comment_time", "comment_up").
 				Where("comment_rid", vodID).
 				Where("comment_mid", mid).
@@ -1926,39 +1928,9 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 					userIDs = append(userIDs, uid)
 				}
 			}
-			// 获取用户头像
-			if len(userIDs) > 0 {
-				uniq := make([]int, 0, len(userIDs))
-				seen := map[int]bool{}
-				for _, id := range userIDs {
-					if id > 0 && !seen[id] {
-						seen[id] = true
-						uniq = append(uniq, id)
-					}
-				}
-				userRows, _ := db.Model(cfg.Database.Prefix+"user").
-					Fields("user_id", "user_portrait").
-					WhereIn("user_id", uniq).
-					All()
-				for _, ur := range userRows {
-					avatarMap[gconv.Int(ur["user_id"])] = gconv.String(ur["user_portrait"])
-				}
-			}
-			for _, rr := range replyRows {
-				pid := gconv.Int(rr["comment_pid"])
-				uid := gconv.Int(rr["user_id"])
-				replyMap[pid] = append(replyMap[pid], g.Map{
-					"comment_id":      rr["comment_id"],
-					"comment_pid":     pid,
-					"user_id":         uid,
-					"comment_name":    rr["comment_name"],
-					"comment_content": rr["comment_content"],
-					"comment_time":    gconv.Int64(rr["comment_time"]),
-					"comment_up":      gconv.Int(rr["comment_up"]),
-					"user_portrait":   avatarMap[uid],
-				})
-			}
-		} else if len(userIDs) > 0 {
+		}
+		// 获取用户头像/昵称
+		if len(userIDs) > 0 {
 			uniq := make([]int, 0, len(userIDs))
 			seen := map[int]bool{}
 			for _, id := range userIDs {
@@ -1968,12 +1940,49 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 				}
 			}
 			userRows, _ := db.Model(cfg.Database.Prefix+"user").
-				Fields("user_id", "user_portrait").
+				Fields("user_id", "user_portrait", "user_name", "user_nick_name").
 				WhereIn("user_id", uniq).
 				All()
 			for _, ur := range userRows {
-				avatarMap[gconv.Int(ur["user_id"])] = gconv.String(ur["user_portrait"])
+				uid := gconv.Int(ur["user_id"])
+				avatarMap[uid] = gconv.String(ur["user_portrait"])
+				n := strings.TrimSpace(gconv.String(ur["user_nick_name"]))
+				if n == "" {
+					n = strings.TrimSpace(gconv.String(ur["user_name"]))
+				}
+				if n != "" {
+					nameMap[uid] = n
+				}
 			}
+		}
+		resolveName := func(uid int, stored string) string {
+			stored = strings.TrimSpace(stored)
+			if n := strings.TrimSpace(nameMap[uid]); n != "" {
+				if stored == "" || strings.HasPrefix(stored, "用户") {
+					return n
+				}
+			}
+			if stored != "" {
+				return stored
+			}
+			if uid > 0 {
+				return fmt.Sprintf("用户%d", uid)
+			}
+			return "匿名用户"
+		}
+		for _, rr := range replyRows {
+			pid := gconv.Int(rr["comment_pid"])
+			uid := gconv.Int(rr["user_id"])
+			replyMap[pid] = append(replyMap[pid], g.Map{
+				"comment_id":      rr["comment_id"],
+				"comment_pid":     pid,
+				"user_id":         uid,
+				"comment_name":    resolveName(uid, gconv.String(rr["comment_name"])),
+				"comment_content": rr["comment_content"],
+				"comment_time":    gconv.Int64(rr["comment_time"]),
+				"comment_up":      gconv.Int(rr["comment_up"]),
+				"user_portrait":   avatarMap[uid],
+			})
 		}
 
 		for _, record := range records {
@@ -1994,7 +2003,7 @@ func (c *AppApiController) GetComments(r *ghttp.Request) {
 				"comment_pid":             gconv.Int(record["comment_pid"]),
 				"user_id":                 uid,
 				"comment_status":          1,
-				"comment_name":            record["comment_name"],
+				"comment_name":            resolveName(uid, gconv.String(record["comment_name"])),
 				"comment_time":            gconv.Int64(record["comment_time"]),
 				"comment_content":         record["comment_content"],
 				"comment_up":              gconv.Int(record["comment_up"]),
@@ -2068,11 +2077,20 @@ func (c *AppApiController) addAppComment(r *ghttp.Request, danmaku bool) {
 		}
 	}
 
-	userName := gconv.String(r.Session.MustGet("user_name"))
+	userName := strings.TrimSpace(gconv.String(r.Session.MustGet("user_name")))
 	if userName == "" {
-		userName = gconv.String(r.Get("user_name"))
+		userName = strings.TrimSpace(gconv.String(r.Get("user_name")))
 	}
-	if userName == "" {
+	if userName == "" || strings.HasPrefix(userName, "用户") {
+		if ur, uerr := db.Model(cfg.Database.Prefix+"user").Fields("user_name,user_nick_name").Where("user_id", userID).One(); uerr == nil && ur != nil {
+			if n := strings.TrimSpace(gconv.String(ur["user_nick_name"])); n != "" {
+				userName = n
+			} else if n := strings.TrimSpace(gconv.String(ur["user_name"])); n != "" {
+				userName = n
+			}
+		}
+	}
+	if strings.TrimSpace(userName) == "" {
 		userName = fmt.Sprintf("用户%d", userID)
 	}
 
