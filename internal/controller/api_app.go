@@ -4016,6 +4016,14 @@ func (c *AppApiController) AddHistory(r *ghttp.Request) {
 		}
 	}
 	c.syncAppHistoryMirror(db, cfg, userID, mid)
+	publishHistorySync(userID, historySyncEvent{
+		Mid:          mid,
+		VodID:        vodID,
+		EpisodeIndex: episode,
+		PlayProgress: saveProgress,
+		PlayDuration: saveDuration,
+		UpdatedAt:    now,
+	})
 	c.writeAppJSON(r, 1, "success", nil)
 }
 

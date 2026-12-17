@@ -2258,6 +2258,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 					}
 					(appApi.AddHistory)(r)
 				})
+				group.GET("/v1/user/history/stream", appApi.HistoryStream)
 				group.ALL("/v1/user/history/{id}", appApi.DeleteHistoryItem)
 				group.ALL("/v1/user/history/all", appApi.DeleteAllHistory)
 				group.ALL("/v1/user/favorites", func(r *ghttp.Request) {
