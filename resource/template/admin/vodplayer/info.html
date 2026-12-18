@@ -43,29 +43,16 @@
                         <label class="layui-form-label">解析模式：</label>
                         <div class="layui-input-block">
                             <input type="hidden" name="ps" id="ps_val" value="{{if eq (index .info "ps") "1"}}1{{else}}0{{end}}">
-                            <input type="hidden" name="parse_mode" id="parse_mode_val" value="{{if eq (index .info "parse_mode") "1"}}1{{else}}0{{end}}">
+                            <input type="hidden" name="parse_mode" id="parse_mode_val" value="0">
                             <input type="radio" name="play_mode_ui" lay-filter="play_mode_ui" value="direct" title="直连" {{if ne (index .info "ps") "1"}}checked {{end}}>
-                            <input type="radio" name="play_mode_ui" lay-filter="play_mode_ui" value="json" title="json解析" {{if and (eq (index .info "ps") "1") (ne (index .info "parse_mode") "1")}}checked {{end}}>
-                            <input type="radio" name="play_mode_ui" lay-filter="play_mode_ui" value="sniff" title="WebView嗅探" {{if and (eq (index .info "ps") "1") (eq (index .info "parse_mode") "1")}}checked {{end}}>
+                            <input type="radio" name="play_mode_ui" lay-filter="play_mode_ui" value="json" title="json解析" {{if eq (index .info "ps") "1"}}checked {{end}}>
                         </div>
-                        <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">直连=直接播放；json解析=调用解析接口；WebView嗅探=网页嗅探播放地址</div>
+                        <div class="layui-form-mid layui-word-aux" style="margin-left:110px;">直连=直接播放；json解析=调用解析接口</div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/vodplayer/api_url"}}：</label>
                         <div class="layui-input-block">
                             <input type="text" class="layui-input" value="{{index .info "parse"}}" placeholder="{{lang "admin/vodplayer/api_url_tip"}}" id="parse" name="parse">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">嗅探排除：</label>
-                        <div class="layui-input-block">
-                            <input type="text" class="layui-input" value="{{index .info "exclude"}}" placeholder="例如 m3u8.pw" id="exclude" name="exclude">
-                        </div>
-                    </div>
-                    <div class="layui-form-item">
-                        <label class="layui-form-label">嗅探规则：</label>
-                        <div class="layui-input-block">
-                            <textarea name="conditions" cols="" style="height:80px;min-height:80px;" class="layui-textarea" placeholder='{"m3u8":".m3u8","mp4":".mp4"}'>{{index .info "conditions"}}</textarea>
                         </div>
                     </div>
                     <div class="layui-form-item">
@@ -114,7 +101,6 @@
 
         function syncPlayMode(val){
             if(val === 'json'){ $('#ps_val').val('1'); $('#parse_mode_val').val('0'); }
-            else if(val === 'sniff'){ $('#ps_val').val('1'); $('#parse_mode_val').val('1'); }
             else { $('#ps_val').val('0'); $('#parse_mode_val').val('0'); }
         }
         form.on('radio(play_mode_ui)', function(data){ syncPlayMode(data.value); });
