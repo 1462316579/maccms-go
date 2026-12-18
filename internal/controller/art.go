@@ -114,6 +114,12 @@ func (c *ArtController) Index(r *ghttp.Request) {
 		if repeat != "" {
 			order = "art_name asc"
 		}
+		if v := strings.TrimSpace(r.Get("order").String()); v != "" {
+			allowed := map[string]bool{"art_time": true, "art_id": true, "art_hits": true, "art_hits_month": true, "art_hits_week": true, "art_hits_day": true}
+			if allowed[v] {
+				order = v + " desc"
+			}
+		}
 		records, _ := model.Order(order).Limit(limit).Offset(offset).All()
 
 		// 分类名映射（小说/文章 mid=2），兼容旧表
@@ -168,12 +174,14 @@ func (c *ArtController) Index(r *ghttp.Request) {
 	}
 
 	param := artParamMap(r)
+	param["order"] = r.Get("order").String()
 	RenderAdminTpl(r, "admin/art/index.html", g.Map{
 		"list":      list,
 		"total":     total,
 		"limit":     limit,
 		"page":      page,
 		"param":     param,
+		"param_str": r.URL.RawQuery,
 		"type_tree": GetTypeTreeByMid(2),
 	})
 }

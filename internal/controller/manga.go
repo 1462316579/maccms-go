@@ -110,6 +110,12 @@ func (c *MangaController) Index(r *ghttp.Request) {
 		if repeat != "" {
 			order = "manga_name asc"
 		}
+		if v := strings.TrimSpace(r.Get("order").String()); v != "" {
+			allowed := map[string]bool{"manga_time": true, "manga_id": true, "manga_hits": true, "manga_hits_month": true, "manga_hits_week": true, "manga_hits_day": true}
+			if allowed[v] {
+				order = v + " desc"
+			}
+		}
 
 		total, _ = model.Count()
 		offset := (page - 1) * limit
@@ -169,6 +175,7 @@ func (c *MangaController) Index(r *ghttp.Request) {
 		"limit":     limit,
 		"page":      page,
 		"param":     param,
+		"param_str": r.URL.RawQuery,
 		"type_tree": getMangaTypeTree(),
 	})
 }
