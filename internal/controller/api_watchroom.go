@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net"
+	"net/url"
 	"sync"
 	"os"
 	"encoding/hex"
@@ -53,6 +54,42 @@ func watchResolvedCacheKey(vodID int, sourceIndex int, episodeIndex int, raw str
 	return "watch:resolved:" + hex.EncodeToString(h[:])
 }
 
+// isValidResolvedPlayURL 与 APP 侧 isValidPlayUrl 对齐：
+// 只有干净的 http/https 绝对直链才允许进入 Redis 播放缓存。
+// HTML 残片/脏 URL（包含 < > " ' 或控制字符、非法百分号）一律拒绝。
+func isValidResolvedPlayURL(rawURL string) bool {
+	value := strings.TrimSpace(rawURL)
+	if value == "" {
+		return false
+	}
+	if !strings.HasPrefix(value, "http://") && !strings.HasPrefix(value, "https://") {
+		return false
+	}
+	if strings.ContainsAny(value, "<>\"'") {
+		return false
+	}
+	if strings.IndexFunc(value, func(r rune) bool { return r <= 0x20 || r == 0x7f }) >= 0 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		if value[i] == '%' {
+			if i+2 >= len(value) || !isHexDigit(value[i+1]) || !isHexDigit(value[i+2]) {
+				return false
+			}
+			i += 2
+		}
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
+	}
+	return u.Scheme == "http" || u.Scheme == "https"
+}
+
+func isHexDigit(c byte) bool {
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
 // watchResolvedCacheValue 保存解析后的播放地址以及复用该地址所必需的请求头。
 // 只缓存 URL 会导致其它成员进房后因缺少 Referer/Cookie 等请求头而播放失败。
 type watchResolvedCacheValue struct {
@@ -93,13 +130,16 @@ func decodeWatchResolvedCache(val string) watchResolvedCacheValue {
 		var decoded watchResolvedCacheValue
 		if err := json.Unmarshal([]byte(v), &decoded); err == nil {
 			decoded.URL = strings.TrimSpace(decoded.URL)
-			if decoded.URL != "" {
+			if isValidResolvedPlayURL(decoded.URL) {
 				decoded.Headers = parseWatchHeaders(decoded.Headers)
 				return decoded
 			}
 		}
 	}
-	return watchResolvedCacheValue{URL: v}
+	if isValidResolvedPlayURL(v) {
+		return watchResolvedCacheValue{URL: v}
+	}
+	return watchResolvedCacheValue{}
 }
 
 func encodeWatchResolvedCache(v watchResolvedCacheValue) string {
@@ -151,7 +191,7 @@ func (c *WatchRoomApiController) SetResolvedPlayCache(r *ghttp.Request) {
 	episodeIndex := r.Get("episode_index").Int()
 	raw := strings.TrimSpace(r.Get("raw_url").String())
 	url := strings.TrimSpace(r.Get("url").String())
-	if url == "" {
+	if !isValidResolvedPlayURL(url) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "url不能为空"})
 		return
 	}
@@ -235,6 +275,9 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 	maxUsers := r.Get("max_users").Int()
 	password := r.Get("password").String()
 	playURL := strings.TrimSpace(r.Get("play_url").String())
+	if !isValidResolvedPlayURL(playURL) {
+		playURL = ""
+	}
 	episode := strings.TrimSpace(r.Get("episode").String())
 	if episode == "" {
 		episode = strings.TrimSpace(r.Get("episode_index").String())
@@ -292,7 +335,7 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 					return
 				}
 				decoded := decodeWatchResolvedCache(cached)
-				if playURL == "" && decoded.URL != "" {
+				if playURL == "" && isValidResolvedPlayURL(decoded.URL) {
 					playURL = decoded.URL
 				}
 				if len(playHeaders) == 0 {
@@ -314,13 +357,15 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 			if playURL == "" {
 				if cached, err := redisClient.Get(context.Background(), cacheKey).Result(); err == nil && strings.TrimSpace(cached) != "" {
 					decoded := decodeWatchResolvedCache(cached)
-					playURL = decoded.URL
-					if len(playHeaders) == 0 {
-						playHeaders = decoded.Headers
+					if isValidResolvedPlayURL(decoded.URL) {
+						playURL = decoded.URL
+						if len(playHeaders) == 0 {
+							playHeaders = decoded.Headers
+						}
 					}
 				}
 			}
-			if playURL != "" {
+			if playURL != "" && isValidResolvedPlayURL(playURL) {
 				_ = redisClient.Set(context.Background(), cacheKey, encodeWatchResolvedCache(watchResolvedCacheValue{
 					URL: playURL, Headers: playHeaders,
 				}), 2*time.Hour).Err()
@@ -328,7 +373,7 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 		}
 	}
 	// 同步写入新 resolved cache key，便于详情页播放后创建房间直接命中
-	if playURL != "" && vodID > 0 {
+	if playURL != "" && vodID > 0 && isValidResolvedPlayURL(playURL) {
 		if redisClient := service.GetRedis(); redisClient != nil {
 			_ = redisClient.Set(context.Background(), watchResolvedCacheKey(vodID, sourceIndex, gconv.Int(episode), rawURL), encodeWatchResolvedCache(watchResolvedCacheValue{
 				URL: playURL, Headers: playHeaders,
