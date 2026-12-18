@@ -2450,10 +2450,27 @@ func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
 
 	list := make([]g.Map, 0, len(records))
 	seenUsers := map[int]bool{}
+	userIDs := make([]int, 0, len(records))
+	for _, record := range records {
+		uid := record["user_id"].Int()
+		if uid > 0 && !seenUsers[uid] {
+			seenUsers[uid] = true
+			userIDs = append(userIDs, uid)
+		}
+	}
+	avatarMap := map[int]string{}
+	if len(userIDs) > 0 {
+		userRows, _ := db.Model(cfg.Database.Prefix+"user").
+			Fields("user_id", "user_portrait").
+			WhereIn("user_id", userIDs).
+			All()
+		for _, ur := range userRows {
+			avatarMap[ur["user_id"].Int()] = strings.TrimSpace(ur["user_portrait"].String())
+		}
+	}
 	for _, record := range records {
 		reviewID := record["comment_id"].Int()
 		uid := record["user_id"].Int()
-		seenUsers[uid] = true
 		liked := false
 		reported := false
 		if userID > 0 {
@@ -2465,16 +2482,17 @@ func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
 			reported = reportCount > 0
 		}
 		list = append(list, g.Map{
-			"review_id":    reviewID,
-			"user_id":      uid,
-			"user_name":    record["comment_name"].String(),
-			"score":        record["comment_score"].Int(),
-			"content":      record["comment_content"].String(),
-			"create_time":  record["comment_time"].Int64(),
-			"up_count":     record["comment_up"].Int(),
-			"report_count": record["comment_report"].Int(),
-			"liked":        liked,
-			"reported":     reported,
+			"review_id":     reviewID,
+			"user_id":       uid,
+			"user_name":     record["comment_name"].String(),
+			"user_portrait": avatarMap[uid],
+			"score":         record["comment_score"].Int(),
+			"content":       record["comment_content"].String(),
+			"create_time":   record["comment_time"].Int64(),
+			"up_count":      record["comment_up"].Int(),
+			"report_count":  record["comment_report"].Int(),
+			"liked":         liked,
+			"reported":      reported,
 		})
 	}
 
@@ -2494,26 +2512,29 @@ func (c *AppApiController) GetScoreReviews(r *ghttp.Request) {
 				continue
 			}
 			userName := fmt.Sprintf("用户%d", uid)
+			avatar := ""
 			if uid > 0 {
-				if ur, _ := db.Model(cfg.Database.Prefix+"user").Fields("user_name,user_nick_name").Where("user_id", uid).One(); ur != nil {
+				if ur, _ := db.Model(cfg.Database.Prefix+"user").Fields("user_name,user_nick_name,user_portrait").Where("user_id", uid).One(); ur != nil {
 					if n := strings.TrimSpace(ur["user_nick_name"].String()); n != "" {
 						userName = n
 					} else if n := strings.TrimSpace(ur["user_name"].String()); n != "" {
 						userName = n
 					}
+					avatar = strings.TrimSpace(ur["user_portrait"].String())
 				}
 			}
 			list = append(list, g.Map{
-				"review_id":    0,
-				"user_id":      uid,
-				"user_name":    userName,
-				"score":        dr["score"].Int(),
-				"content":      "",
-				"create_time":  dr["create_time"].Int64(),
-				"up_count":     0,
+				"review_id":     0,
+				"user_id":       uid,
+				"user_name":     userName,
+				"user_portrait": avatar,
+				"score":         dr["score"].Int(),
+				"content":       "",
+				"create_time":   dr["create_time"].Int64(),
+				"up_count":      0,
 				"report_count": 0,
-				"liked":        false,
-				"reported":     false,
+				"liked":         false,
+				"reported":      false,
 			})
 		}
 		if len(list) > 0 {
