@@ -1,0 +1,103 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <div class="my-toolbar-box">
+        <div class="mb10">
+            <form class="layui-form" method="get" action="{{url "community/index"}}">
+                <div class="layui-input-inline w150">
+                    <select name="post_type">
+                        <option value="">全部类型</option>
+                        <option value="text" {{if eq (index .param "post_type") "text"}}selected{{end}}>纯文字</option>
+                        <option value="daily" {{if eq (index .param "post_type") "daily"}}selected{{end}}>日常</option>
+                        <option value="request_novel" {{if eq (index .param "post_type") "request_novel"}}selected{{end}}>求小说</option>
+                        <option value="request_comic" {{if eq (index .param "post_type") "request_comic"}}selected{{end}}>求漫画</option>
+                        <option value="share_vod" {{if eq (index .param "post_type") "share_vod"}}selected{{end}}>分享视频</option>
+                        <option value="share_drama" {{if eq (index .param "post_type") "share_drama"}}selected{{end}}>分享短剧</option>
+                        <option value="share_novel" {{if eq (index .param "post_type") "share_novel"}}selected{{end}}>分享小说</option>
+                        <option value="share_comic" {{if eq (index .param "post_type") "share_comic"}}selected{{end}}>分享漫画</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w120">
+                    <select name="status">
+                        <option value="">全部状态</option>
+                        <option value="1" {{if eq (index .param "status") "1"}}selected{{end}}>已发布</option>
+                        <option value="0" {{if eq (index .param "status") "0"}}selected{{end}}>待审核</option>
+                        <option value="2" {{if eq (index .param "status") "2"}}selected{{end}}>已屏蔽</option>
+                    </select>
+                </div>
+                <button class="layui-btn mgl-20 j-search">{{lang "btn_search"}}</button>
+            </form>
+        </div>
+        <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
+            <a data-href="{{url "community/del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
+        </div>
+    </div>
+
+    <form class="layui-form" method="post" id="pageListForm">
+        <table class="layui-table" lay-size="sm">
+            <thead>
+            <tr>
+                <th width="25"><input type="checkbox" lay-skin="primary" lay-filter="allChoose"></th>
+                <th width="60">ID</th>
+                <th width="90">类型</th>
+                <th width="120">用户</th>
+                <th>标题/内容</th>
+                <th width="180">分享</th>
+                <th width="70">状态</th>
+                <th width="140">时间</th>
+                <th width="120">操作</th>
+            </tr>
+            </thead>
+            {{range $vo := .list}}
+            <tr>
+                <td><input type="checkbox" name="ids[]" value="{{index $vo "post_id"}}" class="layui-checkbox checkbox-ids" lay-skin="primary"></td>
+                <td>{{index $vo "post_id"}}</td>
+                <td>{{index $vo "post_type"}}</td>
+                <td>{{index $vo "user_name"}}<div class="c-999 f-12">UID:{{index $vo "user_id"}}</div></td>
+                <td>
+                    <div><strong>{{index $vo "post_title"}}</strong></div>
+                    <div class="c-999 f-12" style="max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{index $vo "post_content"}}</div>
+                </td>
+                <td>
+                    {{if index $vo "share_type"}}<div>{{index $vo "share_type"}} #{{index $vo "share_id"}}</div><div class="c-999 f-12">{{index $vo "share_title"}}</div>{{end}}
+                </td>
+                <td>
+                    {{$st := printf "%v" (index $vo "post_status")}}
+                    {{if eq $st "1"}}<span class="layui-badge layui-bg-green">已发布</span>
+                    {{else if eq $st "2"}}<span class="layui-badge">已屏蔽</span>
+                    {{else}}<span class="layui-badge layui-bg-gray">待审核</span>{{end}}
+                </td>
+                <td class="f-12">{{index $vo "post_time"}}</td>
+                <td>
+                    <a class="layui-badge-rim j-iframe" data-href="{{url "community/info"}}?id={{index $vo "post_id"}}" href="javascript:;" title="编辑">编辑</a>
+                    <a class="layui-badge-rim j-tr-del" data-href="{{url "community/del"}}?ids={{index $vo "post_id"}}" href="javascript:;" title="删除">删除</a>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        <div id="pages" class="center"></div>
+    </form>
+</div>
+
+{{template "admin/public/foot.html" .}}
+
+<script type="text/javascript">
+    var curUrl="{{url "community/data"}}?{{$paramStr}}";
+    layui.use(['laypage', 'layer','form'], function() {
+        var laypage = layui.laypage, layer = layui.layer, form = layui.form;
+        laypage.render({
+            elem: 'pages'
+            ,count: {{.total}}
+            ,limit: {{.limit}}
+            ,curr: {{.page}}
+            ,layout: ['count', 'prev', 'page', 'next', 'limit', 'skip']
+            ,jump: function(obj,first){
+                if(!first){
+                    location.href = curUrl.replace("page={{.page}}","page="+obj.curr).replace("limit={{.limit}}","limit="+obj.limit);
+                }
+            }
+        });
+    });
+</script>
+</body>
+</html>

@@ -201,6 +201,10 @@ var MenuItems = []map[string]interface{}{
 			{"show": 0, "name": "--评论信息维护", "controller": "comment", "action": "info"},
 			{"show": 0, "name": "--评论删除", "controller": "comment", "action": "del"},
 			{"show": 0, "name": "--评论状态", "controller": "comment", "action": "field"},
+			{"show": 1, "name": "社区管理", "controller": "community", "action": "index"},
+			{"show": 0, "name": "--社区信息维护", "controller": "community", "action": "info"},
+			{"show": 0, "name": "--社区删除", "controller": "community", "action": "del"},
+			{"show": 0, "name": "--社区状态", "controller": "community", "action": "field"},
 		},
 	},
 	{

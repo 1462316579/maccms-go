@@ -1,0 +1,100 @@
+{{template "admin/public/head.html" .}}
+<div class="page-container p10">
+    <form class="layui-form layui-form-pane" method="post" action="{{url "community/save"}}">
+        <input type="hidden" name="post_id" value="{{index .info "post_id"}}">
+        <div class="layui-form-item">
+            <label class="layui-form-label">类型</label>
+            <div class="layui-input-block">
+                <select name="post_type">
+                    <option value="text" {{if eq (printf "%v" (index .info "post_type")) "text"}}selected{{end}}>纯文字</option>
+                    <option value="daily" {{if eq (printf "%v" (index .info "post_type")) "daily"}}selected{{end}}>日常</option>
+                    <option value="request_novel" {{if eq (printf "%v" (index .info "post_type")) "request_novel"}}selected{{end}}>求小说</option>
+                    <option value="request_comic" {{if eq (printf "%v" (index .info "post_type")) "request_comic"}}selected{{end}}>求漫画</option>
+                    <option value="share_vod" {{if eq (printf "%v" (index .info "post_type")) "share_vod"}}selected{{end}}>分享视频</option>
+                    <option value="share_drama" {{if eq (printf "%v" (index .info "post_type")) "share_drama"}}selected{{end}}>分享短剧</option>
+                    <option value="share_novel" {{if eq (printf "%v" (index .info "post_type")) "share_novel"}}selected{{end}}>分享小说</option>
+                    <option value="share_comic" {{if eq (printf "%v" (index .info "post_type")) "share_comic"}}selected{{end}}>分享漫画</option>
+                </select>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">标题</label>
+            <div class="layui-input-block">
+                <input type="text" name="post_title" value="{{index .info "post_title"}}" class="layui-input" placeholder="标题（可选）">
+            </div>
+        </div>
+        <div class="layui-form-item layui-form-text">
+            <label class="layui-form-label">内容</label>
+            <div class="layui-input-block">
+                <textarea name="post_content" class="layui-textarea" placeholder="支持纯文字内容">{{index .info "post_content"}}</textarea>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">图片</label>
+            <div class="layui-input-block">
+                <input type="text" name="post_images" value="{{index .info "post_images"}}" class="layui-input" placeholder="图片URL，多个用逗号分隔">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">分享类型</label>
+            <div class="layui-input-block">
+                <input type="text" name="share_type" value="{{index .info "share_type"}}" class="layui-input" placeholder="vod/drama/novel/comic">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">分享ID</label>
+            <div class="layui-input-block">
+                <input type="text" name="share_id" value="{{index .info "share_id"}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">分享标题</label>
+            <div class="layui-input-block">
+                <input type="text" name="share_title" value="{{index .info "share_title"}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">分享图</label>
+            <div class="layui-input-block">
+                <input type="text" name="share_pic" value="{{index .info "share_pic"}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">分享链接</label>
+            <div class="layui-input-block">
+                <input type="text" name="share_url" value="{{index .info "share_url"}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">状态</label>
+            <div class="layui-input-block">
+                <select name="post_status">
+                    <option value="1" {{if eq (printf "%v" (index .info "post_status")) "1"}}selected{{end}}>已发布</option>
+                    <option value="0" {{if eq (printf "%v" (index .info "post_status")) "0"}}selected{{end}}>待审核</option>
+                    <option value="2" {{if eq (printf "%v" (index .info "post_status")) "2"}}selected{{end}}>已屏蔽</option>
+                </select>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <div class="layui-input-block">
+                <button type="submit" class="layui-btn" lay-submit lay-filter="formSubmit">保存</button>
+                <button type="button" class="layui-btn layui-btn-primary" onclick="layer_close()">关闭</button>
+            </div>
+        </div>
+    </form>
+</div>
+{{template "admin/public/foot.html" .}}
+<script>
+layui.use(['form'], function(){
+    var form = layui.form;
+    form.on('submit(formSubmit)', function(data){
+        $.post("{{url "community/save"}}", data.field, function(res){
+            if(res.code==1){ layer.msg(res.msg,{icon:1,time:800}, function(){ parent.location.reload(); }); }
+            else { layer.msg(res.msg||'保存失败',{icon:2}); }
+        });
+        return false;
+    });
+});
+</script>
+</body>
+</html>

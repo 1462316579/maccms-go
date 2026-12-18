@@ -952,6 +952,12 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						adminGroup.ALL("/gbook/save", func(r *ghttp.Request) { controller.NewGbookController().Save(r) })
 						adminGroup.ALL("/gbook/del", func(r *ghttp.Request) { controller.NewGbookController().Del(r) })
 						adminGroup.ALL("/gbook/field", func(r *ghttp.Request) { controller.NewGbookController().Field(r) })
+						adminGroup.ALL("/community/index", func(r *ghttp.Request) { controller.NewCommunityController().Index(r) })
+						adminGroup.ALL("/community/data", func(r *ghttp.Request) { controller.NewCommunityController().Data(r) })
+						adminGroup.ALL("/community/info", func(r *ghttp.Request) { controller.NewCommunityController().Info(r) })
+						adminGroup.ALL("/community/save", func(r *ghttp.Request) { controller.NewCommunityController().Save(r) })
+						adminGroup.ALL("/community/del", func(r *ghttp.Request) { controller.NewCommunityController().Del(r) })
+						adminGroup.ALL("/community/field", func(r *ghttp.Request) { controller.NewCommunityController().Field(r) })
 						adminGroup.ALL("/gbook/app_reply", idsappCtrl.AppMailboxReply)
 						adminGroup.POST("/gbook/app_save_reply", idsappCtrl.AppMailboxSaveReply)
 						adminGroup.ALL("/gbook/app_del", idsappCtrl.AppMailboxDelete)
@@ -2140,6 +2146,9 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 
 				// ---- Comment routes (api.php/comment/*) ----
 				group.ALL("/comment/get_list", func(r *ghttp.Request) { controller.NewApiController().ApiCommentGetList(r) })
+				group.ALL("/community/list", func(r *ghttp.Request) { controller.NewAppApiController().ApiCommunityList(r) })
+				group.ALL("/community/detail", func(r *ghttp.Request) { controller.NewAppApiController().ApiCommunityDetail(r) })
+				group.ALL("/community/create", func(r *ghttp.Request) { controller.NewAppApiController().ApiCommunityCreate(r) })
 				group.ALL("/comment/submit", func(r *ghttp.Request) { controller.NewApiController().ApiCommentSubmit(r) })
 				group.ALL("/comment/report", func(r *ghttp.Request) { controller.NewApiController().ApiCommentReport(r) })
 				group.ALL("/comment/digg", func(r *ghttp.Request) { controller.NewApiController().ApiCommentDigg(r) })
@@ -2347,6 +2356,9 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/comic/chapters", appApi.ComicChapters)
 				group.ALL("/v1/drama/list", appApi.DramaList)
 				group.ALL("/v1/drama/detail", appApi.DramaDetail)
+				group.ALL("/v1/community/list", appApi.ApiCommunityList)
+				group.ALL("/v1/community/detail", appApi.ApiCommunityDetail)
+				group.ALL("/v1/community/create", appApi.ApiCommunityCreate)
 
 				// Server binary update endpoints are only exposed under /admin/update/*
 				// with AuthMiddleware. They must never be reachable from the public /api group.

@@ -29,6 +29,7 @@ func MigrateAppUserTables(ctx context.Context) {
 	ulog := quoteIdentifier(prefix + "ulog")
 	comment := quoteIdentifier(prefix + "comment")
 	gbook := quoteIdentifier(prefix + "gbook")
+	migrateCommunityPostTable(ctx, db, prefix)
 
 	if tableExists(ctx, db, prefix+"user_favorites") {
 		sql := fmt.Sprintf(`
@@ -88,4 +89,38 @@ func tableExists(ctx context.Context, db gdb.DB, name string) bool {
 
 func quoteIdentifier(name string) string {
 	return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+}
+
+func migrateCommunityPostTable(ctx context.Context, db gdb.DB, prefix string) {
+	table := quoteIdentifier(prefix + "community_post")
+	sql := fmt.Sprintf(`
+CREATE TABLE IF NOT EXISTS %s (
+  post_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id INT UNSIGNED NOT NULL DEFAULT 0,
+  post_type VARCHAR(20) NOT NULL DEFAULT 'daily',
+  post_title VARCHAR(255) NOT NULL DEFAULT '',
+  post_content TEXT,
+  post_images TEXT,
+  share_type VARCHAR(20) NOT NULL DEFAULT '',
+  share_id INT UNSIGNED NOT NULL DEFAULT 0,
+  share_title VARCHAR(255) NOT NULL DEFAULT '',
+  share_pic VARCHAR(500) NOT NULL DEFAULT '',
+  share_url VARCHAR(1000) NOT NULL DEFAULT '',
+  post_status TINYINT NOT NULL DEFAULT 1,
+  post_up INT UNSIGNED NOT NULL DEFAULT 0,
+  post_down INT UNSIGNED NOT NULL DEFAULT 0,
+  comment_num INT UNSIGNED NOT NULL DEFAULT 0,
+  post_time INT UNSIGNED NOT NULL DEFAULT 0,
+  post_update_time INT UNSIGNED NOT NULL DEFAULT 0,
+  post_ip VARCHAR(64) NOT NULL DEFAULT '',
+  user_name VARCHAR(100) NOT NULL DEFAULT '',
+  user_avatar VARCHAR(500) NOT NULL DEFAULT '',
+  PRIMARY KEY (post_id),
+  KEY idx_user_id (user_id),
+  KEY idx_post_type (post_type),
+  KEY idx_post_status (post_status),
+  KEY idx_post_time (post_time),
+  KEY idx_share (share_type, share_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`, table)
+	_, _ = db.Exec(ctx, sql)
 }
