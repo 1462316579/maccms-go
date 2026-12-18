@@ -5279,9 +5279,8 @@ func (c *AppApiController) GetVodExtendList(r *ghttp.Request) {
 	area := r.Get("area").String()
 	year := r.Get("year").String()
 	lang := r.Get("lang").String()
-	// 漫画/小说分类只保留扩展分类
+	// 漫画/小说分类支持扩展分类/地区
 	if mid == 12 || mid == 2 {
-		area = ""
 		year = ""
 		lang = ""
 	}
