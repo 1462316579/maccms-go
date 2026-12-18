@@ -5726,6 +5726,11 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 
 	// Novel and comic sources can contain direct URLs alongside encoded or HTML
 	// URLs in the same chapter list. Preserve direct entries and parse the rest.
+	if imgs := parseDirectImageList(urlStr); len(imgs) > 0 {
+		content := strings.Join(imgs, "\n")
+		writeResp(200, "直链透传", imgs[0], content)
+		return
+	}
 	if looksLikeMediaURL(urlStr) {
 		writeResp(200, "直链透传", urlStr)
 		return
@@ -5975,6 +5980,47 @@ func extractEmbeddedParseTarget(s string) string {
 	return ""
 }
 
+func looksLikeDirectImageURL(s string) bool {
+	lower := strings.ToLower(strings.TrimSpace(s))
+	if !(strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")) {
+		return false
+	}
+	if strings.Contains(lower, ".html") || strings.Contains(lower, "/play/") {
+		return false
+	}
+	for _, ext := range []string{".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp", ".svg"} {
+		if strings.Contains(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseDirectImageList(raw string) []string {
+	normalized := strings.ReplaceAll(strings.ReplaceAll(raw, "\r", "\n"), `\/`, "/")
+	normalized = strings.ReplaceAll(normalized, "$$", "\n")
+	normalized = strings.ReplaceAll(normalized, "#", "\n")
+	parts := strings.FieldsFunc(normalized, func(r rune) bool {
+		return r == '\n' || r == ',' || r == ';'
+	})
+	out := make([]string, 0, len(parts))
+	seen := map[string]struct{}{}
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !looksLikeDirectImageURL(p) {
+			continue
+		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	return out
+}
 // looksLikeMediaURL returns true if s points to an obvious media file (m3u8/mp4/etc)
 // and is NOT an HTML play page (/play/, /video/, play.cycani.org, etc).
 func looksLikeMediaURL(s string) bool {
