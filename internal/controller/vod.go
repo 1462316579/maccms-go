@@ -137,6 +137,18 @@ func (c *VodController) Index(r *ghttp.Request) {
 		"total": total,
 		"limit": limit,
 		"page":  page,
+		"param": g.Map{
+			"level":  level,
+			"wd":     wd,
+			"status": status,
+			"lock":   lock,
+			"url":    r.Get("url").String(),
+			"points": r.Get("points").String(),
+			"repeat": r.Get("repeat").String(),
+			"pic":    r.Get("pic").String(),
+			"type":   r.Get("type").String(),
+			"order":  r.Get("order").String(),
+		},
 	})
 }
 

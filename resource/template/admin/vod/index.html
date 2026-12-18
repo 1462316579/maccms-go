@@ -6,6 +6,20 @@
         <div class="mb-2">
             <form class="layui-form space-x-1 space-y-1" method="post" action="{{url "data"}}">
                 <div class="layui-input-inline w150">
+                    <select name="status">
+                        <option value="">{{lang "select_status"}}</option>
+                        <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
+                        <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="lock">
+                        <option value="">{{lang "select_lock"}}</option>
+                        <option value="0" {{if eq (index .param "lock") "0"}}selected {{end}}>{{lang "unlock"}}</option>
+                        <option value="1" {{if eq (index .param "lock") "1"}}selected {{end}}>{{lang "lock"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
                     <select name="level">
                         <option value="">{{lang "select_level"}}</option>
                         <option value="9" {{if eq (index .param "level") "9"}}selected {{end}}>{{lang "level"}}9-{{lang "slide"}}</option>
@@ -17,6 +31,25 @@
                         <option value="6" {{if eq (index .param "level") "6"}}selected {{end}}>{{lang "level"}}6</option>
                         <option value="7" {{if eq (index .param "level") "7"}}selected {{end}}>{{lang "level"}}7</option>
                         <option value="8" {{if eq (index .param "level") "8"}}selected {{end}}>{{lang "level"}}8</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="url">
+                        <option value="">{{lang "admin/vod/select_player"}}</option>
+                        <option value="1" {{if eq (index .param "url") "1"}}selected {{end}}>{{lang "admin/vod/player_empty"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="points">
+                        <option value="">{{lang "points"}}</option>
+                        <option value="0" {{if eq (index .param "points") "0"}}selected {{end}}>{{lang "admin/vod/no"}}</option>
+                        <option value="1" {{if eq (index .param "points") "1"}}selected {{end}}>{{lang "admin/vod/have"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="repeat">
+                        <option value="">是否重复</option>
+                        <option value="1" {{if eq (index .param "repeat") "1"}}selected {{end}}>重复数据</option>
                     </select>
                 </div>
                 <div class="layui-input-inline">
