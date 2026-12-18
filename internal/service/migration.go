@@ -205,6 +205,11 @@ var migrations = []Migration{
 		Up:   migrateWatchRoomEpisodeIndex,
 	},
 	{
+		ID:   "20261218_000001",
+		Name: "add_watch_room_play_headers",
+		Up:   migrateWatchRoomPlayHeaders,
+	},
+	{
 		ID:   "20261205_000024",
 		Name: "update_novel_type_extend_class",
 		Up:   migrateNovelTypeExtendClass,
@@ -543,6 +548,15 @@ func migrateWatchRoomEpisodeIndex(ctx context.Context, db gdb.DB, prefix string)
 		return nil
 	}
 	return addColumnIfMissing(ctx, db, t, "episode_index", "int(11) NOT NULL DEFAULT 0 COMMENT '当前集数索引'")
+}
+
+// migrateWatchRoomPlayHeaders 保存复用播放地址所需的请求头，避免进房后因缺少 Referer 等请求头无法播放。
+func migrateWatchRoomPlayHeaders(ctx context.Context, db gdb.DB, prefix string) error {
+	t := prefix + "idsapp_watch_room"
+	if !tableExists(ctx, db, t) {
+		return nil
+	}
+	return addColumnIfMissing(ctx, db, t, "play_headers", "text COMMENT '播放地址复用的请求头(JSON)'")
 }
 
 // migrateClearSeededTaskDefaults used to remove demo task defaults.

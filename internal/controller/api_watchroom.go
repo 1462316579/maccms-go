@@ -53,6 +53,67 @@ func watchResolvedCacheKey(vodID int, sourceIndex int, episodeIndex int, raw str
 	return "watch:resolved:" + hex.EncodeToString(h[:])
 }
 
+// watchResolvedCacheValue 保存解析后的播放地址以及复用该地址所必需的请求头。
+// 只缓存 URL 会导致其它成员进房后因缺少 Referer/Cookie 等请求头而播放失败。
+type watchResolvedCacheValue struct {
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// parseWatchHeaders 宽松解析请求头：兼容 JSON 字符串、map 以及表单重复键。
+func parseWatchHeaders(value interface{}) map[string]string {
+	if value == nil {
+		return nil
+	}
+	src := gconv.Map(value)
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(src))
+	for k, v := range src {
+		key := strings.TrimSpace(k)
+		if key == "" {
+			continue
+		}
+		out[key] = strings.TrimSpace(gconv.String(v))
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// decodeWatchResolvedCache 同时兼容旧版本只存 URL 的字符串值。
+func decodeWatchResolvedCache(val string) watchResolvedCacheValue {
+	v := strings.TrimSpace(val)
+	if v == "" {
+		return watchResolvedCacheValue{}
+	}
+	if strings.HasPrefix(v, "{") {
+		var decoded watchResolvedCacheValue
+		if err := json.Unmarshal([]byte(v), &decoded); err == nil {
+			decoded.URL = strings.TrimSpace(decoded.URL)
+			if decoded.URL != "" {
+				decoded.Headers = parseWatchHeaders(decoded.Headers)
+				return decoded
+			}
+		}
+	}
+	return watchResolvedCacheValue{URL: v}
+}
+
+func encodeWatchResolvedCache(v watchResolvedCacheValue) string {
+	if len(v.Headers) == 0 {
+		// 保持旧格式，兼容老版本 APP 直接读取 URL。
+		return v.URL
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return v.URL
+	}
+	return string(b)
+}
+
 // GetResolvedPlayCache GET /api/v1/watch/resolve_cache
 func (c *WatchRoomApiController) GetResolvedPlayCache(r *ghttp.Request) {
 	vodID := r.Get("vod_id").Int()
@@ -67,11 +128,20 @@ func (c *WatchRoomApiController) GetResolvedPlayCache(r *ghttp.Request) {
 	if redis := service.GetRedis(); redis != nil {
 		val, err := redis.Get(r.Context(), key).Result()
 		if err == nil && strings.TrimSpace(val) != "" {
-			r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{"url": val, "cached": true}})
+			cached := decodeWatchResolvedCache(val)
+			headers := cached.Headers
+			if headers == nil {
+				headers = map[string]string{}
+			}
+			r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{
+				"url": cached.URL, "headers": headers, "cached": true,
+			}})
 			return
 		}
 	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "miss", "data": g.Map{"url": "", "cached": false}})
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "miss", "data": g.Map{
+		"url": "", "headers": map[string]string{}, "cached": false,
+	}})
 }
 
 // SetResolvedPlayCache POST /api/v1/watch/resolve_cache
@@ -85,9 +155,12 @@ func (c *WatchRoomApiController) SetResolvedPlayCache(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "url不能为空"})
 		return
 	}
+	headers := parseWatchHeaders(r.Get("headers").Val())
 	key := watchResolvedCacheKey(vodID, sourceIndex, episodeIndex, raw)
 	if redis := service.GetRedis(); redis != nil {
-		_ = redis.Set(r.Context(), key, url, 30*time.Minute).Err()
+		_ = redis.Set(r.Context(), key, encodeWatchResolvedCache(watchResolvedCacheValue{
+			URL: url, Headers: headers,
+		}), 30*time.Minute).Err()
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "data": g.Map{"cached": true}})
 }
@@ -168,6 +241,7 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 	}
 	sourceIndex := r.Get("source_index").Int()
 	rawURL := strings.TrimSpace(r.Get("raw_url").String())
+	playHeaders := parseWatchHeaders(r.Get("play_headers").Val())
 
 	if roomName == "" {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "房间名称不能为空"})
@@ -210,18 +284,25 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 	now := time.Now().Unix()
 
 	// 优先使用详情页播放时缓存到 Redis 的已解析直链（按 vod/source/episode/raw 维度）
-	if playURL == "" && vodID > 0 {
+	if vodID > 0 {
 		if redisClient := service.GetRedis(); redisClient != nil {
-			cacheKey := watchResolvedCacheKey(vodID, sourceIndex, gconv.Int(episode), rawURL)
-			if cached, err := redisClient.Get(context.Background(), cacheKey).Result(); err == nil && strings.TrimSpace(cached) != "" {
-				playURL = strings.TrimSpace(cached)
-			}
-			// 兼容旧 key（无 source/raw）
-			if playURL == "" && episode != "" {
-				oldKey := watchResolvedCacheKey(vodID, 0, gconv.Int(episode), "")
-				if cached, err := redisClient.Get(context.Background(), oldKey).Result(); err == nil && strings.TrimSpace(cached) != "" {
-					playURL = strings.TrimSpace(cached)
+			readCache := func(cacheKey string) {
+				cached, err := redisClient.Get(context.Background(), cacheKey).Result()
+				if err != nil || strings.TrimSpace(cached) == "" {
+					return
 				}
+				decoded := decodeWatchResolvedCache(cached)
+				if playURL == "" && decoded.URL != "" {
+					playURL = decoded.URL
+				}
+				if len(playHeaders) == 0 {
+					playHeaders = decoded.Headers
+				}
+			}
+			readCache(watchResolvedCacheKey(vodID, sourceIndex, gconv.Int(episode), rawURL))
+			// 兼容旧 key（无 source/raw）
+			if episode != "" {
+				readCache(watchResolvedCacheKey(vodID, 0, gconv.Int(episode), ""))
 			}
 		}
 	}
@@ -232,18 +313,33 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 		if redisClient := service.GetRedis(); redisClient != nil {
 			if playURL == "" {
 				if cached, err := redisClient.Get(context.Background(), cacheKey).Result(); err == nil && strings.TrimSpace(cached) != "" {
-					playURL = strings.TrimSpace(cached)
+					decoded := decodeWatchResolvedCache(cached)
+					playURL = decoded.URL
+					if len(playHeaders) == 0 {
+						playHeaders = decoded.Headers
+					}
 				}
 			}
 			if playURL != "" {
-				_ = redisClient.Set(context.Background(), cacheKey, playURL, 2*time.Hour).Err()
+				_ = redisClient.Set(context.Background(), cacheKey, encodeWatchResolvedCache(watchResolvedCacheValue{
+					URL: playURL, Headers: playHeaders,
+				}), 2*time.Hour).Err()
 			}
 		}
 	}
 	// 同步写入新 resolved cache key，便于详情页播放后创建房间直接命中
 	if playURL != "" && vodID > 0 {
 		if redisClient := service.GetRedis(); redisClient != nil {
-			_ = redisClient.Set(context.Background(), watchResolvedCacheKey(vodID, sourceIndex, gconv.Int(episode), rawURL), playURL, 30*time.Minute).Err()
+			_ = redisClient.Set(context.Background(), watchResolvedCacheKey(vodID, sourceIndex, gconv.Int(episode), rawURL), encodeWatchResolvedCache(watchResolvedCacheValue{
+				URL: playURL, Headers: playHeaders,
+			}), 30*time.Minute).Err()
+		}
+	}
+
+	playHeadersJSON := ""
+	if len(playHeaders) > 0 {
+		if b, err := json.Marshal(playHeaders); err == nil {
+			playHeadersJSON = string(b)
 		}
 	}
 
@@ -262,6 +358,7 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 		"status":          1,
 		"password":        password,
 		"play_url":        playURL,
+		"play_headers":    playHeadersJSON,
 		"episode_index":   episodeIndex,
 		"create_time":     now,
 		"update_time":     now,
@@ -289,6 +386,7 @@ func (c *WatchRoomApiController) CreateRoom(r *ghttp.Request) {
 			"tcp_port":        watchRoomTCPPort(),
 			"tcp_host":        watchRoomTCPHost(),
 			"play_url":        playURL,
+			"play_headers":    playHeaders,
 			"episode_index":   episodeIndex,
 		},
 	})
@@ -462,6 +560,7 @@ func (c *WatchRoomApiController) RoomDetail(r *ghttp.Request) {
 		"status":          record["status"].Int(),
 		"has_password":    record["password"].String() != "",
 		"play_url":        record["play_url"].String(),
+		"play_headers":    parseWatchHeaders(record["play_headers"].Val()),
 		"create_time":     record["create_time"].Int64(),
 		"ws_url":          getWSBaseURL(r) + gconv.String(roomID),
 		"tcp_port":        watchRoomTCPPort(),
@@ -554,6 +653,7 @@ func (c *WatchRoomApiController) JoinRoom(r *ghttp.Request) {
 		"tcp_port":        watchRoomTCPPort(),
 		"tcp_host":        watchRoomTCPHost(),
 		"play_url":        record["play_url"].String(),
+		"play_headers":    parseWatchHeaders(record["play_headers"].Val()),
 		"server_time":     time.Now().UnixMilli(),
 	}
 	if snap := GetWatchRoomHub().getSnapshot(roomID); len(snap) > 0 {

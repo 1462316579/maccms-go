@@ -2717,6 +2717,7 @@ CREATE TABLE `{prefix}idsapp_watch_room` (
     `status` tinyint NOT NULL DEFAULT 1 COMMENT '状态(0=关闭 1=开放)',
     `password` varchar(255) NOT NULL DEFAULT '' COMMENT '房间密码(bcrypt,空为无密码)',
     `play_url` text COMMENT '解析后的播放地址(可选缓存)',
+    `play_headers` text COMMENT '播放地址复用的请求头(JSON)',
     `episode_index` int(11) NOT NULL DEFAULT 0 COMMENT '当前集数索引',
     `create_time` bigint NOT NULL DEFAULT 0 COMMENT '创建时间',
     `update_time` bigint NOT NULL DEFAULT 0 COMMENT '更新时间',

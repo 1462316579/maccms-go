@@ -381,19 +381,26 @@ func (c *watchRoomClient) readPump() {
 			vodName := strings.TrimSpace(fmt.Sprint(msg["vod_name"]))
 			playURL := strings.TrimSpace(fmt.Sprint(msg["play_url"]))
 			episodeIndex := intFromAny(msg["episode_index"])
+			playHeaders := parseWatchHeaders(msg["play_headers"])
 			if vodName == "<nil>" { vodName = "" }
 			if playURL == "<nil>" { playURL = "" }
 			if vodID > 0 {
 				if db, err := service.GetDB(); err == nil && db != nil {
-					_, _ = db.Model(config.GetInstance().Database.Prefix+"idsapp_watch_room").Where("id", c.roomID).Update(g.Map{
+					updates := g.Map{
 						"vod_id": vodID, "vod_name": vodName, "play_url": playURL, "episode_index": episodeIndex, "update_time": time.Now().Unix(),
-					})
+					}
+					if len(playHeaders) > 0 {
+						if b, err := json.Marshal(playHeaders); err == nil {
+							updates["play_headers"] = string(b)
+						}
+					}
+					_, _ = db.Model(config.GetInstance().Database.Prefix+"idsapp_watch_room").Where("id", c.roomID).Update(updates)
 				}
 			}
 			seq := GetWatchRoomHub().nextSeq(c.roomID)
 			changeMsg := g.Map{
 				"type": "change", "vod_id": vodID, "vod_name": vodName, "play_url": playURL,
-				"episode_index": episodeIndex, "user_id": c.userID, "user_name": c.userName,
+				"play_headers": playHeaders, "episode_index": episodeIndex, "user_id": c.userID, "user_name": c.userName,
 				"seq": seq, "server_ts": time.Now().UnixMilli(), "timestamp": time.Now().Unix(),
 			}
 			GetWatchRoomHub().setLastSync(c.roomID, g.Map{"type":"sync","action":"pause","time":0,"seq":seq,"server_ts":time.Now().UnixMilli(),"timestamp":time.Now().Unix()})
@@ -623,19 +630,26 @@ func (c *watchRoomClient) readPumpWithReader(reader *bufio.Reader) {
 			vodName := strings.TrimSpace(fmt.Sprint(msg["vod_name"]))
 			playURL := strings.TrimSpace(fmt.Sprint(msg["play_url"]))
 			episodeIndex := intFromAny(msg["episode_index"])
+			playHeaders := parseWatchHeaders(msg["play_headers"])
 			if vodName == "<nil>" { vodName = "" }
 			if playURL == "<nil>" { playURL = "" }
 			if vodID > 0 {
 				if db, err := service.GetDB(); err == nil && db != nil {
-					_, _ = db.Model(config.GetInstance().Database.Prefix+"idsapp_watch_room").Where("id", c.roomID).Update(g.Map{
+					updates := g.Map{
 						"vod_id": vodID, "vod_name": vodName, "play_url": playURL, "episode_index": episodeIndex, "update_time": time.Now().Unix(),
-					})
+					}
+					if len(playHeaders) > 0 {
+						if b, err := json.Marshal(playHeaders); err == nil {
+							updates["play_headers"] = string(b)
+						}
+					}
+					_, _ = db.Model(config.GetInstance().Database.Prefix+"idsapp_watch_room").Where("id", c.roomID).Update(updates)
 				}
 			}
 			seq := GetWatchRoomHub().nextSeq(c.roomID)
 			changeMsg := g.Map{
 				"type": "change", "vod_id": vodID, "vod_name": vodName, "play_url": playURL,
-				"episode_index": episodeIndex, "user_id": c.userID, "user_name": c.userName,
+				"play_headers": playHeaders, "episode_index": episodeIndex, "user_id": c.userID, "user_name": c.userName,
 				"seq": seq, "server_ts": time.Now().UnixMilli(), "timestamp": time.Now().Unix(),
 			}
 			GetWatchRoomHub().setLastSync(c.roomID, g.Map{"type":"sync","action":"pause","time":0,"seq":seq,"server_ts":time.Now().UnixMilli(),"timestamp":time.Now().Unix()})
