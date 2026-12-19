@@ -96,6 +96,15 @@
                         </div>
                     </div>
                     <div class="layui-form-item">
+                        <label class="layui-form-label">短剧积分扣费：</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="user[drama_points_type]" value="0"
+                                title="按集扣费" {{if ne (toint (index (index .config "user") "drama_points_type")) 1}}checked {{end}} form="form_config_user">
+                            <input type="radio" name="user[drama_points_type]" value="1"
+                                title="按部扣费" {{if eq (toint (index (index .config "user") "drama_points_type")) 1}}checked {{end}} form="form_config_user">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
                         <label class="layui-form-label">{{lang "admin/system/configuser/filter_words"}}：</label>
                         <div class="layui-input-block">
                             <textarea name="user[filter_words]" class="layui-textarea"

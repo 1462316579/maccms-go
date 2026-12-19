@@ -2880,7 +2880,7 @@ func (c *AdminController) ConfigUser(r *ghttp.Request) {
 		userCfg := parseFormSection(r, "user")
 		oldUserCfg, _ := cfgData["user"].(map[string]interface{})
 		if oldUserCfg != nil {
-			for _, key := range []string{"status", "reg_open", "reg_status", "reg_verify", "login_verify", "reg_num", "trysee", "vod_points_type", "art_points_type", "manga_points_type", "filter_words"} {
+			for _, key := range []string{"status", "reg_open", "reg_status", "reg_verify", "login_verify", "reg_num", "trysee", "vod_points_type", "art_points_type", "manga_points_type", "drama_points_type", "filter_words"} {
 				if _, exists := userCfg[key]; !exists {
 					userCfg[key] = oldUserCfg[key]
 				}

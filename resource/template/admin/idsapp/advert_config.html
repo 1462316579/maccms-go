@@ -85,6 +85,20 @@
         </div>
         <div class="layui-form-mid layui-word-aux">每天签到可观看激励视频领取积分的次数，0为关闭</div>
     </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">观看激励视频奖励会员(天)</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_watch_reward_vip_days" value="{{.config.ad_watch_reward_vip_days}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">观看激励视频成功后奖励会员时长(天)，0为关闭；会延长 user_end_time</div>
+    </div>
+    <div class="layui-form-item">
+        <label class="layui-form-label" style="width:180px">观看激励视频去广告(分钟)</label>
+        <div class="layui-input-inline">
+            <input type="number" name="ad_watch_reward_noad_minutes" value="{{.config.ad_watch_reward_noad_minutes}}" class="layui-input" style="width:200px">
+        </div>
+        <div class="layui-form-mid layui-word-aux">观看激励视频成功后获得免广告时长(分钟)，0为关闭</div>
+    </div>
     <hr style="margin: 30px 0; border: 1px solid #e6e6e6;">
     <h3 style="margin-bottom: 20px;">激励视频云端回调</h3>
     <div class="layui-form-item">

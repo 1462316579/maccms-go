@@ -750,8 +750,10 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 	if p := gconv.Int(r.Get("rewardAmount").String()); p > 0 {
 		points = p
 	}
-	if points <= 0 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "reward points disabled", "isValid": false})
+	vipDays := gconv.Int(settings["ad_watch_reward_vip_days"])
+	noadMinutes := gconv.Int(settings["ad_watch_reward_noad_minutes"])
+	if points <= 0 && vipDays <= 0 && noadMinutes <= 0 {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "reward disabled", "isValid": false})
 		return
 	}
 
@@ -798,8 +800,45 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 		return
 	}
 
-	_, _ = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points)
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "isValid": true, "data": g.Map{"user_id": userID, "points": points, "trans_id": transID}})
+	vipDays = gconv.Int(settings["ad_watch_reward_vip_days"])
+	noadMinutes = gconv.Int(settings["ad_watch_reward_noad_minutes"])
+	update := g.Map{}
+	resp := g.Map{"user_id": userID, "trans_id": transID}
+	if points > 0 {
+		_, _ = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points)
+		resp["points"] = points
+	}
+
+	if vipDays > 0 {
+		endTime := gconv.Int64(user["user_end_time"])
+		if endTime < now.Unix() {
+			endTime = now.Unix()
+		}
+		endTime += int64(vipDays) * 86400
+		update["user_end_time"] = endTime
+		// 若当前不是会员组，默认提升到 group_id=2（常见VIP组）；不存在时也仅影响组标识
+		if gconv.Int(user["group_id"]) <= 1 {
+			update["group_id"] = 2
+		}
+		resp["vip_days"] = vipDays
+		resp["user_end_time"] = endTime
+	}
+
+	if noadMinutes > 0 {
+		noadEnd := gconv.Int64(user["user_noad_end_time"])
+		if noadEnd < now.Unix() {
+			noadEnd = now.Unix()
+		}
+		noadEnd += int64(noadMinutes) * 60
+		update["user_noad_end_time"] = noadEnd
+		resp["noad_minutes"] = noadMinutes
+		resp["user_noad_end_time"] = noadEnd
+	}
+
+	if len(update) > 0 {
+		_, _ = db.Model(prefix+"user").Where("user_id", userID).Data(update).Update()
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "isValid": true, "data": resp})
 }
 
 // AdvertEventReport POST /api/v1/advert/event

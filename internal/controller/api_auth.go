@@ -58,6 +58,8 @@ func (c *ApiController) ApiAuthMe(r *ghttp.Request) {
 				info["points"] = record["user_points"].Int()
 				info["user_portrait"] = record["user_portrait"].String()
 				info["vip_expire_time"] = record["user_end_time"].Int()
+				info["user_end_time"] = record["user_end_time"].Int()
+				info["user_noad_end_time"] = record["user_noad_end_time"].Int()
 			}
 		}
 	}

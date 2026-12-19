@@ -33,6 +33,7 @@ func MigrateAppUserTables(ctx context.Context) {
 	gbook := quoteIdentifier(prefix + "gbook")
 	migrateCommunityPostTable(ctx, db, prefix)
 	migrateDramaTypeDefaults(ctx, db, prefix)
+	migrateUserRewardColumns(ctx, db, prefix)
 
 	if tableExists(ctx, db, prefix+"user_favorites") {
 		sql := fmt.Sprintf(`
@@ -126,6 +127,16 @@ CREATE TABLE IF NOT EXISTS %s (
   KEY idx_share (share_type, share_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`, table)
 	_, _ = db.Exec(ctx, sql)
+}
+
+func migrateUserRewardColumns(ctx context.Context, db gdb.DB, prefix string) {
+	tableName := prefix + "user"
+	if !tableExists(ctx, db, tableName) {
+		return
+	}
+	table := quoteIdentifier(tableName)
+	// best-effort: ignore errors if column already exists
+	_, _ = db.Exec(ctx, fmt.Sprintf("ALTER TABLE %s ADD COLUMN user_noad_end_time INT UNSIGNED NOT NULL DEFAULT 0", table))
 }
 
 func migrateDramaTypeDefaults(ctx context.Context, db gdb.DB, prefix string) {
