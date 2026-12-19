@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
 
@@ -30,6 +32,7 @@ func MigrateAppUserTables(ctx context.Context) {
 	comment := quoteIdentifier(prefix + "comment")
 	gbook := quoteIdentifier(prefix + "gbook")
 	migrateCommunityPostTable(ctx, db, prefix)
+	migrateDramaTypeDefaults(ctx, db, prefix)
 
 	if tableExists(ctx, db, prefix+"user_favorites") {
 		sql := fmt.Sprintf(`
@@ -124,3 +127,102 @@ CREATE TABLE IF NOT EXISTS %s (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`, table)
 	_, _ = db.Exec(ctx, sql)
 }
+
+func migrateDramaTypeDefaults(ctx context.Context, db gdb.DB, prefix string) {
+	tableName := prefix + "drama_type"
+	if !tableExists(ctx, db, tableName) {
+		return
+	}
+	table := quoteIdentifier(tableName)
+	classList := "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"
+	now := time.Now().Unix()
+
+	rows, err := db.Query(ctx, fmt.Sprintf("SELECT type_id,type_name,type_extend FROM %s ORDER BY type_sort ASC, type_id ASC", table))
+	if err != nil {
+		return
+	}
+
+	ensureNames := []string{"真人剧", "AI剧", "漫剧"}
+	existingByName := map[string]bool{}
+	for _, row := range rows {
+		name := strings.TrimSpace(row["type_name"].String())
+		if name != "" {
+			existingByName[name] = true
+		}
+	}
+
+	// 如果目标分类都不存在但已有短剧分类，则按排序把前3个重命名为目标分类
+	hasAnyTarget := false
+	for _, n := range ensureNames {
+		if existingByName[n] {
+			hasAnyTarget = true
+			break
+		}
+	}
+	if !hasAnyTarget && len(rows) > 0 {
+		for i, row := range rows {
+			if i >= len(ensureNames) {
+				break
+			}
+			id := row["type_id"].Int()
+			if id > 0 {
+				_, _ = db.Exec(ctx, fmt.Sprintf("UPDATE %s SET type_name=? WHERE type_id=?", table), ensureNames[i], id)
+			}
+		}
+		rows, _ = db.Query(ctx, fmt.Sprintf("SELECT type_id,type_name,type_extend FROM %s ORDER BY type_sort ASC, type_id ASC", table))
+		existingByName = map[string]bool{}
+		for _, row := range rows {
+			name := strings.TrimSpace(row["type_name"].String())
+			if name != "" {
+				existingByName[name] = true
+			}
+		}
+	}
+
+	// 如果还没有这三个分类，则补齐（不删除已有分类，避免破坏已有数据绑定）
+	for i, name := range ensureNames {
+		if existingByName[name] {
+			continue
+		}
+		extend := map[string]string{
+			"class": classList, "area": "", "lang": "", "year": "",
+			"star": "", "director": "", "state": "", "version": "",
+		}
+		b, _ := json.Marshal(extend)
+		_, _ = db.Exec(ctx, fmt.Sprintf("INSERT INTO %s (type_name,type_en,type_sort,type_status,type_mid,type_pid,type_extend) VALUES (?,?,?,?,?,?,?)", table),
+			name, strings.ToLower(fmt.Sprintf("drama_%d", i+1)), i+1, 1, 13, 0, string(b))
+		existingByName[name] = true
+	}
+
+	// 统一刷新所有短剧分类的扩展分类(class)为指定列表
+	rows, err = db.Query(ctx, fmt.Sprintf("SELECT type_id,type_extend FROM %s", table))
+	if err != nil {
+		return
+	}
+	for _, row := range rows {
+		id := row["type_id"].Int()
+		if id <= 0 {
+			continue
+		}
+		ext := map[string]string{
+			"class": "", "area": "", "lang": "", "year": "",
+			"star": "", "director": "", "state": "", "version": "",
+		}
+		raw := strings.TrimSpace(row["type_extend"].String())
+		if raw != "" {
+			var m map[string]interface{}
+			if json.Unmarshal([]byte(raw), &m) == nil {
+				for k := range ext {
+					if v, ok := m[k]; ok {
+						ext[k] = strings.TrimSpace(fmt.Sprint(v))
+					}
+				}
+			}
+		}
+		ext["class"] = classList
+		b, _ := json.Marshal(ext)
+		_, _ = db.Exec(ctx, fmt.Sprintf("UPDATE %s SET type_extend=?, type_status=1 WHERE type_id=?", table), string(b), id)
+	}
+	_ = now
+}
+
