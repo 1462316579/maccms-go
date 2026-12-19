@@ -1,0 +1,74 @@
+{{template "admin/public/head.html" .}}
+<div class="layui-form layui-form-pane" style="padding: 20px 30px 30px 30px; background-color: white">
+    <form class="layui-form" method="post" action="save_notice_form">
+        <input type="hidden" name="id" value="{{.info.id}}">
+        <div class="layui-form-item">
+            <label class="layui-form-label">标题</label>
+            <div class="layui-input-block">
+                <input type="text" name="title" lay-verify="required" value="{{.info.title}}" class="layui-input" placeholder="公告标题">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">简介</label>
+            <div class="layui-input-block">
+                <input type="text" name="intro" value="{{.info.intro}}" class="layui-input" placeholder="公告简介（可选）">
+            </div>
+        </div>
+        <div class="layui-form-item layui-form-text">
+            <label class="layui-form-label">内容</label>
+            <div class="layui-input-block">
+                <textarea name="content" class="layui-textarea" style="min-height:220px" placeholder="公告内容">{{.info.content}}</textarea>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">首页弹窗公告</label>
+            <div class="layui-input-inline" style="width:auto;display:inline-flex">
+                <input name="is_force" type="radio" value="0" title="否" {{if ne (toint .info.is_force) 1}}checked{{end}}>
+                <input name="is_force" type="radio" value="1" title="是（进入首页弹窗）" {{if eq (toint .info.is_force) 1}}checked{{end}}>
+            </div>
+            <div class="layui-form-mid layui-word-aux">开启后，用户进入首页时弹窗显示该公告</div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">置顶</label>
+            <div class="layui-input-inline" style="width:auto;display:inline-flex">
+                <input name="is_top" type="radio" value="0" title="否" {{if ne (toint .info.is_top) 1}}checked{{end}}>
+                <input name="is_top" type="radio" value="1" title="是" {{if eq (toint .info.is_top) 1}}checked{{end}}>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">状态</label>
+            <div class="layui-input-inline" style="width:auto;display:inline-flex">
+                <input name="status" type="radio" value="1" title="启用" {{if ne (toint .info.status) 0}}checked{{end}}>
+                <input name="status" type="radio" value="0" title="关闭" {{if eq (toint .info.status) 0}}checked{{end}}>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">排序</label>
+            <div class="layui-input-inline" style="width:120px">
+                <input type="number" name="sort" value="{{.info.sort}}" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <div class="layui-input-block" style="margin-left:0;text-align:center">
+                <button type="submit" class="layui-btn" lay-submit id="layuiadmin-app-form-submit" lay-filter="layuiadmin-app-form-submit">保 存</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+layui.use(['form'], function () {
+    var form = layui.form, $ = layui.$;
+    form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        $.ajax({ url: 'save_notice_form', type: 'post', data: data.field,
+            success: function (res) {
+                layer.msg(res.msg || (res.code == 0 ? '保存成功' : '保存失败'));
+                if (res.code == 0) { setTimeout(function(){ parent.location.reload(); }, 800); }
+            },
+            error: function () { layer.msg('保存失败'); }
+        });
+        return false;
+    });
+});
+</script>
+{{template "admin/public/foot.html" .}}
