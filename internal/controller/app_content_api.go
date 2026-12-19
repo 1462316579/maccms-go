@@ -674,6 +674,10 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 	adSettings["art_points_type"] = gconv.Int(userCfg["art_points_type"])
 	adSettings["manga_points_type"] = gconv.Int(userCfg["manga_points_type"])
 	adSettings["drama_points_type"] = gconv.Int(userCfg["drama_points_type"])
+	bgImageStatus := strings.TrimSpace(idsappConfigValue("bg_image_status")) == "1"
+	bgImage := strings.TrimSpace(idsappConfigValue("bg_image"))
+	adSettings["bg_image_status"] = bgImageStatus
+	adSettings["bg_image"] = bgImage
 	c.writeAppJSON(r, 1, "success", g.Map{
 		"config":             adSettings,
 		"list":               sdkList,
@@ -690,6 +694,8 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 		"art_points_type":    gconv.Int(userCfg["art_points_type"]),
 		"manga_points_type":  gconv.Int(userCfg["manga_points_type"]),
 		"drama_points_type":  gconv.Int(userCfg["drama_points_type"]),
+		"bg_image_status":    bgImageStatus,
+		"bg_image":           bgImage,
 	})
 }
 
