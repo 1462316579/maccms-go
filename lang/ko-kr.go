@@ -1817,7 +1817,7 @@ var KoKrMap = map[string]string{
 	"admin/system/configinterface/pass_check": "저장 실패, 보안을 위해 데이터베이스 비밀번호는 16자 이상이어야 합니다!",
 	"admin/system/configinterface/pass_tip": "무차별 대입 공격을 방지하기 위해 비밀번호를 대소문자, 숫자 및 특수 문자를 포함하여 16자 이상으로 설정하거나 api.php 엔트리 파일 이름을 수정하는 것이 좋습니다.",
 	"admin/system/configinterface/status": "인터페이스 스위치",
-	"admin/system/configinterface/tip": "팁 정보: <br>\n                        1. 카테고리 변환은 각각 한 줄을 차지합니다. <br>\n                        2. 로컬 카테고리가 앞에 오고 수집 카테고리가 뒤에 옵니다(액션 영화=액션). <br>\n                        3. 불필요한 빈 줄이 없어야 합니다. <br>\n                        4. 동영상 플레이어, 메모, 주소, 서버 그룹, 기사 페이지 매김 등 다중 페이지 데이터 연결 기호는 모두 $$$입니다. <br>\n                        5. 데이터베이스 인터페이스 주소 동영상 /api.php/receive/vod; 기사 /api.php/receive/art; 배우 /api.php/receive/actor; 역할 /api.php/receive/role; 웹사이트 /api.php/receive/website; 만화 /api.php/receive/manga; 단편드라마/api.php/receive/drama； <br>",
+	"admin/system/configinterface/tip": "팁 정보: <br>\n                        1. 카테고리 변환은 각각 한 줄을 차지합니다. <br>\n                        2. 로컬 카테고리가 앞에 오고 수집 카테고리가 뒤에 옵니다(액션 영화=액션). <br>\n                        3. 불필요한 빈 줄이 없어야 합니다. <br>\n                        4. 동영상 플레이어, 메모, 주소, 서버 그룹, 기사 페이지 매김 등 다중 페이지 데이터 연결 기호는 모두 $$$입니다. <br>\n                        5. 데이터베이스 인터페이스 주소 동영상 /api/receive/vod; 기사 /api/receive/art; 배우 /api/receive/actor; 역할 /api/receive/role; 웹사이트 /api/receive/website; 만화 /api/receive/manga; 단편드라마/api/receive/drama； <br>",
 	"admin/system/configinterface/title": "외부 데이터베이스 구성",
 	"admin/system/configinterface/vod_type": "동영상 카테고리 변환",
 	"admin/system/configinterface/website_type": "웹사이트 카테고리 변환",

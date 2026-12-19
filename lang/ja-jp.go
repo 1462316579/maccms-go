@@ -1817,7 +1817,7 @@ var JaJpMap = map[string]string{
 	"admin/system/configinterface/pass_check": "保存に失敗しました。セキュリティ上の理由から、ライブラリパスワードは16桁以上にする必要があります!",
 	"admin/system/configinterface/pass_tip": "ブルートフォース攻撃を防ぐために、パスワードを16桁以上の大文字と小文字、数字、特殊文字を含むように設定するか、api.phpエントリファイル名を変更することをお勧めします",
 	"admin/system/configinterface/status": "インターフェーススイッチ",
-	"admin/system/configinterface/tip": "プロンプト情報：<br>\n                        1.カテゴリの変換はそれぞれ1行を占めます。<br>\n                        2.ローカルカテゴリが前に、収集カテゴリが後（アクション映画=アクション）。<br>\n                        3.余分な空行を入れないでください。<br>\n                        4.ビデオプレーヤー、備考、アドレス、サーバーグループ、記事のページ付けなどの複数ページのデータ接続文字はすべて$$$です<br>\n                        5.ライブラリインターフェースアドレス ビデオ/api.php/receive/vod；記事/api.php/receive/art； 俳優/api.php/receive/actor；役割/api.php/receive/role；Webサイト/api.php/receive/website；漫画/api.php/receive/manga； 短編ドラマ/api.php/receive/drama；<br>",
+	"admin/system/configinterface/tip": "プロンプト情報：<br>\n                        1.カテゴリの変換はそれぞれ1行を占めます。<br>\n                        2.ローカルカテゴリが前に、収集カテゴリが後（アクション映画=アクション）。<br>\n                        3.余分な空行を入れないでください。<br>\n                        4.ビデオプレーヤー、備考、アドレス、サーバーグループ、記事のページ付けなどの複数ページのデータ接続文字はすべて$$$です<br>\n                        5.ライブラリインターフェースアドレス ビデオ/api/receive/vod；記事/api/receive/art； 俳優/api/receive/actor；役割/api/receive/role；Webサイト/api/receive/website；漫画/api/receive/manga； 短編ドラマ/api/receive/drama；<br>",
 	"admin/system/configinterface/title": "外部ライブラリ構成",
 	"admin/system/configinterface/vod_type": "ビデオカテゴリの変換",
 	"admin/system/configinterface/website_type": "Webサイトカテゴリの変換",

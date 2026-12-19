@@ -1817,7 +1817,7 @@ var ZhTwMap = map[string]string{
 	"admin/system/configinterface/pass_check":                     "保存失敗，安全起見入庫密碼必須大於等於16位!",
 	"admin/system/configinterface/pass_tip":                       "避免暴力破解密碼建議設置位16位以上包含大小寫字母數字及特殊符號或者修改api.php入口文件名",
 	"admin/system/configinterface/status":                         "接口開關",
-	"admin/system/configinterface/tip":                            "提示信息：<br>\n                        1.轉換分類每個各占一行;<br>\n                        2.本地分類在前,采集分類在後(動作片=動作);<br>\n                        3.不要有多余的空行;<br>\n                        4.視頻播放器、備註、地址、服務器組、小說分頁等多頁數據連接符都是$$$<br>\n                        5.入庫接口地址 視頻/api.php/receive/vod；小說/api.php/receive/art； 演員/api.php/receive/actor；角色/api.php/receive/role；網址/api.php/receive/website；漫畫/api.php/receive/manga；短劇/api.php/receive/drama；<br>",
+	"admin/system/configinterface/tip":                            "提示信息：<br>\n                        1.轉換分類每個各占一行;<br>\n                        2.本地分類在前,采集分類在後(動作片=動作);<br>\n                        3.不要有多余的空行;<br>\n                        4.視頻播放器、備註、地址、服務器組、小說分頁等多頁數據連接符都是$$$<br>\n                        5.入庫接口地址 視頻/api/receive/vod；小說/api/receive/art； 演員/api/receive/actor；角色/api/receive/role；網址/api/receive/website；漫畫/api/receive/manga；短劇/api/receive/drama；<br>",
 	"admin/system/configinterface/title":                          "站外入庫配置",
 	"admin/system/configinterface/vod_type":                       "視頻分類轉換",
 	"admin/system/configinterface/website_type":                   "網址分類轉換",

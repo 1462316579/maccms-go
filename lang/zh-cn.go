@@ -1819,7 +1819,7 @@ var ZhCnMap = map[string]string{
 	"admin/system/configinterface/pass_check":                     "保存失败，安全起见入库密码必须大于等于16位!",
 	"admin/system/configinterface/pass_tip":                       "避免暴力破解密码建议设置位16位以上包含大小写字母数字及特殊符号或者修改api.php入口文件名",
 	"admin/system/configinterface/status":                         "接口开关",
-	"admin/system/configinterface/tip":                            "提示信息：<br>\n                        1.转换分类每个各占一行;<br>\n                        2.本地分类在前,采集分类在后(动作片=动作);<br>\n                        3.不要有多余的空行;<br>\n                        4.视频播放器、备注、地址、服务器组、小说分页等多页数据连接符都是$$$<br>\n                        5.入库接口地址 视频/api.php/receive/vod；小说/api.php/receive/art； 演员/api.php/receive/actor；角色/api.php/receive/role；网址/api.php/receive/website；漫画/api.php/receive/manga；短剧/api.php/receive/drama；<br>",
+	"admin/system/configinterface/tip":                            "提示信息：<br>\n                        1.转换分类每个各占一行;<br>\n                        2.本地分类在前,采集分类在后(动作片=动作);<br>\n                        3.不要有多余的空行;<br>\n                        4.视频播放器、备注、地址、服务器组、小说分页等多页数据连接符都是$$$<br>\n                        5.入库接口地址 视频/api/receive/vod；小说/api/receive/art； 演员/api/receive/actor；角色/api/receive/role；网址/api/receive/website；漫画/api/receive/manga；短剧/api/receive/drama；<br>",
 	"admin/system/configinterface/title":                          "站外入库配置",
 	"admin/system/configinterface/vod_type":                       "视频分类转换",
 	"admin/system/configinterface/website_type":                   "网址分类转换",
