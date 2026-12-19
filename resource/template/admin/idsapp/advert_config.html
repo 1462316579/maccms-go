@@ -86,18 +86,40 @@
         <div class="layui-form-mid layui-word-aux">每天签到可观看激励视频领取积分的次数，0为关闭</div>
     </div>
     <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">观看激励视频奖励会员(天)</label>
-        <div class="layui-input-inline">
-            <input type="number" name="ad_watch_reward_vip_days" value="{{.config.ad_watch_reward_vip_days}}" class="layui-input" style="width:200px">
+        <label class="layui-form-label" style="width:180px">奖励会员时长</label>
+        <div class="layui-input-inline" style="width:220px">
+            <select name="ad_watch_reward_vip_minutes">
+                <option value="0" {{if eq .config.ad_watch_reward_vip_minutes "0"}}selected{{end}}{{if and (eq .config.ad_watch_reward_vip_minutes "") (eq .config.ad_watch_reward_vip_days "")}}selected{{end}}>关闭</option>
+                <option value="30" {{if eq .config.ad_watch_reward_vip_minutes "30"}}selected{{end}}>半小时</option>
+                <option value="60" {{if eq .config.ad_watch_reward_vip_minutes "60"}}selected{{end}}>1小时</option>
+                <option value="120" {{if eq .config.ad_watch_reward_vip_minutes "120"}}selected{{end}}>2小时</option>
+                <option value="360" {{if eq .config.ad_watch_reward_vip_minutes "360"}}selected{{end}}>6小时</option>
+                <option value="720" {{if eq .config.ad_watch_reward_vip_minutes "720"}}selected{{end}}>12小时</option>
+                <option value="1440" {{if or (eq .config.ad_watch_reward_vip_minutes "1440") (eq .config.ad_watch_reward_vip_days "1")}}selected{{end}}>1天</option>
+                <option value="4320" {{if or (eq .config.ad_watch_reward_vip_minutes "4320") (eq .config.ad_watch_reward_vip_days "3")}}selected{{end}}>3天</option>
+                <option value="10080" {{if or (eq .config.ad_watch_reward_vip_minutes "10080") (eq .config.ad_watch_reward_vip_days "7")}}selected{{end}}>7天</option>
+                <option value="43200" {{if or (eq .config.ad_watch_reward_vip_minutes "43200") (eq .config.ad_watch_reward_vip_days "30")}}selected{{end}}>30天</option>
+            </select>
         </div>
-        <div class="layui-form-mid layui-word-aux">观看激励视频成功后奖励会员时长(天)，0为关闭；会延长 user_end_time</div>
+        <div class="layui-form-mid layui-word-aux">观看激励视频成功后奖励会员时长（与积分奖励分开配置）</div>
     </div>
     <div class="layui-form-item">
-        <label class="layui-form-label" style="width:180px">观看激励视频去广告(分钟)</label>
-        <div class="layui-input-inline">
-            <input type="number" name="ad_watch_reward_noad_minutes" value="{{.config.ad_watch_reward_noad_minutes}}" class="layui-input" style="width:200px">
+        <label class="layui-form-label" style="width:180px">奖励去广告时长</label>
+        <div class="layui-input-inline" style="width:220px">
+            <select name="ad_watch_reward_noad_minutes">
+                <option value="0" {{if eq .config.ad_watch_reward_noad_minutes "0"}}selected{{end}}{{if eq .config.ad_watch_reward_noad_minutes ""}}selected{{end}}>关闭</option>
+                <option value="30" {{if eq .config.ad_watch_reward_noad_minutes "30"}}selected{{end}}>半小时</option>
+                <option value="60" {{if eq .config.ad_watch_reward_noad_minutes "60"}}selected{{end}}>1小时</option>
+                <option value="120" {{if eq .config.ad_watch_reward_noad_minutes "120"}}selected{{end}}>2小时</option>
+                <option value="360" {{if eq .config.ad_watch_reward_noad_minutes "360"}}selected{{end}}>6小时</option>
+                <option value="720" {{if eq .config.ad_watch_reward_noad_minutes "720"}}selected{{end}}>12小时</option>
+                <option value="1440" {{if eq .config.ad_watch_reward_noad_minutes "1440"}}selected{{end}}>1天</option>
+                <option value="4320" {{if eq .config.ad_watch_reward_noad_minutes "4320"}}selected{{end}}>3天</option>
+                <option value="10080" {{if eq .config.ad_watch_reward_noad_minutes "10080"}}selected{{end}}>7天</option>
+                <option value="43200" {{if eq .config.ad_watch_reward_noad_minutes "43200"}}selected{{end}}>30天</option>
+            </select>
         </div>
-        <div class="layui-form-mid layui-word-aux">观看激励视频成功后获得免广告时长(分钟)，0为关闭</div>
+        <div class="layui-form-mid layui-word-aux">观看激励视频成功后获得免广告时长（会员也不显示广告）</div>
     </div>
     <hr style="margin: 30px 0; border: 1px solid #e6e6e6;">
     <h3 style="margin-bottom: 20px;">激励视频云端回调</h3>

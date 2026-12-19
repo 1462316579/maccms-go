@@ -674,6 +674,7 @@ func (c *AppApiController) GetTaskCenter(r *ghttp.Request) {
 			"target":      gconv.Int(row["task_target"]),
 			"progress":    progress,
 			"status":      status,
+			"task_status": gconv.Int(row["task_status"]),
 			"type":        taskType,
 			"action":      action,
 			"probability": probability,

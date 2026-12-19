@@ -769,9 +769,13 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 	if p := gconv.Int(r.Get("rewardAmount").String()); p > 0 {
 		points = p
 	}
-	vipDays := gconv.Int(settings["ad_watch_reward_vip_days"])
+	vipMinutes := gconv.Int(settings["ad_watch_reward_vip_minutes"])
+	if vipMinutes <= 0 {
+		// 兼容旧配置：按天
+		vipMinutes = gconv.Int(settings["ad_watch_reward_vip_days"]) * 1440
+	}
 	noadMinutes := gconv.Int(settings["ad_watch_reward_noad_minutes"])
-	if points <= 0 && vipDays <= 0 && noadMinutes <= 0 {
+	if points <= 0 && vipMinutes <= 0 && noadMinutes <= 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "reward disabled", "isValid": false})
 		return
 	}
@@ -819,7 +823,10 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 		return
 	}
 
-	vipDays = gconv.Int(settings["ad_watch_reward_vip_days"])
+	vipMinutes = gconv.Int(settings["ad_watch_reward_vip_minutes"])
+	if vipMinutes <= 0 {
+		vipMinutes = gconv.Int(settings["ad_watch_reward_vip_days"]) * 1440
+	}
 	noadMinutes = gconv.Int(settings["ad_watch_reward_noad_minutes"])
 	update := g.Map{}
 	resp := g.Map{"user_id": userID, "trans_id": transID}
@@ -828,18 +835,18 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 		resp["points"] = points
 	}
 
-	if vipDays > 0 {
+	if vipMinutes > 0 {
 		endTime := gconv.Int64(user["user_end_time"])
 		if endTime < now.Unix() {
 			endTime = now.Unix()
 		}
-		endTime += int64(vipDays) * 86400
+		endTime += int64(vipMinutes) * 60
 		update["user_end_time"] = endTime
 		// 若当前不是会员组，默认提升到 group_id=2（常见VIP组）；不存在时也仅影响组标识
 		if gconv.Int(user["group_id"]) <= 1 {
 			update["group_id"] = 2
 		}
-		resp["vip_days"] = vipDays
+		resp["vip_minutes"] = vipMinutes
 		resp["user_end_time"] = endTime
 	}
 
