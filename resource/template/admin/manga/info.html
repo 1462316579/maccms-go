@@ -177,10 +177,11 @@
                             <label class="layui-form-label">漫画源：</label>
                             <div class="layui-input-inline w150">
                                 <select name="manga_chapter_from[]">
-                                    <option value="{{$source.from}}" selected>{{if eq $source.from "direct"}}直连(direct){{else}}{{$source.from}}{{end}}</option>
-                                    {{if ne $source.from "direct"}}<option value="direct">直连(direct)</option>{{end}}
+                                    <option value="direct" {{if or (eq $source.from "") (eq $source.from "direct") (eq $source.from "no")}}selected{{end}}>直连(direct)</option>
                                     {{range $.mangasource_list}}
-                                    {{if and (eq (toint .status) 1) (ne .from $source.from) (ne .from "direct")}}<option value="{{.from}}">{{.show}}</option>{{end}}
+                                    {{if and (eq (toint .status) 1) (ne .from "direct")}}
+                                    <option value="{{.from}}" {{if eq .from $source.from}}selected{{end}}>{{.show}}</option>
+                                    {{end}}
                                     {{end}}
                                 </select>
                             </div>
@@ -198,9 +199,11 @@
                             <label class="layui-form-label">漫画源：</label>
                             <div class="layui-input-inline w150">
                                 <select name="manga_chapter_from[]">
-                                    <option value="direct">直连(direct)</option>
+                                    <option value="direct" selected>直连(direct)</option>
                                     {{range .mangasource_list}}
-                                    {{if and (eq (toint .status) 1) (ne .from "direct")}}<option value="{{.from}}">{{.show}}</option>{{end}}
+                                    {{if and (eq (toint .status) 1) (ne .from "direct")}}
+                                    <option value="{{.from}}">{{.show}}</option>
+                                    {{end}}
                                     {{end}}
                                 </select>
                             </div>

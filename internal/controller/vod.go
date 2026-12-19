@@ -265,6 +265,9 @@ func isPlaceholderPlayCode(from string) bool {
 }
 
 func ParsePlayDownList(fromStr, urlStr, serverStr, noteStr string) []map[string]string {
+	if strings.TrimSpace(fromStr) == "" && strings.TrimSpace(urlStr) == "" && strings.TrimSpace(serverStr) == "" && strings.TrimSpace(noteStr) == "" {
+		return []map[string]string{}
+	}
 	fromArr := strings.Split(fromStr, "$$$")
 	urlArr := strings.Split(urlStr, "$$$")
 	serverArr := strings.Split(serverStr, "$$$")
