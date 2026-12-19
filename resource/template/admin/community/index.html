@@ -82,7 +82,7 @@
 {{template "admin/public/foot.html" .}}
 
 <script type="text/javascript">
-    var curUrl="{{url "community/data"}}?{{$paramStr}}";
+    var curUrl="{{url "community/data"}}?{{.paramStr}}";
     layui.use(['laypage', 'layer','form'], function() {
         var laypage = layui.laypage, layer = layui.layer, form = layui.form;
         laypage.render({
