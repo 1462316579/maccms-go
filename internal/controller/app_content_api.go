@@ -661,6 +661,19 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 			}
 		}
 	}
+	userCfg := g.Map{}
+	if cfgData := loadMaccmsConfig(); cfgData != nil {
+		if m, ok := cfgData["user"].(map[string]interface{}); ok {
+			userCfg = m
+		}
+	}
+	memberMode := gconv.Int(userCfg["status"]) == 1
+	adSettings["member_mode"] = memberMode
+	adSettings["member_status"] = gconv.Int(userCfg["status"])
+	adSettings["vod_points_type"] = gconv.Int(userCfg["vod_points_type"])
+	adSettings["art_points_type"] = gconv.Int(userCfg["art_points_type"])
+	adSettings["manga_points_type"] = gconv.Int(userCfg["manga_points_type"])
+	adSettings["drama_points_type"] = gconv.Int(userCfg["drama_points_type"])
 	c.writeAppJSON(r, 1, "success", g.Map{
 		"config":             adSettings,
 		"list":               sdkList,
@@ -671,6 +684,12 @@ func (c *AppApiController) GetAdvertConfig(r *ghttp.Request) {
 		"system_drama_parse": strings.TrimSpace(settings["system_drama_parse"]) == "1",
 		"system_novel_parse": strings.TrimSpace(settings["system_novel_parse"]) == "1",
 		"system_manga_parse": strings.TrimSpace(settings["system_manga_parse"]) == "1",
+		"member_mode":        memberMode,
+		"member_status":      gconv.Int(userCfg["status"]),
+		"vod_points_type":    gconv.Int(userCfg["vod_points_type"]),
+		"art_points_type":    gconv.Int(userCfg["art_points_type"]),
+		"manga_points_type":  gconv.Int(userCfg["manga_points_type"]),
+		"drama_points_type":  gconv.Int(userCfg["drama_points_type"]),
 	})
 }
 
@@ -837,6 +856,31 @@ func (c *AppApiController) AdvertRewardCallback(r *ghttp.Request) {
 
 	if len(update) > 0 {
 		_, _ = db.Model(prefix+"user").Where("user_id", userID).Data(update).Update()
+	}
+
+	// 观看激励广告成功后，自动推进观看广告相关任务进度
+	if rows, err := db.Model(prefix+"task").Where("task_status", 1).WhereLike("task_action", "watch_ad%").All(); err == nil {
+		today := now.Format("2006-01-02")
+		for _, task := range rows {
+			taskID := gconv.Int(task["task_id"])
+			action := gconv.String(task["task_action"])
+			taskType := gconv.Int(task["task_type"])
+			date := today
+			if taskType != 1 { date = "2000-01-01" }
+			log, _ := db.Model(prefix+"task_log").Where("user_id", userID).Where("task_id", taskID).Where("log_date", date).One()
+			if log == nil {
+				_, _ = db.Model(prefix+"task_log").Data(g.Map{"user_id": userID, "task_id": taskID, "task_action": action, "log_date": date, "log_progress": 0, "log_target": gconv.Int(task["task_target"]), "log_status": 0, "log_points": 0, "log_time": now.Unix()}).Insert()
+				log, _ = db.Model(prefix+"task_log").Where("user_id", userID).Where("task_id", taskID).Where("log_date", date).One()
+			}
+			if log == nil || gconv.Int(log["log_status"]) > 0 { continue }
+			progress := gconv.Int(log["log_progress"]) + 1
+			target := gconv.Int(task["task_target"])
+			if target <= 0 { target = 1 }
+			if progress > target { progress = target }
+			status := 0
+			if progress >= target { status = 1 }
+			_, _ = db.Model(prefix+"task_log").Where("log_id", log["log_id"]).Data(g.Map{"log_progress": progress, "log_status": status}).Update()
+		}
 	}
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "ok", "isValid": true, "data": resp})
 }

@@ -3,6 +3,7 @@ package controller
 import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
 	"maccms-go/internal/service"
@@ -42,6 +43,12 @@ func (c *ApiController) ApiAuthMe(r *ghttp.Request) {
 		"points":          0,
 		"user_portrait":   "",
 		"vip_expire_time": 0,
+	}
+	if cfgData := loadMaccmsConfig(); cfgData != nil {
+		if m, ok := cfgData["user"].(map[string]interface{}); ok {
+			info["member_mode"] = gconv.Int(m["status"]) == 1
+			info["member_status"] = gconv.Int(m["status"])
+		}
 	}
 
 	if utils.IsInstalled() {

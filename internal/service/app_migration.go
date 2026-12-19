@@ -34,6 +34,7 @@ func MigrateAppUserTables(ctx context.Context) {
 	migrateCommunityPostTable(ctx, db, prefix)
 	migrateDramaTypeDefaults(ctx, db, prefix)
 	migrateUserRewardColumns(ctx, db, prefix)
+	migrateDefaultWatchAdTasks(ctx, db, prefix)
 
 	if tableExists(ctx, db, prefix+"user_favorites") {
 		sql := fmt.Sprintf(`
@@ -127,6 +128,30 @@ CREATE TABLE IF NOT EXISTS %s (
   KEY idx_share (share_type, share_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`, table)
 	_, _ = db.Exec(ctx, sql)
+}
+
+func migrateDefaultWatchAdTasks(ctx context.Context, db gdb.DB, prefix string) {
+	tableName := prefix + "task"
+	if !tableExists(ctx, db, tableName) {
+		return
+	}
+	table := quoteIdentifier(tableName)
+	now := time.Now().Unix()
+	tasks := []map[string]interface{}{
+		{"task_name": "观看广告获取会员", "task_desc": "观看激励广告后可领取会员奖励", "task_action": "watch_ad_member", "task_points": 1, "task_type": 1, "task_target": 1, "task_sort": 90, "task_status": 0},
+		{"task_name": "观看广告获取积分", "task_desc": "观看激励广告后可领取积分奖励", "task_action": "watch_ad_points", "task_points": 10, "task_type": 1, "task_target": 1, "task_sort": 91, "task_status": 0},
+		{"task_name": "观看广告获取积分(2)", "task_desc": "观看激励广告后可领取积分奖励", "task_action": "watch_ad_points_2", "task_points": 20, "task_type": 1, "task_target": 2, "task_sort": 92, "task_status": 0},
+		{"task_name": "观看广告获取积分(3)", "task_desc": "观看激励广告后可领取积分奖励", "task_action": "watch_ad_points_3", "task_points": 30, "task_type": 1, "task_target": 3, "task_sort": 93, "task_status": 0},
+	}
+	for _, t := range tasks {
+		action := t["task_action"].(string)
+		row, err := db.Query(ctx, fmt.Sprintf("SELECT task_id FROM %s WHERE task_action=? LIMIT 1", table), action)
+		if err == nil && len(row) > 0 {
+			continue
+		}
+		_, _ = db.Exec(ctx, fmt.Sprintf("INSERT INTO %s (task_name,task_desc,task_action,task_points,task_type,task_target,task_sort,task_status,task_icon,task_time,task_update_time) VALUES (?,?,?,?,?,?,?,?,?,?,?)", table),
+			t["task_name"], t["task_desc"], t["task_action"], t["task_points"], t["task_type"], t["task_target"], t["task_sort"], t["task_status"], "", now, now)
+	}
 }
 
 func migrateUserRewardColumns(ctx context.Context, db gdb.DB, prefix string) {

@@ -830,7 +830,7 @@ func (c *AppApiController) ClaimTask(r *ghttp.Request) {
 	message := "领取成功"
 	if !appRollProbability(probability) {
 		points = 0
-		message = "任务已完成，本次未获得积分"
+		message = "任务已完成，本次未获得奖励"
 	}
 	if _, err = db.Model(prefix+"task_log").Where("log_id", log["log_id"]).Data(g.Map{
 		"log_status":     2,
@@ -840,19 +840,38 @@ func (c *AppApiController) ClaimTask(r *ghttp.Request) {
 		c.writeAppJSON(r, 0, "领取失败", nil)
 		return
 	}
+
+	action := strings.TrimSpace(gconv.String(task["task_action"]))
+	resp := g.Map{"points": 0, "probability": probability, "msg": message}
 	if points > 0 {
-		if _, err = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points); err != nil {
-			c.writeAppJSON(r, 0, "领取失败", nil)
-			return
+		if action == "watch_ad_member" {
+			// 观看广告获取会员：task_points 作为奖励会员天数
+			user, _ := db.Model(prefix+"user").Where("user_id", userID).One()
+			endTime := gconv.Int64(user["user_end_time"])
+			now := time.Now().Unix()
+			if endTime < now { endTime = now }
+			endTime += int64(points) * 86400
+			update := g.Map{"user_end_time": endTime}
+			if gconv.Int(user["group_id"]) <= 1 { update["group_id"] = 2 }
+			_, _ = db.Model(prefix+"user").Where("user_id", userID).Data(update).Update()
+			resp["vip_days"] = points
+			resp["user_end_time"] = endTime
+			message = fmt.Sprintf("领取成功，获得会员%d天", points)
+			resp["msg"] = message
+		} else {
+			if _, err = db.Model(prefix+"user").Where("user_id", userID).Increment("user_points", points); err != nil {
+				c.writeAppJSON(r, 0, "领取失败", nil)
+				return
+			}
+			resp["points"] = points
+			appAppendPointsLog(db, prefix, userID, points,
+				fmt.Sprintf("%s 奖励 %d 积分", gconv.String(task["task_name"]), points), 11)
 		}
+	} else {
+		appAppendPointsLog(db, prefix, userID, 0,
+			fmt.Sprintf("%s 未中奖", gconv.String(task["task_name"])), 11)
 	}
-	appAppendPointsLog(db, prefix, userID, points,
-		fmt.Sprintf("%s 奖励 %d 积分", gconv.String(task["task_name"]), points), 11)
-	c.writeAppJSON(r, 1, message, g.Map{
-		"points":      points,
-		"probability": probability,
-		"msg":         message,
-	})
+	c.writeAppJSON(r, 1, message, resp)
 }
 
 // ClaimMilestone POST /v1/task/claim_milestone
@@ -922,7 +941,7 @@ func (c *AppApiController) ReportTaskProgress(r *ghttp.Request) {
 	}
 	action := strings.TrimSpace(r.Get("task_action").String())
 	allowed := map[string]bool{"watch_vod": true, "share_vod": true, "post_comment": true}
-	if !allowed[action] {
+	if !allowed[action] && !strings.HasPrefix(action, "watch_ad") {
 		c.writeAppJSON(r, 0, "任务动作不支持", nil)
 		return
 	}
@@ -3104,13 +3123,26 @@ func appRegisterCodeWindow(ac string) int64 {
 // Tells the APP which verification field to show on the register page.
 func (c *AppApiController) GetRegisterConfig(r *ghttp.Request) {
 	emailEnabled, phoneEnabled := appRegisterConfig()
+	userCfg := g.Map{}
+	if cfgData := loadMaccmsConfig(); cfgData != nil {
+		if m, ok := cfgData["user"].(map[string]interface{}); ok {
+			userCfg = m
+		}
+	}
 	c.writeAppJSON(r, 1, "ok", g.Map{
-		"email":           emailEnabled,
-		"phone":           phoneEnabled,
-		"email_register":  emailEnabled,
-		"phone_register":  phoneEnabled,
-		"portrait_status": strings.TrimSpace(idsappConfigValue("portrait_status")),
-		"portrait":        strings.TrimSpace(idsappConfigValue("portrait")),
+		"email":             emailEnabled,
+		"phone":             phoneEnabled,
+		"email_register":    emailEnabled,
+		"phone_register":    phoneEnabled,
+		"portrait_status":   strings.TrimSpace(idsappConfigValue("portrait_status")),
+		"portrait":          strings.TrimSpace(idsappConfigValue("portrait")),
+		"member_mode":       gconv.Int(userCfg["status"]) == 1,
+		"member_status":     gconv.Int(userCfg["status"]),
+		"vod_points_type":   gconv.Int(userCfg["vod_points_type"]),
+		"art_points_type":   gconv.Int(userCfg["art_points_type"]),
+		"manga_points_type": gconv.Int(userCfg["manga_points_type"]),
+		"drama_points_type": gconv.Int(userCfg["drama_points_type"]),
+		"trysee":            gconv.Int(userCfg["trysee"]),
 	})
 }
 
