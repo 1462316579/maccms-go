@@ -1,4 +1,5 @@
 {{template "admin/public/head.html" .}}
+{{template "admin/public/editor.html" .}}
 <div class="page-container p10"><div class="layui-form layui-form-pane" style="background-color: white">
     <h2>系统配置</h2>
     <br/>
@@ -79,9 +80,9 @@
     <div class="layui-form-item layui-form-text">
         <label class="layui-form-label" style="width:180px">免责声明</label>
         <div class="layui-input-block" style="margin-left:200px;">
-            <textarea name="system_disclaimer" class="layui-textarea" rows="10" placeholder="请输入前端APP展示的免责声明内容">{{.config.system_disclaimer}}</textarea>
+            <textarea name="system_disclaimer" id="system_disclaimer" class="layui-textarea" rows="10" placeholder="支持 HTML/Markdown 格式内容（如加粗、颜色、代码块等）">{{.config.system_disclaimer}}</textarea>
         </div>
-        <div class="layui-form-mid layui-word-aux">前端APP「我的」-「免责声明」中展示的内容</div>
+        <div class="layui-form-mid layui-word-aux">支持 HTML/Markdown 格式。前端APP「我的」-「免责声明」中展示；建议使用富文本编辑后保存。</div>
     </div>
     <hr style="margin:20px 0;border-color:#eee;">
     <h3>注册验证与第三方注册</h3>
@@ -120,6 +121,7 @@
 <script>
 layui.use(['form', 'layer', 'upload'], function () {
     var form = layui.form, $ = layui.$, layer = layui.layer, upload = layui.upload;
+    try { if (typeof editor_getEditor === 'function') { editor_getEditor('system_disclaimer'); } } catch(e) {}
 
     upload.render({
         elem: '#portraitUpload',
@@ -143,6 +145,12 @@ layui.use(['form', 'layer', 'upload'], function () {
     });
 
     form.on('submit(layuiadmin-app-form-submit)', function (data) {
+        try {
+            if (window.UE && UE.getEditor) {
+                var ed = UE.getEditor('system_disclaimer');
+                if (ed && ed.hasContents()) { data.field.system_disclaimer = ed.getContent(); }
+            }
+        } catch(e) {}
         $.ajax({ url: "save_system_form", type: 'post', data: data.field, dataType: 'json',
             success: function (res) {
                 layer.msg(res.msg || (res.code === 1 ? "保存成功" : "保存失败"));
