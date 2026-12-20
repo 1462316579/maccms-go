@@ -815,7 +815,7 @@ func loadVodList(typeID int64, order string, limit, offset int) []g.Map {
 	}
 	q := db.Model(vodTable()).Where("vod_status", 1)
 	if typeID > 0 {
-		q = q.Where("type_id", typeID)
+		q = q.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 	}
 	if order == "" {
 		order = "vod_time desc"
@@ -840,7 +840,7 @@ func countVod(typeID int64, wd string) int64 {
 	}
 	q := db.Model(vodTable()).Where("vod_status", 1)
 	if typeID > 0 {
-		q = q.Where("type_id", typeID)
+		q = q.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 	}
 	if wd != "" {
 		q = q.WhereLike("vod_name", "%"+wd+"%")

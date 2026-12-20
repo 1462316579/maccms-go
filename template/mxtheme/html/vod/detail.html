@@ -12,7 +12,7 @@
     <div class="content">
       <div class="module module-info">
         <div class="module-main">
-          <div class="video-cover"><img src="{{index .vod "vod_pic"}}" alt="{{index .vod "vod_name"}}" style="width:220px;max-width:100%;border-radius:10px;"></div>
+          <div class="video-cover"><img src="{{index .vod "vod_pic"}}" alt="{{index .vod "vod_name"}}" referrerpolicy="no-referrer" loading="lazy" onerror="this.onerror=null;this.style.display='none'" style="width:220px;max-width:100%;border-radius:10px;"></div>
           <div class="video-info">
             <h1 class="page-title">{{index .vod "vod_name"}}</h1>
             <div class="video-info-items"><span>{{index .vod "vod_year"}}</span><span>{{index .vod "vod_area"}}</span><span>{{index .vod "vod_remarks"}}</span></div>

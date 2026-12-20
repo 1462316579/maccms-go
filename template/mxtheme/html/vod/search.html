@@ -16,7 +16,7 @@
             {{range .list}}
             <div class="module-item">
               <a class="video-link" href="/vod/detail/{{index . "vod_id"}}" title="{{index . "vod_name"}}">
-                <div class="module-item-cover"><div class="module-item-pic"><img class="lazy lazyload" data-src="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}"></div></div>
+                <div class="module-item-cover"><div class="module-item-pic"><img class="lazy lazyload" data-src="{{index . "vod_pic"}}" src="{{index . "vod_pic"}}" alt="{{index . "vod_name"}}" referrerpolicy="no-referrer" loading="lazy" onerror="this.onerror=null;this.classList.add('img-err');"></div></div>
                 <div class="video-text"><strong class="video-name">{{index . "vod_name"}}</strong><div class="video-remarks">{{index . "vod_remarks"}}</div></div>
               </a>
             </div>
