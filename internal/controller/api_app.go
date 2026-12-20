@@ -1182,6 +1182,7 @@ func (c *AppApiController) SearchHot(r *ghttp.Request) {
 	}
 	cfg := loadMaccmsConfig()
 	site := gconv.Map(cfg["site"])
+	app := gconv.Map(cfg["app"])
 
 	// 配置键：影视/短剧/小说/漫画
 	key := "search_hot"
@@ -1193,36 +1194,27 @@ func (c *AppApiController) SearchHot(r *ghttp.Request) {
 	case 12:
 		key = "search_hot_comic"
 	default:
-		// 兼容：优先 search_hot_vod，其次旧 search_hot
 		key = "search_hot_vod"
-		if strings.TrimSpace(gconv.String(site[key])) == "" {
-			// 也检查DB
-			if v, ok, _ := service.GetConfigValue(r.Context(), "search_hot_vod"); !ok || v == "" {
-				key = "search_hot"
-			}
-		}
 	}
-	app := gconv.Map(cfg["app"])
-	// DB优先，文件兜底
+	// DB优先，文件兜底；也兼容旧单字段 search_hot
 	raw := ""
-	if v, ok, _ := service.GetConfigValue(r.Context(), key); ok {
-		raw = v
+	if v, ok, _ := service.GetConfigValue(r.Context(), key); ok && strings.TrimSpace(v) != "" {
+		raw = strings.TrimSpace(v)
 	} else {
 		raw = strings.TrimSpace(gconv.String(site[key]))
-		if raw == "" {
-			raw = strings.TrimSpace(gconv.String(app[key]))
+	}
+	if raw == "" {
+		if v, ok, _ := service.GetConfigValue(r.Context(), "search_hot"); ok && strings.TrimSpace(v) != "" {
+			raw = strings.TrimSpace(v)
+		} else {
+			raw = strings.TrimSpace(gconv.String(site["search_hot"]))
 		}
 	}
-	// 兼容旧单字段
-	if raw == "" && key != "search_hot" {
-		if v, ok, _ := service.GetConfigValue(r.Context(), "search_hot"); ok && v != "" {
-			raw = v
-		} else if raw == "" {
-			raw = strings.TrimSpace(gconv.String(site["search_hot"]))
-			if raw == "" {
-				raw = strings.TrimSpace(gconv.String(app["search_hot"]))
-			}
-		}
+	if raw == "" {
+		raw = strings.TrimSpace(gconv.String(app[key]))
+	}
+	if raw == "" {
+		raw = strings.TrimSpace(gconv.String(app["search_hot"]))
 	}
 	parts := make([]string, 0)
 	for _, part := range strings.FieldsFunc(raw, func(ch rune) bool {
