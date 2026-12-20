@@ -5501,39 +5501,36 @@ func (c *AppApiController) setUserMsgLastRead(db gdb.DB, prefix string, userID i
 	}
 }
 
-func (c *AppApiController) countUnreadMessages(db gdb.DB, prefix string, userID int, lastRead int) int {
-	count := 0
-	// reply
+func (c *AppApiController) countUnreadMessagesByType(db gdb.DB, prefix string, userID int, lastRead int) map[string]int {
+	out := map[string]int{"reply": 0, "like": 0, "system": 0, "total": 0}
 	myCommentIDs := []int{}
 	rows, _ := db.Model(prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
 	for _, row := range rows { myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"])) }
 	if len(myCommentIDs) > 0 {
 		m := db.Model(prefix+"comment").WhereIn("comment_pid", myCommentIDs).Where("user_id <>", userID).Where("comment_status", 1)
 		if lastRead > 0 { m = m.Where("comment_time > ?", lastRead) }
-		n, _ := m.Count(); count += n
+		n, _ := m.Count(); out["reply"] = n
+
+		m2 := db.Model(prefix+"user_digg").WhereIn("vod_id", myCommentIDs).Where("digg_type", 2).Where("user_id <>", userID)
+		if lastRead > 0 { m2 = m2.Where("create_time > ?", lastRead) }
+		n2, _ := m2.Count(); out["like"] = n2
 	}
-	// like
-	myCommentIDs2 := []int{}
-	rows2, _ := db.Model(prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
-	for _, row := range rows2 { myCommentIDs2 = append(myCommentIDs2, gconv.Int(row["comment_id"])) }
-	if len(myCommentIDs2) > 0 {
-		m := db.Model(prefix+"user_digg").WhereIn("vod_id", myCommentIDs2).Where("digg_type", 2).Where("user_id <>", userID)
-		if lastRead > 0 { m = m.Where("create_time > ?", lastRead) }
-		n, _ := m.Count(); count += n
-	}
-	// system notices
 	m3 := db.Model(prefix+"idsapp_user_notice").Where("user_id", userID)
 	if lastRead > 0 { m3 = m3.Where("create_time > ?", lastRead) }
-	// also consider is_read if present
-	n3, _ := m3.Count(); count += n3
-	return count
+	n3, _ := m3.Count(); out["system"] = n3
+	out["total"] = out["reply"] + out["like"] + out["system"]
+	return out
+}
+
+func (c *AppApiController) countUnreadMessages(db gdb.DB, prefix string, userID int, lastRead int) int {
+	return c.countUnreadMessagesByType(db, prefix, userID, lastRead)["total"]
 }
 
 // GetUserMessagesUnreadCount GET /v1/user/messages/unread-count
 func (c *AppApiController) GetUserMessagesUnreadCount(r *ghttp.Request) {
 	userID := appUserID(r)
 	if userID <= 0 {
-		c.writeAppJSON(r, 1, "ok", g.Map{"count": 0})
+		c.writeAppJSON(r, 1, "ok", g.Map{"count": 0, "unread_count": 0, "reply": 0, "like": 0, "system": 0})
 		return
 	}
 	db, err := service.GetDB()
@@ -5543,8 +5540,10 @@ func (c *AppApiController) GetUserMessagesUnreadCount(r *ghttp.Request) {
 	}
 	prefix := config.GetInstance().Database.Prefix
 	lastRead := c.getUserMsgLastRead(db, prefix, userID)
-	count := c.countUnreadMessages(db, prefix, userID, lastRead)
-	c.writeAppJSON(r, 1, "ok", g.Map{"count": count, "unread_count": count})
+	byType := c.countUnreadMessagesByType(db, prefix, userID, lastRead)
+	byType["count"] = byType["total"]
+	byType["unread_count"] = byType["total"]
+	c.writeAppJSON(r, 1, "ok", byType)
 }
 
 // MarkUserMessagesReadAll POST /v1/user/messages/read-all
