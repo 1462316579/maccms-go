@@ -849,19 +849,15 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 		return q
 	}
 
-	// 删除/回收（一次性执行，原版语义）
-	if del := r.Get("ck_del").String(); del == "1" || del == "4" {
+	// 删除（一次性执行）
+	if del := r.Get("ck_del").String(); del == "4" {
 		res, err := buildQ().Delete()
 		if err != nil {
 			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
 			return
 		}
 		n, _ := res.RowsAffected()
-		msg := fmt.Sprintf("批量删除完成，共影响 %d 条", n)
-		if del == "1" {
-			msg = fmt.Sprintf("批量回收完成，共影响 %d 条", n)
-		}
-		r.Response.WriteJson(g.Map{"code": 1, "msg": msg})
+		r.Response.WriteJson(g.Map{"code": 1, "msg": fmt.Sprintf("批量删除完成，共影响 %d 条", n)})
 		return
 	}
 

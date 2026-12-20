@@ -588,7 +588,7 @@ func (c *MangaController) Batch(r *ghttp.Request) {
 	tableName := cfg.Database.Prefix + "manga"
 
 	// 批量删除 / 清空漫画源
-	if del := r.Get("ck_del").String(); del == "1" || del == "4" || del == "2" {
+	if del := r.Get("ck_del").String(); del == "4" || del == "2" {
 		model := mangaFilterWhere(r, db.Model(tableName), true)
 		if del == "2" {
 			_, _ = model.Data(g.Map{"manga_chapter_from": "", "manga_chapter_url": "", "manga_chapter_server": "", "manga_chapter_note": "", "manga_note": ""}).Update()

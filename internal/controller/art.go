@@ -583,8 +583,8 @@ func (c *ArtController) Batch(r *ghttp.Request) {
 	}
 	tableName := cfg.Database.Prefix + "art"
 
-	// 批量删除（无回收站，统一硬删除）/ 清空小说源
-	if del := r.Get("ck_del").String(); del == "1" || del == "4" || del == "2" {
+	// 批量删除 / 清空小说源
+	if del := r.Get("ck_del").String(); del == "4" || del == "2" {
 		model := artFilterWhere(r, db.Model(tableName), cfg, true)
 		if del == "2" {
 			_, _ = model.Data(g.Map{"art_chapter_from": "", "art_chapter_url": "", "art_chapter_server": "", "art_chapter_note": "", "art_note": ""}).Update()
