@@ -1154,8 +1154,8 @@ func (c *VodController) Batch(r *ghttp.Request) {
 		}
 	}
 	if len(ids) == 0 {
-		// filter-form batch (same page as maccms10 vod batch)
-		if r.Method == "POST" && (r.Get("ck_del").String() != "" || r.Get("ck_level").String() != "" || r.Get("ck_hits").String() != "" || r.Get("ck_points").String() != "" || r.Get("ck_copyright").String() != "" || r.Get("ck_type").String() != "" || r.Get("ck_tag").String() != "" || r.Get("ck_play").String() != "" || r.Get("ck_replace").String() != "") {
+		// filter-form batch (same page as maccms10 vod batch), supports GET continuation.
+		if r.Get("ck_del").String() != "" || r.Get("ck_level").String() != "" || r.Get("ck_status").String() != "" || r.Get("ck_lock").String() != "" || r.Get("ck_hits").String() != "" || r.Get("ck_points").String() != "" || r.Get("ck_copyright").String() != "" || r.Get("ck_type").String() != "" || r.Get("ck_tag").String() != "" || r.Get("ck_play").String() != "" || r.Get("ck_replace").String() != "" {
 			c.batchFilterApply(r)
 			return
 		}
