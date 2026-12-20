@@ -276,26 +276,18 @@ func setSiteField(key, value string) error {
 // Index 模板管理首页（对齐 maccms10：模板文件浏览/编辑入口）。
 func (c *TemplateController) Index(r *ghttp.Request) {
 	active := activeTemplateDir()
-	list := listTemplates(active, templateDisabledSet())
 	path := strings.TrimSpace(r.Get("path").String())
-	isFileView := path != ""
-	if !isFileView {
-		// 模板列表视图（原版 maccms10 风格）：不默认进入文件管理
-		RenderAdminTpl(r, "admin/template/index.html", g.Map{
-			"list":          list,
-			"templates":     list,
-			"active_dir":    active,
-			"active_theme":  active,
-			"frontend_open": frontendOpen(),
-			"site_open":     frontendOpen(),
-			"is_file_view":  false,
-			"curpath":       "",
-			"path":          "",
-			"uppath":        "",
-			"ischild":       false,
-			"title":         "模板管理",
-		})
-		return
+	// 对齐原版 maccms10：默认浏览 template 根目录；current=1 进入当前模板 html 目录
+	if path == "" {
+		if r.Get("current").String() == "1" {
+			path = activeTemplateDirPath()
+		} else if r.Get("label").String() == "1" {
+			path = filepath.ToSlash(filepath.Join(activeTemplateDirPath(), "label"))
+		} else if r.Get("ads").String() == "1" {
+			path = filepath.ToSlash(filepath.Join(activeTemplateDirPath(), "ads"))
+		} else {
+			path = ""
+		}
 	}
 
 	target, ok := safeJoin(templateRootPath(), path)
@@ -304,6 +296,9 @@ func (c *TemplateController) Index(r *ghttp.Request) {
 		return
 	}
 	rel, _ := safeRel(templateRootPath(), path)
+	if rel == "." {
+		rel = ""
+	}
 	files := []g.Map{}
 	numPath, numFile, sumSize := 0, 0, int64(0)
 	if info, err := os.Stat(target); err == nil && info.IsDir() {
@@ -317,7 +312,7 @@ func (c *TemplateController) Index(r *ghttp.Request) {
 				mod = ei.ModTime().Format("2006-01-02 15:04:05")
 			}
 			childRel := strings.TrimSuffix(rel, "/")
-			if childRel != "" && childRel != "." {
+			if childRel != "" {
 				childRel = childRel + "/" + e.Name()
 			} else {
 				childRel = e.Name()
@@ -350,25 +345,27 @@ func (c *TemplateController) Index(r *ghttp.Request) {
 		return fmt.Sprint(files[i]["Name"]) < fmt.Sprint(files[j]["Name"])
 	})
 	uppath := ""
-	if rel != "." && rel != "" {
+	ischild := rel != ""
+	if ischild {
 		p := filepath.ToSlash(filepath.Dir(rel))
-		if p != "." {
-			uppath = p
+		if p == "." {
+			p = ""
 		}
+		uppath = p
 	}
+
 	RenderAdminTpl(r, "admin/template/index.html", g.Map{
-		"list":          list,
-		"templates":     list,
+		"list":          listTemplates(active, templateDisabledSet()),
+		"templates":     listTemplates(active, templateDisabledSet()),
 		"active_dir":    active,
 		"active_theme":  active,
 		"frontend_open": frontendOpen(),
 		"site_open":     frontendOpen(),
-		"is_file_view":  true,
 		"files":         files,
 		"curpath":       rel,
 		"path":          rel,
 		"uppath":        uppath,
-		"ischild":       uppath != "" || (rel != activeTemplateDir() && rel != "."),
+		"ischild":       ischild,
 		"num_path":      numPath,
 		"num_file":      numFile,
 		"sum_size":      fmt.Sprintf("%.2f KB", float64(sumSize)/1024.0),
