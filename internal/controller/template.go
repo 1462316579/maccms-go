@@ -278,9 +278,26 @@ func (c *TemplateController) Index(r *ghttp.Request) {
 	active := activeTemplateDir()
 	list := listTemplates(active, templateDisabledSet())
 	path := strings.TrimSpace(r.Get("path").String())
-	if path == "" {
-		path = activeTemplateDirPath()
+	isFileView := path != ""
+	if !isFileView {
+		// 模板列表视图（原版 maccms10 风格）：不默认进入文件管理
+		RenderAdminTpl(r, "admin/template/index.html", g.Map{
+			"list":          list,
+			"templates":     list,
+			"active_dir":    active,
+			"active_theme":  active,
+			"frontend_open": frontendOpen(),
+			"site_open":     frontendOpen(),
+			"is_file_view":  false,
+			"curpath":       "",
+			"path":          "",
+			"uppath":        "",
+			"ischild":       false,
+			"title":         "模板管理",
+		})
+		return
 	}
+
 	target, ok := safeJoin(templateRootPath(), path)
 	if !ok {
 		r.Response.WriteStatus(404)
@@ -346,6 +363,7 @@ func (c *TemplateController) Index(r *ghttp.Request) {
 		"active_theme":  active,
 		"frontend_open": frontendOpen(),
 		"site_open":     frontendOpen(),
+		"is_file_view":  true,
 		"files":         files,
 		"curpath":       rel,
 		"path":          rel,
