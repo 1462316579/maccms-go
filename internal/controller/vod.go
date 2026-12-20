@@ -853,11 +853,14 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 	if del := r.Get("ck_del").String(); del == "4" {
 		res, err := buildQ().Delete()
 		if err != nil {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
+			r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			r.Response.Write("<p style='color:red'>删除失败: " + htmlEscape(err.Error()) + "</p>")
 			return
 		}
 		n, _ := res.RowsAffected()
-		r.Response.WriteJson(g.Map{"code": 1, "msg": fmt.Sprintf("批量删除完成，共影响 %d 条", n)})
+		r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+		r.Response.Write(fmt.Sprintf("<p>批量删除完成，共影响 %d 条</p>", n))
+		writeCollectJumpHTML(r, config.GetInstance().GetAdminPath()+"/vod/batch", collectTimespan())
 		return
 	}
 
@@ -901,7 +904,8 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 
 	if page > pageCount {
 		r.Response.Write("批量操作完成")
-		r.Response.Write("<script>setTimeout(function(){location.href='" + config.GetInstance().GetAdminPath() + "/vod/batch';},1200);</script></body></html>")
+		writeCollectJumpHTML(r, config.GetInstance().GetAdminPath()+"/vod/batch", collectTimespan())
+		r.Response.Write("</body></html>")
 		r.Response.Flush()
 		return
 	}
@@ -1092,8 +1096,8 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 		q = append(q, url.QueryEscape(k)+"="+url.QueryEscape(fmt.Sprint(v)))
 	}
 	urlNext := config.GetInstance().GetAdminPath() + "/vod/batch?" + strings.Join(q, "&")
-	r.Response.Write("<br><span>3秒后继续下一页...</span>")
-	r.Response.Write("<script>setTimeout(function(){location.href='" + batchJSEscape(urlNext) + "';},3000);</script>")
+	r.Response.Write("<br>")
+	writeCollectJumpHTML(r, urlNext, collectTimespan())
 	r.Response.Write("</body></html>")
 	r.Response.Flush()
 }

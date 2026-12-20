@@ -687,13 +687,15 @@ func (c *ArtController) Batch(r *ghttp.Request) {
 
 	// 下一页跳转
 	nextPage := page + 1
-	sb.WriteString(fmt.Sprintf(`<script>setTimeout(function(){location.href='?%s'},800);</script>`, buildBatchNextQuery(r, nextPage, limit)))
+	nextURL := "?" + buildBatchNextQuery(r, nextPage, limit)
 	r.Response.Write(sb.String())
+	writeCollectJumpHTML(r, nextURL, collectTimespan())
 }
 
 // batchRedirect 输出提示并跳转回批量页。
 func (c *ArtController) batchRedirect(r *ghttp.Request, msg string) {
-	r.Response.Write(fmt.Sprintf(`<p>%s</p><script>setTimeout(function(){location.href='%s/art/batch'},1500);</script>`, msg, config.GetInstance().GetAdminPath()))
+	r.Response.Write(fmt.Sprintf(`<p>%s</p>`, msg))
+	writeCollectJumpHTML(r, config.GetInstance().GetAdminPath()+"/art/batch", collectTimespan())
 }
 
 // buildBatchNextQuery 构造下一页 URL 查询串（保留筛选与操作参数）。

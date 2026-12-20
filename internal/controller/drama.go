@@ -610,9 +610,15 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	// 删除（一次性）
 	if del := r.Get("ck_del").String(); del == "4" {
 		res, err := buildQ().Delete()
-		if err != nil { r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()}); return }
+		if err != nil {
+			r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+			r.Response.Write("<p style='color:red'>删除失败: " + htmlEscape(err.Error()) + "</p>")
+			return
+		}
 		n, _ := res.RowsAffected()
-		r.Response.WriteJson(g.Map{"code": 1, "msg": fmt.Sprintf("批量删除完成，共影响 %d 条", n)})
+		r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+		r.Response.Write(fmt.Sprintf("<p>批量删除完成，共影响 %d 条</p>", n))
+		writeCollectJumpHTML(r, config.GetInstance().GetAdminPath()+"/drama/batch", collectTimespan())
 		return
 	}
 
@@ -634,7 +640,9 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	r.Response.Write("<style>body{font-size:12px;color:#333;line-height:21px;}span{font-weight:bold;color:#FF0000}</style></head><body>")
 	r.Response.Flush()
 	if page > pageCount {
-		r.Response.Write("批量操作完成<script>setTimeout(function(){location.href='"+config.GetInstance().GetAdminPath()+"/drama/batch';},1200);</script></body></html>")
+		r.Response.Write("批量操作完成")
+		writeCollectJumpHTML(r, config.GetInstance().GetAdminPath()+"/drama/batch", collectTimespan())
+		r.Response.Write("</body></html>")
 		r.Response.Flush(); return
 	}
 	r.Response.Write(fmt.Sprintf("<font color=red>共%d条数据，每页%d条，共%d页，当前第%d页</font><br>", total, limit, pageCount, page))
@@ -696,7 +704,9 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	for k, v := range r.GetRequestMap() { if _, ok := params[k]; !ok { params[k] = fmt.Sprint(v) } }
 	q := make([]string,0,len(params)); for k,v := range params { q = append(q, url.QueryEscape(k)+"="+url.QueryEscape(fmt.Sprint(v))) }
 	urlNext := config.GetInstance().GetAdminPath()+"/drama/batch?"+strings.Join(q,"&")
-	r.Response.Write("<br><span>3秒后继续下一页...</span><script>setTimeout(function(){location.href='"+batchJSEscape(urlNext)+"';},3000);</script></body></html>")
+	r.Response.Write("<br>")
+	writeCollectJumpHTML(r, urlNext, collectTimespan())
+	r.Response.Write("</body></html>")
 	r.Response.Flush()
 }
 
