@@ -1430,7 +1430,7 @@ func (c *AppApiController) Search(r *ghttp.Request) {
 	records, err := db.Model(cfg.Database.Prefix+"vod").
 		Fields("vod_id", "vod_name", "vod_pic", "vod_remarks", "vod_level", "vod_time", "vod_hits").
 		Where(where, args...).
-		OrderDesc("vod_time").
+		OrderAsc("vod_id").
 		Limit(limit).Offset(offset).
 		All()
 
