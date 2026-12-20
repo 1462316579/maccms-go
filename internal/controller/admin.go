@@ -2354,6 +2354,10 @@ func ensureCollectDefaults(rootMap g.Map) {
 			if key == "uprule" && val == "," && def != "," {
 				sectionMap[key] = def
 			}
+			// Migrate old single-value vod uprule default to the new default set.
+			if key == "uprule" && val == ",a" && def != ",a" {
+				sectionMap[key] = def
+			}
 		}
 		normalizeRuleDefault("inrule")
 		normalizeRuleDefault("uprule")
@@ -2382,7 +2386,7 @@ var (
 		"playerwords", "areawords", "langwords", "words"}
 	// maccms10 default selections for collect inrule/uprule (per section).
 	collectRuleDefaults = map[string]map[string]string{
-		"vod":     {"inrule": ",f,g", "uprule": ",a"},
+		"vod":     {"inrule": ",f,g", "uprule": ",a,j,k,u,v"},
 		"art":     {"inrule": ",b", "uprule": ",a,d"},
 		"actor":   {"inrule": ",a", "uprule": ",a,b,c"},
 		"role":    {"inrule": ",a", "uprule": ",a,b,c"},
