@@ -21,6 +21,13 @@
                     </select>
                 </div>
                 <div class="layui-input-inline w150">
+                    <select name="status">
+                        <option value="">{{lang "select_status"}}</option>
+                        <option value="0" {{if eq (index $.param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
+                        <option value="1" {{if eq (index $.param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
                     <select name="level">
                         <option value="">{{lang "select_level"}}</option>
                         <option value="9" {{if eq (index $.param "level") "9"}}selected {{end}}>{{lang "level"}}9-{{lang "slide"}}</option>
@@ -33,6 +40,13 @@
                         <option value="7" {{if eq (index $.param "level") "7"}}selected {{end}}>{{lang "level"}}7</option>
                         <option value="8" {{if eq (index $.param "level") "8"}}selected {{end}}>{{lang "level"}}8</option>
 
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="lock">
+                        <option value="">{{lang "select_lock"}}</option>
+                        <option value="0" {{if eq (index $.param "lock") "0"}}selected {{end}}>{{lang "unlock"}}</option>
+                        <option value="1" {{if eq (index $.param "lock") "1"}}selected {{end}}>{{lang "lock"}}</option>
                     </select>
                 </div>
 
@@ -125,6 +139,7 @@
             <div class="layui-field-box">
                 <div class="layui-form-item">
                     <div class="layui-inline">
+                        <label class="layui-form-label"><input type="radio" lay-ignore value="1" name="ck_del">{{lang "admin/batch/del_recycle"}}</label>
                         <label class="layui-form-label"><input type="radio" lay-ignore value="4" name="ck_del">{{lang "admin/batch/del_purge"}}</label>
                         <label class="layui-form-label"><input type="radio" lay-ignore value="2" name="ck_del">{{lang "admin/vod/del_player"}}</label>
                         <label class="layui-form-label"><input type="radio" lay-ignore value="3" name="ck_del">{{lang "admin/vod/del_downer"}}</label>
@@ -156,6 +171,32 @@
                             <option value="6" >{{lang "level"}}6</option>
                             <option value="7" >{{lang "level"}}7</option>
                             <option value="8" >{{lang "level"}}8</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="layui-form-item">
+                <div class="layui-inline">
+                    <label class="layui-form-label"><input type="checkbox" lay-ignore value="1" name="ck_lock">{{lang "lock"}}</label>
+                    <div class="layui-input-inline" style="width: 100px;">
+                        <select name="val_lock">
+                            <option value="">{{lang "select_opt"}}</option>
+                            <option value="0" >{{lang "unlock"}}</option>
+                            <option value="1" >{{lang "lock"}}</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="layui-form-item">
+                <div class="layui-inline">
+                    <label class="layui-form-label"><input type="checkbox" lay-ignore value="1" name="ck_status">{{lang "status"}}</label>
+                    <div class="layui-input-inline" style="width: 110px;">
+                        <select name="val_status">
+                            <option value="">{{lang "select_status"}}</option>
+                            <option value="0" >{{lang "reviewed_not"}}</option>
+                            <option value="1" >{{lang "reviewed"}}</option>
                         </select>
                     </div>
                 </div>

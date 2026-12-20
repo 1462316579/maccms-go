@@ -620,6 +620,12 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	if r.Get("ck_level").String() == "1" {
 		update["vod_level"] = r.Get("val_level").Int()
 	}
+	if r.Get("ck_lock").String() == "1" && strings.TrimSpace(r.Get("val_lock").String()) != "" {
+		update["vod_lock"] = r.Get("val_lock").Int()
+	}
+	if r.Get("ck_status").String() == "1" && strings.TrimSpace(r.Get("val_status").String()) != "" {
+		update["vod_status"] = r.Get("val_status").Int()
+	}
 	if r.Get("ck_hits").String() == "1" {
 		update["vod_hits"] = r.Get("val_hits_min").Int()
 		// simple set min/max not supported here; keep compatible minimum
