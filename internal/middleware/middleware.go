@@ -93,7 +93,15 @@ func writeAdminAuthError(r *ghttp.Request, msg string) {
 		r.ExitAll()
 		return
 	}
-	r.Response.RedirectTo(config.GetInstance().GetAdminPath() + "/index/login")
+	loginURL := config.GetInstance().GetAdminPath() + "/index/login"
+	// If loaded inside an iframe (admin tab), break out to top-level login.
+	if strings.EqualFold(r.Header.Get("Sec-Fetch-Dest"), "iframe") {
+		r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
+		r.Response.Write(`<script>window.top.location.href='` + loginURL + `';</script>`)
+		r.ExitAll()
+		return
+	}
+	r.Response.RedirectTo(loginURL)
 	r.ExitAll()
 }
 
@@ -173,18 +181,17 @@ func AuthMiddleware(r *ghttp.Request) {
 		return
 	}
 
-	// Verify client IP matches the IP at login time.
-	// If the IP changes, force re-login for security.
-	currentIP := r.GetClientIp()
-	loginIP := session.MustGet("admin_login_ip").String()
-	if loginIP == "" {
+	// Record client IP for audit/backward compat. Do not force logout on IP
+	// changes: mobile/proxy environments can legitimately vary per request and
+	// would incorrectly kick admins back to the login page inside the console.
+	currentIP := strings.TrimSpace(r.GetClientIp())
+	loginIP := strings.TrimSpace(session.MustGet("admin_login_ip").String())
+	if currentIP != "" && loginIP == "" {
 		// Backward compat: set IP for existing sessions without it
 		session.Set("admin_login_ip", currentIP)
-	} else if loginIP != currentIP {
-		// IP changed - force re-login
-		session.RemoveAll()
-		writeAdminAuthError(r, "登录IP已变化，请重新登录")
-		return
+	} else if currentIP != "" && loginIP != "" && loginIP != currentIP {
+		// Refresh bound IP to avoid false-positive logouts.
+		session.Set("admin_login_ip", currentIP)
 	}
 
 	if !adminRouteAllowed(r) {
