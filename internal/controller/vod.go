@@ -1110,6 +1110,11 @@ func (c *VodController) BatchPage(r *ghttp.Request) {
 		c.batchFilterApply(r)
 		return
 	}
+	// GET with batch action params = page continuation (mac_jump style)
+	if hasVodBatchAction(r) {
+		c.batchFilterApply(r)
+		return
+	}
 	param := g.Map{}
 	for _, k := range []string{"type", "status", "level", "lock", "weekday", "area", "lang", "player", "downer", "pic", "isend", "copyright", "wd"} {
 		param[k] = strings.TrimSpace(r.Get(k).String())
@@ -1120,10 +1125,17 @@ func (c *VodController) BatchPage(r *ghttp.Request) {
 	})
 }
 
+func hasVodBatchAction(r *ghttp.Request) bool {
+	if r.Get("page").Int() > 0 && (strings.TrimSpace(r.Get("ck_del").String()) != "" || strings.TrimSpace(r.Get("ck_level").String()) != "" || strings.TrimSpace(r.Get("ck_status").String()) != "" || strings.TrimSpace(r.Get("ck_lock").String()) != "" || strings.TrimSpace(r.Get("ck_hits").String()) != "" || strings.TrimSpace(r.Get("ck_points").String()) != "" || strings.TrimSpace(r.Get("ck_copyright").String()) != "" || strings.TrimSpace(r.Get("ck_type").String()) != "" || strings.TrimSpace(r.Get("ck_tag").String()) != "" || strings.TrimSpace(r.Get("ck_play").String()) != "" || strings.TrimSpace(r.Get("ck_replace").String()) != "") {
+		return true
+	}
+	return false
+}
+
 // Batch POST handler for vod – applies field updates to a set of vod_id records.
 // Mirrors DramaController.Batch: accepts ids[], ct (column), val (new value).
 func (c *VodController) Batch(r *ghttp.Request) {
-	if r.Method == "GET" {
+	if r.Method == "GET" && !hasVodBatchAction(r) {
 		c.BatchPage(r)
 		return
 	}

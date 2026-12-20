@@ -549,8 +549,15 @@ func (c *DramaController) Field(r *ghttp.Request) {
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "更新成功"})
 }
 
+func hasDramaBatchAction(r *ghttp.Request) bool {
+	if r.Get("page").Int() > 0 && (strings.TrimSpace(r.Get("ck_del").String()) != "" || strings.TrimSpace(r.Get("ck_level").String()) != "" || strings.TrimSpace(r.Get("ck_status").String()) != "" || strings.TrimSpace(r.Get("ck_lock").String()) != "" || strings.TrimSpace(r.Get("ck_hits").String()) != "" || strings.TrimSpace(r.Get("ck_points").String()) != "" || strings.TrimSpace(r.Get("ck_type").String()) != "" || strings.TrimSpace(r.Get("ck_play").String()) != "" || strings.TrimSpace(r.Get("ck_replace").String()) != "") {
+		return true
+	}
+	return false
+}
+
 func (c *DramaController) Batch(r *ghttp.Request) {
-	if r.Method == "GET" {
+	if r.Method == "GET" && !hasDramaBatchAction(r) {
 		// If called via GET without explicit form, render the batch filter page.
 		RenderAdminTpl(r, "admin/drama/batch.html", g.Map{
 			"type_tree":   getDramaTypeTree(),
