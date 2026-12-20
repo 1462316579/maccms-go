@@ -6401,7 +6401,11 @@ func looksLikeParseAPIURL(s string) bool {
 
 func fetchParseAPIResponse(full string) (string, string, error) {
 	client := &http.Client{Timeout: 25 * time.Second}
-	req, err := http.NewRequest(http.MethodGet, full, nil)
+	reqURL := strings.TrimSpace(full)
+	if u, err := url.Parse(reqURL); err == nil && u.Scheme != "" && u.Host != "" {
+		reqURL = u.String()
+	}
+	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -6749,7 +6753,11 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 	ctx := context.Background()
 	_ = ctx
 	client := &http.Client{Timeout: 25 * time.Second}
-	req, err := http.NewRequest(http.MethodGet, full, nil)
+	reqURL := strings.TrimSpace(full)
+	if u, err := url.Parse(reqURL); err == nil && u.Scheme != "" && u.Host != "" {
+		reqURL = u.String()
+	}
+	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
 		return "", "", err
 	}
