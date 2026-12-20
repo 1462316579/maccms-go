@@ -627,6 +627,10 @@ func (c *AppApiController) GetTaskCenter(r *ghttp.Request) {
 		OrderAsc("task_type").OrderAsc("task_sort").
 		Fields("*").All()
 	for _, row := range rows {
+		// 双保险：确保只返回启用(task_status=1)的任务
+		if gconv.Int(row["task_status"]) != 1 {
+			continue
+		}
 		taskID := gconv.Int(row["task_id"])
 		action := gconv.String(row["task_action"])
 		taskType := gconv.Int(row["task_type"])
