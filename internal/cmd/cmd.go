@@ -2149,6 +2149,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/community/list", func(r *ghttp.Request) { controller.NewAppApiController().ApiCommunityList(r) })
 				group.ALL("/community/detail", func(r *ghttp.Request) { controller.NewAppApiController().ApiCommunityDetail(r) })
 				group.ALL("/community/create", func(r *ghttp.Request) { controller.NewAppApiController().ApiCommunityCreate(r) })
+				group.ALL("/community/delete", func(r *ghttp.Request) { controller.NewAppApiController().ApiCommunityDelete(r) })
 				group.ALL("/comment/submit", func(r *ghttp.Request) { controller.NewApiController().ApiCommentSubmit(r) })
 				group.ALL("/comment/report", func(r *ghttp.Request) { controller.NewApiController().ApiCommentReport(r) })
 				group.ALL("/comment/digg", func(r *ghttp.Request) { controller.NewApiController().ApiCommentDigg(r) })
@@ -2252,6 +2253,20 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/user/send_code", appApi.SendRegisterCode)
 				group.ALL("/v1/user/register", appApi.Register)
 				group.ALL("/v1/user/profile", appApi.UpdateProfile)
+				group.ALL("/v1/user/booklist", func(r *ghttp.Request) {
+					if r.Method == "GET" {
+						appApi.ApiBooklistMyList(r)
+						return
+					}
+					appApi.ApiBooklistCreate(r)
+				})
+				group.ALL("/v1/user/booklist/list", appApi.ApiBooklistMyList)
+				group.ALL("/v1/user/booklist/detail", appApi.ApiBooklistDetail)
+				group.ALL("/v1/user/booklist/delete", appApi.ApiBooklistDelete)
+				group.ALL("/v1/user/booklist/update", appApi.ApiBooklistUpdate)
+				group.ALL("/v1/user/booklist/sort", appApi.ApiBooklistSaveSort)
+				group.ALL("/v1/user/booklist/add_comics", appApi.ApiBooklistAddComics)
+				group.ALL("/v1/user/booklist/toggle_comic", appApi.ApiBooklistToggleComic)
 				group.ALL("/v1/user/password", appApi.ChangePassword)
 				group.ALL("/v1/user/reset_password", appApi.ResetPassword)
 				group.ALL("/v1/user/devices", func(r *ghttp.Request) {
@@ -2286,6 +2301,9 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/user/like", appApi.LikeVideo)
 				group.ALL("/v1/user/isfavorite", appApi.IsFavorite)
 				group.ALL("/v1/user/watching", appApi.GetWatchingCount)
+				group.ALL("/v1/user/messages/unread-count", appApi.GetUserMessagesUnreadCount)
+				group.ALL("/v1/user/messages/read-all", appApi.MarkUserMessagesReadAll)
+				group.ALL("/v1/user/messages/read", appApi.MarkUserMessageRead)
 				group.ALL("/v1/user/messages", appApi.GetUserMessages)
 				group.ALL("/v1/user/feedback", appApi.GetUserFeedback)
 
@@ -2347,6 +2365,8 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/tv/ticket/detail", tvLoginApi.Detail)
 				group.ALL("/v1/tv/ticket/confirm", tvLoginApi.Confirm)
 
+				group.ALL("/v1/system/disclaimer", func(r *ghttp.Request) { controller.NewIdsappController().ApiDisclaimer(r) })
+
 				// Content APIs for the non-video modules.
 				group.ALL("/v1/novel/list", appApi.NovelList)
 				group.ALL("/v1/novel/detail", appApi.NovelDetail)
@@ -2359,6 +2379,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 				group.ALL("/v1/community/list", appApi.ApiCommunityList)
 				group.ALL("/v1/community/detail", appApi.ApiCommunityDetail)
 				group.ALL("/v1/community/create", appApi.ApiCommunityCreate)
+				group.ALL("/v1/community/delete", appApi.ApiCommunityDelete)
 
 				// Server binary update endpoints are only exposed under /admin/update/*
 				// with AuthMiddleware. They must never be reachable from the public /api group.

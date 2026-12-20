@@ -175,6 +175,14 @@ func (c *AppApiController) ApiCommunityList(r *ghttp.Request) {
 	page, limit := appContentPageParams(r)
 	postType := normalizeCommunityTypeOrEmpty(r.Get("type").String())
 	keyword := strings.TrimSpace(r.Get("wd").String())
+	order := strings.TrimSpace(r.Get("order").String())
+	userID := r.Get("user_id").Int()
+	if userID <= 0 {
+		// 兼容 mine=1
+		if r.Get("mine").Int() == 1 {
+			userID = appUserID(r)
+		}
+	}
 	list := make([]g.Map, 0)
 	total := 0
 	if !utils.IsInstalled() {
@@ -194,8 +202,19 @@ func (c *AppApiController) ApiCommunityList(r *ghttp.Request) {
 	if keyword != "" {
 		q = q.WhereLike("post_title", "%"+keyword+"%")
 	}
+	if userID > 0 {
+		q = q.Where("user_id", userID)
+	}
 	total, _ = q.Clone().Count()
-	records, err := q.OrderDesc("post_time").OrderDesc("post_id").Limit(limit).Offset((page - 1) * limit).All()
+	query := q
+	if order == "hot" {
+		// 最热：按点赞/评论/时间综合排序
+		query = query.OrderDesc("post_up").OrderDesc("comment_num").OrderDesc("post_time")
+	} else {
+		// 最新：按发布时间
+		query = query.OrderDesc("post_time").OrderDesc("post_id")
+	}
+	records, err := query.Limit(limit).Offset((page - 1) * limit).All()
 	if err == nil {
 		for _, rec := range records {
 			list = append(list, communityPostToMap(rec.Map()))
@@ -234,6 +253,41 @@ func (c *AppApiController) ApiCommunityDetail(r *ghttp.Request) {
 		return
 	}
 	c.writeAppJSON(r, 1, "success", communityPostToMap(rec.Map()))
+}
+
+func (c *AppApiController) ApiCommunityDelete(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 0, "请先登录", nil)
+		return
+	}
+	id := appContentID(r, "post_id", "id")
+	if id <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	table := config.GetInstance().Database.Prefix + "community_post"
+	rec, err := db.Model(table).Where("post_id", id).One()
+	if err != nil || rec == nil || len(rec) == 0 {
+		c.writeAppJSON(r, 0, "内容不存在", nil)
+		return
+	}
+	ownerID := rec["user_id"].Int()
+	if ownerID != userID {
+		c.writeAppJSON(r, 0, "无权删除", nil)
+		return
+	}
+	_, err = db.Model(table).Where("post_id", id).Delete()
+	if err != nil {
+		c.writeAppJSON(r, 0, "删除失败", nil)
+		return
+	}
+	c.writeAppJSON(r, 1, "删除成功", nil)
 }
 
 func (c *AppApiController) ApiCommunityCreate(r *ghttp.Request) {

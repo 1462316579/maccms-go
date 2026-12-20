@@ -2575,3 +2575,56 @@ func (c *IdsappController) WatchRoomStatus(r *ghttp.Request) {
 
 	r.Response.WriteJson(g.Map{"code": 0, "msg": "操作成功"})
 }
+
+// ApiDisclaimer 返回系统免责声明（用户协议内容）及APP基础配置
+func (c *IdsappController) ApiDisclaimer(r *ghttp.Request) {
+	disclaimer := ""
+	cfg := idsappConfigMap()
+	disclaimer = strings.TrimSpace(gconv.String(cfg["system_disclaimer"]))
+	userConfig := loadMaccmsConfig()
+	if disclaimer == "" && userConfig != nil {
+		disclaimer = strings.TrimSpace(gconv.String(userConfig["system_disclaimer"]))
+	}
+	portrait := strings.TrimSpace(gconv.String(cfg["portrait"]))
+	portraitStatus := strings.TrimSpace(gconv.String(cfg["portrait_status"]))
+	bgImage := strings.TrimSpace(gconv.String(cfg["bg_image"]))
+	bgImageStatus := strings.TrimSpace(gconv.String(cfg["bg_image_status"]))
+	regPhoneSms := strings.TrimSpace(gconv.String(cfg["user_reg_phone_sms"]))
+	regEmailSms := strings.TrimSpace(gconv.String(cfg["user_reg_email_sms"]))
+	if userConfig != nil {
+		if us, ok := userConfig["user"].(map[string]interface{}); ok {
+			if portrait == "" {
+				portrait = strings.TrimSpace(gconv.String(us["portrait"]))
+			}
+			if portraitStatus == "" {
+				portraitStatus = strings.TrimSpace(gconv.String(us["portrait_status"]))
+			}
+			if bgImage == "" {
+				bgImage = strings.TrimSpace(gconv.String(us["bg_image"]))
+			}
+			if bgImageStatus == "" {
+				bgImageStatus = strings.TrimSpace(gconv.String(us["bg_image_status"]))
+			}
+			if regPhoneSms == "" {
+				regPhoneSms = strings.TrimSpace(gconv.String(us["reg_phone_sms"]))
+			}
+			if regEmailSms == "" {
+				regEmailSms = strings.TrimSpace(gconv.String(us["reg_email_sms"]))
+			}
+		}
+	}
+	r.Response.WriteJson(g.Map{
+		"code": 1,
+		"msg":  "ok",
+		"data": g.Map{
+			"disclaimer":      disclaimer,
+			"portrait":        portrait,
+			"portrait_status": portraitStatus,
+			"bg_image":        bgImage,
+			"bg_image_status": bgImageStatus,
+			"reg_phone_sms":   regPhoneSms,
+			"reg_email_sms":   regEmailSms,
+		},
+	})
+}
+

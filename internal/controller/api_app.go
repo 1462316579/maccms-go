@@ -3464,6 +3464,421 @@ func (c *AppApiController) Register(r *ghttp.Request) {
 
 // UpdateProfile updates user profile fields
 // POST /api/v1/user/profile
+func (c *AppApiController) ensureBooklistTable(db gdb.DB, prefix string) {
+	table := prefix + "booklist"
+	_, _ = db.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS `+"`"+table+"`"+` (
+		id int unsigned NOT NULL AUTO_INCREMENT,
+		user_id int unsigned NOT NULL DEFAULT 0,
+		name varchar(255) NOT NULL DEFAULT '',
+		description varchar(500) NOT NULL DEFAULT '',
+		is_public tinyint(1) NOT NULL DEFAULT 1,
+		cover varchar(500) NOT NULL DEFAULT '',
+		create_time int unsigned NOT NULL DEFAULT 0,
+		update_time int unsigned NOT NULL DEFAULT 0,
+		PRIMARY KEY (id),
+		KEY idx_user_id (user_id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+}
+
+func (c *AppApiController) ApiBooklistCreate(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 0, "请先登录", nil)
+		return
+	}
+	name := strings.TrimSpace(r.Get("name").String())
+	if name == "" {
+		name = strings.TrimSpace(r.Get("title").String())
+	}
+	if name == "" {
+		c.writeAppJSON(r, 0, "请输入漫单名称", nil)
+		return
+	}
+	description := strings.TrimSpace(r.Get("description").String())
+	if description == "" {
+		description = strings.TrimSpace(r.Get("intro").String())
+	}
+	isPublic := 1
+	if r.Get("is_public").String() == "0" || r.Get("isPublic").String() == "0" {
+		isPublic = 0
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	now := int(time.Now().Unix())
+	res, err := db.Model(cfg.Database.Prefix+"booklist").Data(g.Map{
+		"user_id":     userID,
+		"name":        name,
+		"description": description,
+		"is_public":   isPublic,
+		"create_time": now,
+		"update_time": now,
+	}).Insert()
+	if err != nil {
+		c.writeAppJSON(r, 0, "创建失败: "+err.Error(), nil)
+		return
+	}
+	id, _ := res.LastInsertId()
+	c.writeAppJSON(r, 1, "创建成功", g.Map{"id": id, "name": name, "description": description, "is_public": isPublic})
+}
+
+func (c *AppApiController) ensureBooklistItemTable(db gdb.DB, prefix string) {
+	table := prefix + "booklist_item"
+	_, _ = db.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS `+"`"+table+"`"+` (
+		id int unsigned NOT NULL AUTO_INCREMENT,
+		booklist_id int unsigned NOT NULL DEFAULT 0,
+		manga_id int unsigned NOT NULL DEFAULT 0,
+		title varchar(255) NOT NULL DEFAULT '',
+		cover varchar(500) NOT NULL DEFAULT '',
+		sort int NOT NULL DEFAULT 0,
+		create_time int unsigned NOT NULL DEFAULT 0,
+		PRIMARY KEY (id),
+		KEY idx_booklist_id (booklist_id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+}
+
+func (c *AppApiController) booklistDetailMap(db gdb.DB, prefix string, id int) (g.Map, bool) {
+	rec, err := db.Model(prefix+"booklist").Where("id", id).One()
+	if err != nil || rec == nil || len(rec) == 0 {
+		return nil, false
+	}
+	c.ensureBooklistItemTable(db, prefix)
+	items, _ := db.Model(prefix+"booklist_item").Where("booklist_id", id).OrderAsc("sort").OrderAsc("id").All()
+	comics := make([]g.Map, 0, len(items))
+	for _, it := range items {
+		comics = append(comics, g.Map{
+			"id":    it["manga_id"].Int(),
+			"manga_id": it["manga_id"].Int(),
+			"title": it["title"].String(),
+			"name":  it["title"].String(),
+			"cover": it["cover"].String(),
+			"pic":   it["cover"].String(),
+		})
+	}
+	cover := rec["cover"].String()
+	coverComicID := 0
+	// best-effort: if cover matches an item, expose id
+	for _, it := range items {
+		if cover != "" && it["cover"].String() == cover {
+			coverComicID = it["manga_id"].Int()
+			break
+		}
+	}
+	return g.Map{
+		"id":             rec["id"].Int(),
+		"name":           rec["name"].String(),
+		"title":          rec["name"].String(),
+		"description":    rec["description"].String(),
+		"intro":          rec["description"].String(),
+		"is_public":      rec["is_public"].Int(),
+		"cover":          cover,
+		"cover_comic_id": coverComicID,
+		"statusText":     "审核中",
+		"status_text":    "审核中",
+		"views":          0,
+		"comic_count":    len(comics),
+		"comics":         comics,
+		"items":          comics,
+	}, true
+}
+
+func (c *AppApiController) ApiBooklistDetail(r *ghttp.Request) {
+	id := appContentID(r, "id", "booklist_id")
+	if id <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	detail, ok := c.booklistDetailMap(db, cfg.Database.Prefix, id)
+	if !ok {
+		c.writeAppJSON(r, 0, "漫单不存在", nil)
+		return
+	}
+	c.writeAppJSON(r, 1, "success", detail)
+}
+
+func (c *AppApiController) ApiBooklistDelete(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 0, "请先登录", nil)
+		return
+	}
+	id := appContentID(r, "id", "booklist_id")
+	if id <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	rec, _ := db.Model(cfg.Database.Prefix+"booklist").Where("id", id).One()
+	if rec == nil || len(rec) == 0 {
+		c.writeAppJSON(r, 0, "漫单不存在", nil)
+		return
+	}
+	if rec["user_id"].Int() != userID {
+		c.writeAppJSON(r, 0, "无权删除", nil)
+		return
+	}
+	_, _ = db.Model(cfg.Database.Prefix+"booklist").Where("id", id).Delete()
+	c.ensureBooklistItemTable(db, cfg.Database.Prefix)
+	_, _ = db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Delete()
+	c.writeAppJSON(r, 1, "删除成功", nil)
+}
+
+func (c *AppApiController) ApiBooklistUpdate(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 0, "请先登录", nil)
+		return
+	}
+	id := appContentID(r, "id", "booklist_id")
+	if id <= 0 {
+		c.writeAppJSON(r, 0, "参数错误", nil)
+		return
+	}
+	name := strings.TrimSpace(r.Get("name").String())
+	if name == "" { name = strings.TrimSpace(r.Get("title").String()) }
+	description := strings.TrimSpace(r.Get("description").String())
+	if description == "" { description = strings.TrimSpace(r.Get("intro").String()) }
+	isPublic := r.Get("is_public").String()
+	if isPublic == "" { isPublic = r.Get("isPublic").String() }
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	rec, _ := db.Model(cfg.Database.Prefix+"booklist").Where("id", id).One()
+	if rec == nil || len(rec) == 0 { c.writeAppJSON(r, 0, "漫单不存在", nil); return }
+	if rec["user_id"].Int() != userID { c.writeAppJSON(r, 0, "无权修改", nil); return }
+	data := g.Map{"update_time": int(time.Now().Unix())}
+	if name != "" { data["name"] = name }
+	if description != "" || r.Get("description").String() != "" || r.Get("intro").String() != "" { data["description"] = description }
+	if isPublic != "" {
+		if isPublic == "0" { data["is_public"] = 0 } else { data["is_public"] = 1 }
+	}
+	coverComicID := r.Get("cover_comic_id").Int()
+	if coverComicID <= 0 { coverComicID = r.Get("coverComicId").Int() }
+	if coverComicID > 0 {
+		c.ensureBooklistItemTable(db, cfg.Database.Prefix)
+		item, _ := db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Where("manga_id", coverComicID).One()
+		if item != nil && len(item) > 0 {
+			data["cover"] = item["cover"].String()
+		} else {
+			mrec, _ := db.Model(cfg.Database.Prefix+"manga").Where("manga_id", coverComicID).Fields("manga_pic").One()
+			if mrec != nil { data["cover"] = mrec["manga_pic"].String() }
+		}
+	}
+	cover := strings.TrimSpace(r.Get("cover").String())
+	if cover != "" { data["cover"] = cover }
+	_, err = db.Model(cfg.Database.Prefix+"booklist").Where("id", id).Data(data).Update()
+	if err != nil { c.writeAppJSON(r, 0, "保存失败", nil); return }
+	c.writeAppJSON(r, 1, "保存成功", nil)
+}
+
+func (c *AppApiController) ApiBooklistSaveSort(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 { c.writeAppJSON(r, 0, "请先登录", nil); return }
+	id := appContentID(r, "id", "booklist_id")
+	if id <= 0 { c.writeAppJSON(r, 0, "参数错误", nil); return }
+	db, err := service.GetDB()
+	if err != nil || db == nil { c.writeAppJSON(r, 0, "数据库连接失败", nil); return }
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	rec, _ := db.Model(cfg.Database.Prefix+"booklist").Where("id", id).One()
+	if rec == nil || len(rec) == 0 { c.writeAppJSON(r, 0, "漫单不存在", nil); return }
+	if rec["user_id"].Int() != userID { c.writeAppJSON(r, 0, "无权操作", nil); return }
+	c.ensureBooklistItemTable(db, cfg.Database.Prefix)
+
+	idsStr := strings.TrimSpace(r.Get("comicIds").String())
+	if idsStr == "" { idsStr = strings.TrimSpace(r.Get("comic_ids").String()) }
+	if idsStr == "" { idsStr = strings.TrimSpace(r.Get("manga_ids").String()) }
+	var ids []string
+	if idsStr != "" {
+		// try json array
+		if strings.HasPrefix(idsStr, "[") {
+			_ = json.Unmarshal([]byte(idsStr), &ids)
+		} else {
+			for _, p := range strings.Split(idsStr, ",") {
+				p = strings.TrimSpace(p)
+				if p != "" { ids = append(ids, p) }
+			}
+		}
+	}
+	if len(ids) == 0 {
+		// maybe form array comicIds[]
+		for _, v := range r.Get("comicIds[]").Strings() { if strings.TrimSpace(v) != "" { ids = append(ids, strings.TrimSpace(v)) } }
+	}
+	for i, mid := range ids {
+		midInt, _ := strconv.Atoi(mid)
+		if midInt <= 0 { continue }
+		_, _ = db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Where("manga_id", midInt).Data(g.Map{"sort": i + 1}).Update()
+	}
+	c.writeAppJSON(r, 1, "保存成功", nil)
+}
+
+func (c *AppApiController) ApiBooklistToggleComic(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 { c.writeAppJSON(r, 0, "请先登录", nil); return }
+	id := appContentID(r, "id", "booklist_id")
+	if id <= 0 { c.writeAppJSON(r, 0, "参数错误", nil); return }
+	mangaID := r.Get("manga_id").Int()
+	if mangaID <= 0 { mangaID = r.Get("comicId").Int() }
+	if mangaID <= 0 { mangaID = r.Get("comic_id").Int() }
+	if mangaID <= 0 { c.writeAppJSON(r, 0, "参数错误", nil); return }
+	action := strings.TrimSpace(r.Get("action").String())
+	db, err := service.GetDB()
+	if err != nil || db == nil { c.writeAppJSON(r, 0, "数据库连接失败", nil); return }
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	rec, _ := db.Model(cfg.Database.Prefix+"booklist").Where("id", id).One()
+	if rec == nil || len(rec) == 0 { c.writeAppJSON(r, 0, "漫单不存在", nil); return }
+	if rec["user_id"].Int() != userID { c.writeAppJSON(r, 0, "无权操作", nil); return }
+	c.ensureBooklistItemTable(db, cfg.Database.Prefix)
+	if action == "remove" {
+		_, _ = db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Where("manga_id", mangaID).Delete()
+		c.writeAppJSON(r, 1, "已移除", nil)
+		return
+	}
+	exists, _ := db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Where("manga_id", mangaID).One()
+	if exists != nil && len(exists) > 0 {
+		c.writeAppJSON(r, 1, "已添加", nil)
+		return
+	}
+	maxSort := 0
+	maxRec, _ := db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Fields("MAX(sort) as ms").One()
+	if maxRec != nil { maxSort = maxRec["ms"].Int() }
+	title := strings.TrimSpace(r.Get("title").String())
+	cover := strings.TrimSpace(r.Get("cover").String())
+	if title == "" || cover == "" {
+		mrec, _ := db.Model(cfg.Database.Prefix+"manga").Where("manga_id", mangaID).Fields("manga_name,manga_pic").One()
+		if mrec != nil {
+			if title == "" { title = mrec["manga_name"].String() }
+			if cover == "" { cover = mrec["manga_pic"].String() }
+		}
+	}
+	_, err = db.Model(cfg.Database.Prefix+"booklist_item").Data(g.Map{"booklist_id": id, "manga_id": mangaID, "title": title, "cover": cover, "sort": maxSort + 1, "create_time": int(time.Now().Unix())}).Insert()
+	if err != nil { c.writeAppJSON(r, 0, "添加失败", nil); return }
+	c.writeAppJSON(r, 1, "添加成功", nil)
+}
+
+func (c *AppApiController) ApiBooklistAddComics(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 { c.writeAppJSON(r, 0, "请先登录", nil); return }
+	id := appContentID(r, "id", "booklist_id")
+	if id <= 0 { c.writeAppJSON(r, 0, "参数错误", nil); return }
+	db, err := service.GetDB()
+	if err != nil || db == nil { c.writeAppJSON(r, 0, "数据库连接失败", nil); return }
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	rec, _ := db.Model(cfg.Database.Prefix+"booklist").Where("id", id).One()
+	if rec == nil || len(rec) == 0 { c.writeAppJSON(r, 0, "漫单不存在", nil); return }
+	if rec["user_id"].Int() != userID { c.writeAppJSON(r, 0, "无权操作", nil); return }
+	c.ensureBooklistItemTable(db, cfg.Database.Prefix)
+
+	// accept manga_ids=1,2,3 and optional titles/covers json
+	idsStr := strings.TrimSpace(r.Get("manga_ids").String())
+	if idsStr == "" { idsStr = strings.TrimSpace(r.Get("comic_ids").String()) }
+	if idsStr == "" { idsStr = strings.TrimSpace(r.Get("ids").String()) }
+	var ids []int
+	for _, p := range strings.Split(idsStr, ",") {
+		p = strings.TrimSpace(p)
+		if n, err := strconv.Atoi(p); err == nil && n > 0 { ids = append(ids, n) }
+	}
+	if len(ids) == 0 { c.writeAppJSON(r, 0, "请选择漫画", nil); return }
+
+	// optional metadata maps
+	titleMap := map[string]string{}
+	coverMap := map[string]string{}
+	if v := strings.TrimSpace(r.Get("items").String()); strings.HasPrefix(v, "[") {
+		var arr []map[string]interface{}
+		if err := json.Unmarshal([]byte(v), &arr); err == nil {
+			for _, it := range arr {
+				idv := fmt.Sprintf("%v", it["id"])
+				if idv == "" || idv == "0" { idv = fmt.Sprintf("%v", it["manga_id"]) }
+				if t, ok := it["title"].(string); ok { titleMap[idv] = t }
+				if t, ok := it["name"].(string); ok && titleMap[idv] == "" { titleMap[idv] = t }
+				if cv, ok := it["cover"].(string); ok { coverMap[idv] = cv }
+				if cv, ok := it["pic"].(string); ok && coverMap[idv] == "" { coverMap[idv] = cv }
+			}
+		}
+	}
+
+	// get current max sort
+	maxSort := 0
+	maxRec, _ := db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Fields("MAX(sort) as ms").One()
+	if maxRec != nil { maxSort = maxRec["ms"].Int() }
+	now := int(time.Now().Unix())
+	added := 0
+	for _, mid := range ids {
+		exists, _ := db.Model(cfg.Database.Prefix+"booklist_item").Where("booklist_id", id).Where("manga_id", mid).One()
+		if exists != nil && len(exists) > 0 { continue }
+		maxSort++
+		title := titleMap[strconv.Itoa(mid)]
+		cover := coverMap[strconv.Itoa(mid)]
+		if title == "" || cover == "" {
+			// try fetch from manga table
+			mrec, _ := db.Model(cfg.Database.Prefix+"manga").Where("manga_id", mid).Fields("manga_name,manga_pic").One()
+			if mrec != nil {
+				if title == "" { title = mrec["manga_name"].String() }
+				if cover == "" { cover = mrec["manga_pic"].String() }
+			}
+		}
+		_, err = db.Model(cfg.Database.Prefix+"booklist_item").Data(g.Map{
+			"booklist_id": id, "manga_id": mid, "title": title, "cover": cover, "sort": maxSort, "create_time": now,
+		}).Insert()
+		if err == nil { added++ }
+	}
+	c.writeAppJSON(r, 1, "添加成功", g.Map{"added": added})
+}
+
+func (c *AppApiController) ApiBooklistMyList(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 0, "请先登录", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	cfg := config.GetInstance()
+	c.ensureBooklistTable(db, cfg.Database.Prefix)
+	page, limit := appContentPageParams(r)
+	model := db.Model(cfg.Database.Prefix+"booklist").Where("user_id", userID)
+	total, _ := model.Clone().Count()
+	rows, _ := model.OrderDesc("id").Limit(limit).Offset((page-1)*limit).All()
+	list := make([]g.Map, 0, len(rows))
+	for _, rec := range rows {
+		list = append(list, g.Map{
+			"id":          rec["id"].Int(),
+			"name":        rec["name"].String(),
+			"description": rec["description"].String(),
+			"is_public":   rec["is_public"].Int(),
+			"cover":       rec["cover"].String(),
+			"create_time": rec["create_time"].Int(),
+		})
+	}
+	appWriteContentList(r, list, total, page, limit)
+}
+
 func (c *AppApiController) UpdateProfile(r *ghttp.Request) {
 	userID := appUserID(r)
 	if userID == 0 {
@@ -5057,6 +5472,110 @@ func (c *AppApiController) SubmitUserFind(r *ghttp.Request) {
 	c.writeAppJSON(r, 1, "提交成功", nil)
 }
 
+func (c *AppApiController) ensureUserMsgReadTable(db gdb.DB, prefix string) {
+	table := prefix + "user_msg_read"
+	_, _ = db.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS `+"`"+table+"`"+` (
+		user_id int unsigned NOT NULL,
+		last_read_time int unsigned NOT NULL DEFAULT 0,
+		PRIMARY KEY (user_id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+}
+
+func (c *AppApiController) getUserMsgLastRead(db gdb.DB, prefix string, userID int) int {
+	c.ensureUserMsgReadTable(db, prefix)
+	rec, err := db.Model(prefix+"user_msg_read").Where("user_id", userID).One()
+	if err != nil || rec == nil || len(rec) == 0 {
+		return 0
+	}
+	return rec["last_read_time"].Int()
+}
+
+func (c *AppApiController) setUserMsgLastRead(db gdb.DB, prefix string, userID int, ts int) {
+	c.ensureUserMsgReadTable(db, prefix)
+	rec, _ := db.Model(prefix+"user_msg_read").Where("user_id", userID).One()
+	if rec != nil && len(rec) > 0 {
+		_, _ = db.Model(prefix+"user_msg_read").Where("user_id", userID).Data(g.Map{"last_read_time": ts}).Update()
+	} else {
+		_, _ = db.Model(prefix+"user_msg_read").Data(g.Map{"user_id": userID, "last_read_time": ts}).Insert()
+	}
+}
+
+func (c *AppApiController) countUnreadMessages(db gdb.DB, prefix string, userID int, lastRead int) int {
+	count := 0
+	// reply
+	myCommentIDs := []int{}
+	rows, _ := db.Model(prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
+	for _, row := range rows { myCommentIDs = append(myCommentIDs, gconv.Int(row["comment_id"])) }
+	if len(myCommentIDs) > 0 {
+		m := db.Model(prefix+"comment").WhereIn("comment_pid", myCommentIDs).Where("user_id <>", userID).Where("comment_status", 1)
+		if lastRead > 0 { m = m.Where("comment_time > ?", lastRead) }
+		n, _ := m.Count(); count += n
+	}
+	// like
+	myCommentIDs2 := []int{}
+	rows2, _ := db.Model(prefix+"comment").Where("user_id", userID).Fields("comment_id").All()
+	for _, row := range rows2 { myCommentIDs2 = append(myCommentIDs2, gconv.Int(row["comment_id"])) }
+	if len(myCommentIDs2) > 0 {
+		m := db.Model(prefix+"user_digg").WhereIn("vod_id", myCommentIDs2).Where("digg_type", 2).Where("user_id <>", userID)
+		if lastRead > 0 { m = m.Where("create_time > ?", lastRead) }
+		n, _ := m.Count(); count += n
+	}
+	// system notices
+	m3 := db.Model(prefix+"idsapp_user_notice").Where("user_id", userID)
+	if lastRead > 0 { m3 = m3.Where("create_time > ?", lastRead) }
+	// also consider is_read if present
+	n3, _ := m3.Count(); count += n3
+	return count
+}
+
+// GetUserMessagesUnreadCount GET /v1/user/messages/unread-count
+func (c *AppApiController) GetUserMessagesUnreadCount(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 1, "ok", g.Map{"count": 0})
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	prefix := config.GetInstance().Database.Prefix
+	lastRead := c.getUserMsgLastRead(db, prefix, userID)
+	count := c.countUnreadMessages(db, prefix, userID, lastRead)
+	c.writeAppJSON(r, 1, "ok", g.Map{"count": count, "unread_count": count})
+}
+
+// MarkUserMessagesReadAll POST /v1/user/messages/read-all
+func (c *AppApiController) MarkUserMessagesReadAll(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		c.writeAppJSON(r, 0, "数据库连接失败", nil)
+		return
+	}
+	prefix := config.GetInstance().Database.Prefix
+	c.setUserMsgLastRead(db, prefix, userID, int(time.Now().Unix()))
+	// also mark system notices read
+	_, _ = db.Model(prefix+"idsapp_user_notice").Where("user_id", userID).Where("is_read", 0).Data(g.Map{"is_read": 1, "read_time": int(time.Now().Unix())}).Update()
+	c.writeAppJSON(r, 1, "ok", nil)
+}
+
+// MarkUserMessageRead POST /v1/user/messages/read
+func (c *AppApiController) MarkUserMessageRead(r *ghttp.Request) {
+	userID := appUserID(r)
+	if userID <= 0 {
+		c.writeAppJSON(r, 0, "未登录", nil)
+		return
+	}
+	// For now, single-read just updates last_read_time if needed; simplest to no-op success.
+	c.writeAppJSON(r, 1, "ok", nil)
+}
+
 // GetUserMessages GET /v1/user/messages?type=reply|like|system
 func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 	userID := appUserID(r)
@@ -5083,6 +5602,7 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 	cfg := config.GetInstance()
 	list := make([]g.Map, 0)
 	total := 0
+	lastRead := c.getUserMsgLastRead(db, cfg.Database.Prefix, userID)
 
 	switch msgType {
 	case "reply":
@@ -5097,7 +5617,8 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 			total, _ = m.Count()
 			records, _ := m.Fields("comment_id,comment_content,comment_name,user_id,comment_time,comment_rid,comment_pid").OrderDesc("comment_time").Limit(limit).Offset(offset).All()
 			for _, rec := range records {
-				list = append(list, g.Map{"id": rec["comment_id"], "title": gconv.String(rec["comment_name"]) + " 回复了你", "content": rec["comment_content"], "create_time": rec["comment_time"], "vod_id": rec["comment_rid"]})
+				ct := gconv.Int(rec["comment_time"])
+				list = append(list, g.Map{"id": rec["comment_id"], "title": gconv.String(rec["comment_name"]) + " 回复了你", "content": rec["comment_content"], "create_time": rec["comment_time"], "vod_id": rec["comment_rid"], "is_read": ct <= lastRead})
 			}
 		}
 	case "like":
@@ -5117,7 +5638,8 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 				if commentRec != nil {
 					cmt = gconv.String(commentRec["comment_content"])
 				}
-				list = append(list, g.Map{"id": rec["id"], "title": "有人赞了你的评论", "content": cmt, "create_time": rec["create_time"]})
+				ct := gconv.Int(rec["create_time"])
+				list = append(list, g.Map{"id": rec["id"], "title": "有人赞了你的评论", "content": cmt, "create_time": rec["create_time"], "is_read": ct <= lastRead})
 			}
 		}
 	case "system":
