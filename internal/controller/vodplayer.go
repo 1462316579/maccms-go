@@ -7,6 +7,7 @@ import (
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/i18n"
 )
@@ -42,23 +43,10 @@ func (c *VodPlayerController) Index(r *ghttp.Request) {
 		players = map[string]interface{}{}
 	}
 
-	// Convert to sorted list (sort by sort desc, like PHP)
+	// Convert to sorted list
 	var list []interface{}
-	var sortVals []int
 	for k, v := range players {
 		if m, ok := v.(map[string]interface{}); ok {
-			sortVal := 0
-			if sv, ok := m["sort"]; ok {
-				switch val := sv.(type) {
-				case float64:
-					sortVal = int(val)
-				case int:
-					sortVal = val
-				case string:
-					fmt.Sscanf(val, "%d", &sortVal)
-				}
-			}
-			sortVals = append(sortVals, sortVal)
 			item := g.Map{"from": k}
 			for ck, cv := range m {
 				item[ck] = cv
@@ -69,10 +57,14 @@ func (c *VodPlayerController) Index(r *ghttp.Request) {
 
 	// Sort by sort asc (number larger goes later)
 	sort.SliceStable(list, func(i, j int) bool {
-		if sortVals[i] != sortVals[j] {
-			return sortVals[i] < sortVals[j]
+		mi, _ := list[i].(g.Map)
+		mj, _ := list[j].(g.Map)
+		si := gconv.Int(mi["sort"])
+		sj := gconv.Int(mj["sort"])
+		if si != sj {
+			return si < sj
 		}
-		return false
+		return fmt.Sprintf("%v", mi["from"]) < fmt.Sprintf("%v", mj["from"])
 	})
 
 	if list == nil {
