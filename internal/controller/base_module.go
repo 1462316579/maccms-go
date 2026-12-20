@@ -912,6 +912,38 @@ func (c *TaskController) Field(r *ghttp.Request) {
 	baseHandleField(r, "task", "task_id", "task_status")
 }
 
+// AddDefault 一键添加默认任务（缺失才插入）
+func (c *TaskController) AddDefault(r *ghttp.Request) {
+	db, err := service.GetDB()
+	if err != nil || db == nil {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库未就绪"})
+		return
+	}
+	now := time.Now().Unix()
+	defaults := []g.Map{
+		{"task_name": "观看广告领取积分", "task_desc": "观看激励广告后可领取积分奖励", "task_action": "watch_ad_points", "task_points": 10, "task_type": 1, "task_target": 1, "task_sort": 91, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "观看广告获取会员", "task_desc": "观看激励广告后可领取会员奖励", "task_action": "watch_ad_member", "task_points": 1, "task_type": 1, "task_target": 1, "task_sort": 90, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "观看视频", "task_desc": "观看视频可领取积分奖励", "task_action": "watch_vod", "task_points": 5, "task_type": 1, "task_target": 1, "task_sort": 10, "task_status": 0, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "分享视频", "task_desc": "分享视频可领取积分奖励", "task_action": "share_vod", "task_points": 5, "task_type": 1, "task_target": 1, "task_sort": 20, "task_status": 0, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "发表评论", "task_desc": "发表评论可领取积分奖励", "task_action": "post_comment", "task_points": 5, "task_type": 1, "task_target": 1, "task_sort": 30, "task_status": 0, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+	}
+	added := 0
+	for _, item := range defaults {
+		action := gconv.String(item["task_action"])
+		exists, err := db.Model(baseTableName("task")).Where("task_action", action).Count()
+		if err != nil {
+			continue
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err = db.Model(baseTableName("task")).Data(item).Insert(); err == nil {
+			added++
+		}
+	}
+	r.Response.WriteJson(g.Map{"code": 1, "msg": fmt.Sprintf("已补齐默认任务，新增 %d 条（已存在的不重复添加）", added)})
+}
+
 // Log 任务执行日志（对齐 PHP Task::log）
 func (c *TaskController) Log(r *ghttp.Request) {
 	where := g.Map{}

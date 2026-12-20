@@ -990,6 +990,7 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 						adminGroup.ALL("/task/del", func(r *ghttp.Request) { controller.NewTaskController().Del(r) })
 						adminGroup.ALL("/task/field", func(r *ghttp.Request) { controller.NewTaskController().Field(r) })
 						adminGroup.ALL("/task/log", func(r *ghttp.Request) { controller.NewTaskController().Log(r) })
+						adminGroup.ALL("/task/add_default", func(r *ghttp.Request) { controller.NewTaskController().AddDefault(r) })
 						adminGroup.ALL("/task/log_del", func(r *ghttp.Request) { controller.NewTaskController().LogDel(r) })
 
 						// 签到里程碑
