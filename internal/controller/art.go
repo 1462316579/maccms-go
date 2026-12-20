@@ -63,8 +63,11 @@ func artFilterWhere(r *ghttp.Request, model *gdb.Model, cfg *config.Config, forB
 	}
 	// 无地址小说 / 需积分小说 仅在列表筛选（批量不含）
 	if !forBatch {
-		if r.Get("url").String() == "1" {
+		urlFilter := strings.TrimSpace(r.Get("url").String())
+		if urlFilter == "1" {
 			model = applyNoAddressFilter(model, "art_chapter_from", "art_chapter_url")
+		} else if urlFilter != "" {
+			model = model.Where("FIND_IN_SET(?, REPLACE(art_chapter_from, '$$$', ',')) > 0", urlFilter)
 		}
 		if r.Get("points").String() == "1" {
 			model = model.Where("art_points >", 0)
@@ -176,13 +179,14 @@ func (c *ArtController) Index(r *ghttp.Request) {
 	param := artParamMap(r)
 	param["order"] = r.Get("order").String()
 	RenderAdminTpl(r, "admin/art/index.html", g.Map{
-		"list":      list,
-		"total":     total,
-		"limit":     limit,
-		"page":      page,
-		"param":     param,
-		"param_str": r.URL.RawQuery,
-		"type_tree": GetTypeTreeByMid(2),
+		"list":        list,
+		"total":       total,
+		"limit":       limit,
+		"page":        page,
+		"param":       param,
+		"param_str":   r.URL.RawQuery,
+		"type_tree":   GetTypeTreeByMid(2),
+		"source_list": LoadConfigList("artsource"),
 	})
 }
 

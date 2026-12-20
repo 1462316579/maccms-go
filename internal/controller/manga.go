@@ -59,8 +59,11 @@ func mangaFilterWhere(r *ghttp.Request, model *gdb.Model, forBatch bool) *gdb.Mo
 	}
 	// 无地址漫画 / 需积分漫画 仅在列表筛选（批量不含）
 	if !forBatch {
-		if r.Get("url").String() == "1" {
+		urlFilter := strings.TrimSpace(r.Get("url").String())
+		if urlFilter == "1" {
 			model = applyNoAddressFilter(model, "manga_chapter_from", "manga_chapter_url")
+		} else if urlFilter != "" {
+			model = model.Where("FIND_IN_SET(?, REPLACE(manga_chapter_from, '$$$', ',')) > 0", urlFilter)
 		}
 		if r.Get("points").String() == "1" {
 			model = model.Where("manga_points >", 0)
@@ -170,13 +173,14 @@ func (c *MangaController) Index(r *ghttp.Request) {
 
 	param := mangaParamMap(r)
 	RenderAdminTpl(r, "admin/manga/index.html", g.Map{
-		"list":      list,
-		"total":     total,
-		"limit":     limit,
-		"page":      page,
-		"param":     param,
-		"param_str": r.URL.RawQuery,
-		"type_tree": getMangaTypeTree(),
+		"list":        list,
+		"total":       total,
+		"limit":       limit,
+		"page":        page,
+		"param":       param,
+		"param_str":   r.URL.RawQuery,
+		"type_tree":   getMangaTypeTree(),
+		"source_list": LoadConfigList("mangasource"),
 	})
 }
 

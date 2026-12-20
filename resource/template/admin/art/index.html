@@ -8,7 +8,6 @@
                 <input type="hidden" value="{{.param.select}}" name="select">
                 <input type="hidden" value="{{.param.input}}" name="input">
                 <input type="hidden" name="repeat" value="{{index .param "repeat"}}">
-                <input type="hidden" name="url" value="{{index .param "url"}}">
                 <input type="hidden" name="points" value="{{index .param "points"}}">
                 <div class="layui-input-inline w150">
                     <select name="type">
@@ -20,6 +19,15 @@
                         <option value="{{$ch.type_id}}" {{if eq $.param.type $ch.type_id}}selected {{end}}>&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{$ch.type_name}}</option>
                         {{end}}
                         {{end}}
+                        {{end}}
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="url">
+                        <option value="">选择小说源</option>
+                        <option value="1" {{if eq (index .param "url") "1"}}selected {{end}}>无来源</option>
+                        {{range $p := .source_list}}
+                        <option value="{{$p.from}}" {{if eq (toString (index $.param "url")) (toString $p.from)}}selected {{end}}>{{$p.show}}</option>
                         {{end}}
                     </select>
                 </div>

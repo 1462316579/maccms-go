@@ -39,13 +39,16 @@ func (c *VodController) Index(r *ghttp.Request) {
 	}
 
 	typeID := r.Get("type_id").Int()
+	if typeID <= 0 {
+		typeID = r.Get("type").Int()
+	}
 	wd := r.Get("wd").String()
 	status := r.Get("status").String()
 	lock := r.Get("lock").String()
 	level := r.Get("level").String()
-	urlFilter := r.Get("url").Int()       // 1=无地址视频
-	pointsFilter := r.Get("points").Int() // 1=需积分视频
-	repeatFilter := r.Get("repeat").Int() // 1=重名视频
+	urlFilter := strings.TrimSpace(r.Get("url").String()) // 1=无地址视频；其它为播放器code
+	pointsFilter := r.Get("points").Int()                 // 1=需积分视频
+	repeatFilter := r.Get("repeat").Int()                 // 1=重名视频
 
 	var list []interface{}
 	total := 0
@@ -56,9 +59,11 @@ func (c *VodController) Index(r *ghttp.Request) {
 		vodTable := cfg.Database.Prefix + "vod"
 		model := db.Model(vodTable)
 
-		// 无地址视频: vod_play_from 为空（表示没有播放线路）
-		if urlFilter == 1 {
+		// 无地址视频: vod_play_from 为空（表示没有播放线路）；指定播放器则按 from 筛选
+		if urlFilter == "1" {
 			model = applyNoAddressFilter(model, "vod_play_from", "vod_play_url")
+		} else if urlFilter != "" {
+			model = model.Where("FIND_IN_SET(?, REPLACE(vod_play_from, '$$$', ',')) > 0", urlFilter)
 		}
 
 		// 需积分视频: 播放或下载积分 > 0
@@ -133,21 +138,24 @@ func (c *VodController) Index(r *ghttp.Request) {
 	}
 
 	RenderAdminTpl(r, "admin/vod/index.html", g.Map{
-		"list":  list,
-		"total": total,
-		"limit": limit,
-		"page":  page,
+		"list":        list,
+		"total":       total,
+		"limit":       limit,
+		"page":        page,
+		"type_tree":   getTypeTree(),
+		"player_list": LoadConfigList("vodplayer"),
 		"param": g.Map{
-			"level":  level,
-			"wd":     wd,
-			"status": status,
-			"lock":   lock,
-			"url":    r.Get("url").String(),
-			"points": r.Get("points").String(),
-			"repeat": r.Get("repeat").String(),
-			"pic":    r.Get("pic").String(),
-			"type":   r.Get("type").String(),
-			"order":  r.Get("order").String(),
+			"level":   level,
+			"wd":      wd,
+			"status":  status,
+			"lock":    lock,
+			"url":     r.Get("url").String(),
+			"points":  r.Get("points").String(),
+			"repeat":  r.Get("repeat").String(),
+			"pic":     r.Get("pic").String(),
+			"type":    r.Get("type").String(),
+			"type_id": fmt.Sprintf("%d", typeID),
+			"order":   r.Get("order").String(),
 		},
 	})
 }

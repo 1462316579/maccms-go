@@ -6,6 +6,17 @@
         <div class="mb-2">
             <form class="layui-form space-x-1 space-y-1" method="post" action="{{url "data"}}">
                 <div class="layui-input-inline w150">
+                    <select name="type_id">
+                        <option value="">{{lang "select_type"}}</option>
+                        {{range $vo := .type_tree}}
+                        <option value="{{$vo.type_id}}" {{if eq (toString (index $.param "type_id")) (toString $vo.type_id)}}selected {{end}}>{{$vo.type_name}}</option>
+                        {{range $ch := $vo.child}}
+                        <option value="{{$ch.type_id}}" {{if eq (toString (index $.param "type_id")) (toString $ch.type_id)}}selected {{end}}>&nbsp;&nbsp;&nbsp;&nbsp;├&nbsp;{{$ch.type_name}}</option>
+                        {{end}}
+                        {{end}}
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
                     <select name="status">
                         <option value="">{{lang "select_status"}}</option>
                         <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
@@ -37,6 +48,9 @@
                     <select name="url">
                         <option value="">{{lang "admin/vod/select_player"}}</option>
                         <option value="1" {{if eq (index .param "url") "1"}}selected {{end}}>{{lang "admin/vod/player_empty"}}</option>
+                        {{range $p := .player_list}}
+                        <option value="{{$p.from}}" {{if eq (index $.param "url") $p.from}}selected {{end}}>{{$p.show}}</option>
+                        {{end}}
                     </select>
                 </div>
                 <div class="layui-input-inline w150">

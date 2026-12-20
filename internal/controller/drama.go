@@ -39,14 +39,17 @@ func (c *DramaController) Index(r *ghttp.Request) {
 	PublishScheduledDramas()
 
 	typeID := r.Get("type_id").Int()
+	if typeID <= 0 {
+		typeID = r.Get("type").Int()
+	}
 	wd := r.Get("wd").String()
 	status := r.Get("status").String()
 	lock := r.Get("lock").String()
 	level := r.Get("level").String()
-	urlFilter := r.Get("url").String()       // 1=无播放地址
-	pointsFilter := r.Get("points").String() // 1=需积分
-	plotFilter := r.Get("plot").String()     // 1=有剧情
-	repeatFilter := r.Get("repeat").String() // 1=重名
+	urlFilter := strings.TrimSpace(r.Get("url").String()) // 1=无播放地址；其它为播放器code
+	pointsFilter := r.Get("points").String()               // 1=需积分
+	plotFilter := r.Get("plot").String()                   // 1=有剧情
+	repeatFilter := r.Get("repeat").String()               // 1=重名
 
 	var list []interface{}
 	total := 0
@@ -57,9 +60,11 @@ func (c *DramaController) Index(r *ghttp.Request) {
 		dramaTable := cfg.Database.Prefix + "drama"
 		model := db.Model(dramaTable)
 
-		// 无地址短剧: vod_play_from 为空（表示没有播放线路）
+		// 无地址短剧: vod_play_from 为空（表示没有播放线路）；指定播放器则按 from 筛选
 		if urlFilter == "1" {
 			model = applyNoAddressFilter(model, "vod_play_from", "vod_play_url")
+		} else if urlFilter != "" {
+			model = model.Where("FIND_IN_SET(?, REPLACE(vod_play_from, '$$$', ',')) > 0", urlFilter)
 		}
 
 		// 需积分短剧
@@ -142,7 +147,7 @@ func (c *DramaController) Index(r *ghttp.Request) {
 		"lock":    lock,
 		"level":   level,
 		"wd":      wd,
-		"type_id": r.Get("type_id").String(),
+		"type_id": fmt.Sprintf("%d", typeID),
 		"url":     urlFilter,
 		"points":  pointsFilter,
 		"plot":    plotFilter,
@@ -150,11 +155,13 @@ func (c *DramaController) Index(r *ghttp.Request) {
 	}
 
 	RenderAdminTpl(r, "admin/drama/index.html", g.Map{
-		"list":  list,
-		"total": total,
-		"limit": limit,
-		"page":  page,
-		"param": param,
+		"list":        list,
+		"total":       total,
+		"limit":       limit,
+		"page":        page,
+		"type_tree":   getDramaTypeTree(),
+		"player_list": LoadConfigList("dramaplayer"),
+		"param":       param,
 	})
 }
 
