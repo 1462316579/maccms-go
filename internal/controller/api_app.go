@@ -6207,7 +6207,7 @@ func (c *AppApiController) ImageProxy(r *ghttp.Request) {
 // Usage:  GET /api/v1/parse?url=<episode URL>
 func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	startAt := time.Now()
-	writeResp := func(code int, msg, realURL string, content ...string) {
+	writeResp := func(code int, msg, realURL string, content string, headers map[string]string) {
 		resp := g.Map{
 			"code": code,
 			"msg":  msg,
@@ -6216,15 +6216,18 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		if realURL != "" {
 			resp["url"] = realURL
 		}
-		if len(content) > 0 && content[0] != "" {
-			resp["content"] = content[0]
+		if content != "" {
+			resp["content"] = content
+		}
+		if len(headers) > 0 {
+			resp["header"] = headers
 		}
 		r.Response.WriteJson(resp)
 	}
 
 	raw := r.Get("url").String()
 	if raw == "" {
-		writeResp(404, "请传入url参数", "")
+		writeResp(404, "请传入url参数", "", "", nil)
 		return
 	}
 	playerCode := strings.TrimSpace(r.Get("from").String())
@@ -6271,10 +6274,10 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	if sectionID != "" {
 		sectionID = strings.TrimSpace(sectionID)
 		if resolved, err := resolveCycaniSectionURL(sectionID); err == nil && resolved != "" {
-			writeResp(200, "cycani解析成功", resolved)
+			writeResp(200, "cycani解析成功", resolved, "", nil)
 			return
 		} else if err != nil {
-			writeResp(202, "cycani解析失败: "+err.Error(), "")
+			writeResp(202, "cycani解析失败: "+err.Error(), "", "", nil)
 			return
 		}
 	}
@@ -6283,11 +6286,11 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	// URLs in the same chapter list. Preserve direct entries and parse the rest.
 	if imgs := parseDirectImageList(urlStr); len(imgs) > 0 {
 		content := strings.Join(imgs, "\n")
-		writeResp(200, "直链透传", imgs[0], content)
+		writeResp(200, "直链透传", imgs[0], content, nil)
 		return
 	}
 	if looksLikeMediaURL(urlStr) {
-		writeResp(200, "直链透传", urlStr)
+		writeResp(200, "直链透传", urlStr, "", nil)
 		return
 	}
 	originalURL := urlStr
@@ -6295,21 +6298,24 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	// 嗅探功能已删除：不做服务端/客户端嗅探分支。
 	// If the incoming URL is itself a parse-API URL (not a media file), try fetching it directly first.
 	if looksLikeParseAPIURL(originalURL) {
-		if resolved, content, err := fetchParseAPIResponse(originalURL); err == nil && (resolved != "" || content != "") {
-			writeResp(200, "解析成功", resolved, content)
+		if resolved, content, headers, err := fetchParseAPIResponse(originalURL); err == nil && (resolved != "" || content != "") {
+			writeResp(200, "解析成功", resolved, content, headers)
 			return
 		}
 	}
 	// If the incoming URL is itself a parse-API URL (not a media file), extract the embedded target
 	// to avoid double-wrapping when proxying to the configured jiexi endpoint.
-	if embedded := extractEmbeddedParseTarget(urlStr); embedded != "" && embedded != urlStr {
-		urlStr = embedded
+	// But don't unwrap when the URL itself is a direct parse API endpoint (e.g. 解析.php?url=...).
+	if !looksLikeParseAPIURL(urlStr) {
+		if embedded := extractEmbeddedParseTarget(urlStr); embedded != "" && embedded != urlStr {
+			urlStr = embedded
+		}
 	}
 	// Resolve using the parser configured for the selected novel/comic source.
 	if playerCode != "" && !strings.EqualFold(playerCode, "direct") {
 		if parseURL := resolveReaderParseURL(playerCode, gconv.Int(r.Get("mid").String())); parseURL != "" {
-			if resolved, content, err := proxyToJiexi(parseURL, urlStr); err == nil && (resolved != "" || content != "") {
-				writeResp(200, "解析成功", resolved, content)
+			if resolved, content, headers, err := proxyToJiexi(parseURL, urlStr); err == nil && (resolved != "" || content != "") {
+				writeResp(200, "解析成功", resolved, content, headers)
 				return
 			}
 		}
@@ -6318,8 +6324,8 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	lastErr := ""
 	// Explicit parse_api param (APP/custom source) takes priority as parse base.
 	if customParse := strings.TrimSpace(r.Get("parse_api").String()); customParse != "" {
-		if resolved, content, err := proxyToJiexi(customParse, urlStr); err == nil && (resolved != "" || content != "") {
-			writeResp(200, "解析成功", resolved, content)
+		if resolved, content, headers, err := proxyToJiexi(customParse, urlStr); err == nil && (resolved != "" || content != "") {
+			writeResp(200, "解析成功", resolved, content, headers)
 			return
 		} else if err != nil {
 			lastErr = err.Error()
@@ -6327,8 +6333,8 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	}
 	// Proxy to external jiexi.php when configured for video players/sources.
 	if external := resolveExternalJiexiURL(playerCode, gconv.Int(r.Get("mid").String())); external != "" {
-		if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
-			writeResp(200, "解析成功", resolved, content)
+		if resolved, content, headers, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
+			writeResp(200, "解析成功", resolved, content, headers)
 			return
 		} else if err != nil {
 			lastErr = err.Error()
@@ -6337,8 +6343,8 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 	// fallback: wildcard jiexi config
 	if playerCode != "*" {
 		if external := resolveExternalJiexiURL("*", gconv.Int(r.Get("mid").String())); external != "" {
-			if resolved, content, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
-				writeResp(200, "解析成功", resolved, content)
+			if resolved, content, headers, err := proxyToJiexi(external, urlStr); err == nil && (resolved != "" || content != "") {
+				writeResp(200, "解析成功", resolved, content, headers)
 				return
 			} else if err != nil && lastErr == "" {
 				lastErr = err.Error()
@@ -6357,7 +6363,7 @@ func (c *AppApiController) ParseURL(r *ghttp.Request) {
 		}
 		msg = msg + ": " + lastErr
 	}
-	writeResp(202, msg, "")
+	writeResp(202, msg, "", "", nil)
 }
 
 func resolveReaderParseURL(sourceCode string, mid int) string {
@@ -6400,7 +6406,7 @@ func looksLikeParseAPIURL(s string) bool {
 		(hasMatch("/api") || hasMatch("parse") || hasMatch("jiexi") || hasMatch("key=") || hasMatch("解析"))
 }
 
-func fetchParseAPIResponse(full string) (string, string, error) {
+func fetchParseAPIResponse(full string) (string, string, map[string]string, error) {
 	client := &http.Client{Timeout: 25 * time.Second}
 	reqURL := strings.TrimSpace(full)
 	if u, err := url.Parse(reqURL); err == nil && u.Scheme != "" && u.Host != "" {
@@ -6408,30 +6414,35 @@ func fetchParseAPIResponse(full string) (string, string, error) {
 	}
 	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36")
 	req.Header.Set("Accept", "application/json, */*")
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	defer resp.Body.Close()
 	if resp.Request != nil && resp.Request.URL != nil {
 		finalURL := resp.Request.URL.String()
 		if finalURL != "" && finalURL != full && looksLikeMediaURL(finalURL) {
-			return finalURL, "", nil
+			return finalURL, "", nil, nil
 		}
 	}
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	// reuse parse logic
-	return parseJiexiBody(b)
+	return parseJiexiBodyFull(b)
 }
 
 func parseJiexiBody(b []byte) (string, string, error) {
+	u, c, _, err := parseJiexiBodyFull(b)
+	return u, c, err
+}
+
+func parseJiexiBodyFull(b []byte) (string, string, map[string]string, error) {
 	var out map[string]interface{}
 	if err := json.Unmarshal(b, &out); err == nil {
 		code := gconv.Int(out["code"])
@@ -6480,26 +6491,39 @@ func parseJiexiBody(b []byte) (string, string, error) {
 				}
 			}
 		}
+		// extract headers
+		headers := map[string]string{}
+		hdrSrc, _ := out["header"].(map[string]interface{})
+		if hdrSrc == nil {
+			hdrSrc, _ = out["headers"].(map[string]interface{})
+		}
+		for k, v := range hdrSrc {
+			vs := strings.TrimSpace(gconv.String(v))
+			if vs != "" && vs != "<nil>" {
+				headers[k] = vs
+			}
+		}
+
 		okCode := code == 200 || code == 1 || code == 0
 		if (urlVal != "" || contentVal != "") && (okCode || !hasJSONKey(out, "code")) {
 			// 酷秒嗅探模式：Type=1 返回嗅探页URL+规则，尝试服务端嗅探提取真实媒体地址
 			// 嗅探功能已删除：忽略 sniff/type=1 特殊分支，按解析结果返回。
-			return urlVal, contentVal, nil
+			return urlVal, contentVal, headers, nil
 		}
 		msg := strings.ToLower(strings.TrimSpace(gconv.String(out["msg"])))
 		if (urlVal != "" || contentVal != "") && (msg == "success" || msg == "ok" || msg == "") {
-			return urlVal, contentVal, nil
+			return urlVal, contentVal, headers, nil
 		}
 	}
 	bodyStr := strings.TrimSpace(string(b))
 	if strings.HasPrefix(bodyStr, "http://") || strings.HasPrefix(bodyStr, "https://") || strings.HasPrefix(bodyStr, "//") {
-		return bodyStr, "", nil
+		return bodyStr, "", nil, nil
 	}
 	bs := bodyStr
 	if len(bs) > 300 {
 		bs = bs[:300]
 	}
-	return "", "", fmt.Errorf("jiexi parse failed body=%s", bs)
+	return "", "", nil, fmt.Errorf("jiexi parse failed body=%s", bs)
 }
 
 func extractEmbeddedParseTarget(s string) string {
@@ -6733,7 +6757,7 @@ func joinParseURL(parseURL, targetURL string) string {
 
 // proxyToJiexi forwards the URL to a jiexi.php endpoint (same wire format as
 // the PHP jiexi.php we ship) and returns the resolved media URL or error.
-func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
+func proxyToJiexi(jiexiBase, targetURL string) (string, string, map[string]string, error) {
 	base := strings.TrimSpace(jiexiBase)
 	target := strings.TrimSpace(targetURL)
 	full := ""
@@ -6760,27 +6784,27 @@ func proxyToJiexi(jiexiBase, targetURL string) (string, string, error) {
 	}
 	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36")
 	req.Header.Set("Accept", "application/json, */*")
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	defer resp.Body.Close()
 	// If redirected to a media URL, use it directly.
 	if resp.Request != nil && resp.Request.URL != nil {
 		finalURL := resp.Request.URL.String()
 		if finalURL != "" && finalURL != full && looksLikeMediaURL(finalURL) {
-			return finalURL, "", nil
+			return finalURL, "", nil, nil
 		}
 	}
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
-	return parseJiexiBody(b)
+	return parseJiexiBodyFull(b)
 }
 
 func hasJSONKey(m map[string]interface{}, key string) bool {
