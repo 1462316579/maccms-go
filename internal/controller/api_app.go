@@ -5633,13 +5633,15 @@ func (c *AppApiController) GetUserMessages(r *ghttp.Request) {
 			total, _ = m.Count()
 			records, _ := m.Fields("id,user_id,vod_id,create_time").OrderDesc("create_time").Limit(limit).Offset(offset).All()
 			for _, rec := range records {
-				commentRec, _ := db.Model(cfg.Database.Prefix+"comment").Where("comment_id", rec["vod_id"]).Fields("comment_content").One()
+				commentRec, _ := db.Model(cfg.Database.Prefix+"comment").Where("comment_id", rec["vod_id"]).Fields("comment_content,comment_rid,comment_mid").One()
 				cmt := ""
+				vodID := 0
 				if commentRec != nil {
 					cmt = gconv.String(commentRec["comment_content"])
+					vodID = gconv.Int(commentRec["comment_rid"])
 				}
 				ct := gconv.Int(rec["create_time"])
-				list = append(list, g.Map{"id": rec["id"], "title": "有人赞了你的评论", "content": cmt, "create_time": rec["create_time"], "is_read": ct <= lastRead})
+				list = append(list, g.Map{"id": rec["id"], "title": "有人赞了你的评论", "content": cmt, "create_time": rec["create_time"], "is_read": ct <= lastRead, "vod_id": vodID, "comment_id": rec["vod_id"]})
 			}
 		}
 	case "system":
