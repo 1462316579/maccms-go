@@ -25,7 +25,7 @@
         </div>
         <div class="flex gap-5 overflow-x-auto overflow-y-hidden">
             <a data-href="{{url "info"}}" data-width="900px" data-height="600px" class="layui-btn layui-btn-primary j-iframe"><i class="layui-icon">&#xe654;</i>{{lang "add"}}</a>
-            <a data-href="{{url "add_default"}}" class="layui-btn layui-btn-primary j-ajax" confirm="将补齐默认任务（观看广告领取积分/观看广告获取会员/观看视频/分享视频/发表评论），已存在的不会重复添加。确认继续？"><i class="layui-icon">&#xe654;</i>一键添加默认任务</a>
+            <a data-href="{{url "add_default"}}" class="layui-btn layui-btn-primary j-ajax" confirm="将补齐默认/内置任务（含每日签到、观看/分享/评论、绑定手机邮箱、完善资料、观看广告领积分/会员等），已存在的不会重复添加。确认继续？"><i class="layui-icon">&#xe654;</i>一键添加默认任务</a>
             <a data-href="{{url "del"}}" class="layui-btn layui-btn-primary j-page-btns confirm"><i class="layui-icon">&#xe640;</i>{{lang "del"}}</a>
             <a data-href="{{url "index/select"}}?tab=task&col=task_status&tpl=select_status&url=task/field" data-width="470" data-height="100" data-checkbox="1" class="layui-btn layui-btn-primary j-select"><i class="layui-icon">&#xe620;</i>{{lang "status"}}</a>
         </div>
@@ -82,12 +82,13 @@
                 <li><b>任务类型</b>：每日任务 / 新手任务（按产品需要选择）。</li>
                 <li><b>任务几率</b>：领取时获得奖励的概率（1-100，100 表示必得）。</li>
             </ul>
-            <p style="margin-top:8px;"><b>常用任务配置（可直接按此添加）：</b></p>
+            <p style="margin-top:8px;"><b>任务管理中已有/常用任务配置（可按此添加或核对）：</b></p>
             <table class="layui-table" lay-size="sm">
                 <thead>
                 <tr>
-                    <th>任务名称（示例）</th>
+                    <th>任务名称</th>
                     <th>任务动作 task_action</th>
+                    <th>类型</th>
                     <th>目标 task_target</th>
                     <th>奖励 task_points</th>
                     <th>说明</th>
@@ -95,8 +96,41 @@
                 </thead>
                 <tbody>
                 <tr>
+                    <td>每日签到</td>
+                    <td><code>daily_sign</code></td>
+                    <td>每日</td>
+                    <td>1</td>
+                    <td>5（示例）</td>
+                    <td>用户每日签到完成后可领取积分。</td>
+                </tr>
+                <tr>
+                    <td>观看影片</td>
+                    <td><code>watch_vod</code></td>
+                    <td>每日</td>
+                    <td>3（示例）</td>
+                    <td>3（示例）</td>
+                    <td>观看视频后上报进度，达到目标次数后可领取积分。</td>
+                </tr>
+                <tr>
+                    <td>分享影片</td>
+                    <td><code>share_vod</code></td>
+                    <td>每日</td>
+                    <td>1</td>
+                    <td>2（示例）</td>
+                    <td>分享视频后上报进度，完成后可领取积分。</td>
+                </tr>
+                <tr>
+                    <td>发表评论</td>
+                    <td><code>post_comment</code></td>
+                    <td>每日</td>
+                    <td>1</td>
+                    <td>2（示例）</td>
+                    <td>发表评论后上报进度，完成后可领取积分。</td>
+                </tr>
+                <tr>
                     <td>观看广告领取积分</td>
                     <td><code>watch_ad_points</code></td>
+                    <td>每日</td>
                     <td>1</td>
                     <td>10（示例）</td>
                     <td>观看激励广告完成后领取积分奖励（积分数按 task_points 发放）。</td>
@@ -104,6 +138,7 @@
                 <tr>
                     <td>观看广告获取会员</td>
                     <td><code>watch_ad_member</code></td>
+                    <td>每日</td>
                     <td>1</td>
                     <td>1（示例）</td>
                     <td>观看激励广告完成后领取会员奖励；<b>task_points 表示会员天数</b>（如填 1=1天，7=7天）。</td>
@@ -111,30 +146,50 @@
                 <tr>
                     <td>观看广告获取积分(2次)</td>
                     <td><code>watch_ad_points_2</code></td>
+                    <td>每日</td>
                     <td>2</td>
                     <td>20（示例）</td>
                     <td>多次观看广告任务示例；动作名可用 <code>watch_ad_</code> 前缀自定义（如 <code>watch_ad_points_3</code>）。</td>
                 </tr>
                 <tr>
-                    <td>观看视频</td>
-                    <td><code>watch_vod</code></td>
-                    <td>1（示例）</td>
-                    <td>5（示例）</td>
-                    <td>用户观看视频后上报进度，完成目标后可领取积分。</td>
+                    <td>绑定手机</td>
+                    <td><code>bind_phone</code></td>
+                    <td>新手</td>
+                    <td>1</td>
+                    <td>20（示例）</td>
+                    <td>用户绑定手机号后完成任务并领取积分。</td>
                 </tr>
                 <tr>
-                    <td>分享视频</td>
-                    <td><code>share_vod</code></td>
-                    <td>1（示例）</td>
-                    <td>5（示例）</td>
-                    <td>用户分享视频后上报进度，完成目标后可领取积分。</td>
+                    <td>绑定邮箱</td>
+                    <td><code>bind_email</code></td>
+                    <td>新手</td>
+                    <td>1</td>
+                    <td>20（示例）</td>
+                    <td>用户绑定邮箱后完成任务并领取积分。</td>
                 </tr>
                 <tr>
-                    <td>发表评论</td>
-                    <td><code>post_comment</code></td>
-                    <td>1（示例）</td>
-                    <td>5（示例）</td>
-                    <td>用户发表评论后上报进度，完成目标后可领取积分。</td>
+                    <td>设置头像</td>
+                    <td><code>set_portrait</code></td>
+                    <td>新手</td>
+                    <td>1</td>
+                    <td>10（示例）</td>
+                    <td>用户上传头像后完成任务并领取积分。</td>
+                </tr>
+                <tr>
+                    <td>完善资料</td>
+                    <td><code>complete_profile</code></td>
+                    <td>新手</td>
+                    <td>1</td>
+                    <td>10（示例）</td>
+                    <td>用户完善昵称等资料后完成任务并领取积分。</td>
+                </tr>
+                <tr>
+                    <td>首次充值</td>
+                    <td><code>first_pay</code></td>
+                    <td>新手</td>
+                    <td>1</td>
+                    <td>50（示例）</td>
+                    <td>用户首次充值后完成任务并领取积分。</td>
                 </tr>
                 </tbody>
             </table>

@@ -921,11 +921,17 @@ func (c *TaskController) AddDefault(r *ghttp.Request) {
 	}
 	now := time.Now().Unix()
 	defaults := []g.Map{
-		{"task_name": "观看广告领取积分", "task_desc": "观看激励广告后可领取积分奖励", "task_action": "watch_ad_points", "task_points": 10, "task_type": 1, "task_target": 1, "task_sort": 91, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "每日签到", "task_desc": "每天签到获得积分奖励", "task_action": "daily_sign", "task_points": 5, "task_type": 1, "task_target": 1, "task_sort": 1, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "观看影片", "task_desc": "每日观看3部影片", "task_action": "watch_vod", "task_points": 3, "task_type": 1, "task_target": 3, "task_sort": 2, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "分享影片", "task_desc": "每日分享1次影片到社交平台", "task_action": "share_vod", "task_points": 2, "task_type": 1, "task_target": 1, "task_sort": 3, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "发表评论", "task_desc": "每日发表1条评论", "task_action": "post_comment", "task_points": 2, "task_type": 1, "task_target": 1, "task_sort": 4, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "绑定手机", "task_desc": "绑定手机号码", "task_action": "bind_phone", "task_points": 20, "task_type": 2, "task_target": 1, "task_sort": 1, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "绑定邮箱", "task_desc": "绑定电子邮箱", "task_action": "bind_email", "task_points": 20, "task_type": 2, "task_target": 1, "task_sort": 2, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "设置头像", "task_desc": "上传个人头像", "task_action": "set_portrait", "task_points": 10, "task_type": 2, "task_target": 1, "task_sort": 3, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "完善资料", "task_desc": "填写个人昵称等资料", "task_action": "complete_profile", "task_points": 10, "task_type": 2, "task_target": 1, "task_sort": 4, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "首次充值", "task_desc": "完成首次充值", "task_action": "first_pay", "task_points": 50, "task_type": 2, "task_target": 1, "task_sort": 5, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
 		{"task_name": "观看广告获取会员", "task_desc": "观看激励广告后可领取会员奖励", "task_action": "watch_ad_member", "task_points": 1, "task_type": 1, "task_target": 1, "task_sort": 90, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
-		{"task_name": "观看视频", "task_desc": "观看视频可领取积分奖励", "task_action": "watch_vod", "task_points": 5, "task_type": 1, "task_target": 1, "task_sort": 10, "task_status": 0, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
-		{"task_name": "分享视频", "task_desc": "分享视频可领取积分奖励", "task_action": "share_vod", "task_points": 5, "task_type": 1, "task_target": 1, "task_sort": 20, "task_status": 0, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
-		{"task_name": "发表评论", "task_desc": "发表评论可领取积分奖励", "task_action": "post_comment", "task_points": 5, "task_type": 1, "task_target": 1, "task_sort": 30, "task_status": 0, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
+		{"task_name": "观看广告领取积分", "task_desc": "观看激励广告后可领取积分奖励", "task_action": "watch_ad_points", "task_points": 10, "task_type": 1, "task_target": 1, "task_sort": 91, "task_status": 1, "task_icon": "", "task_probability": 100, "task_time": now, "task_time_add": now},
 	}
 	added := 0
 	for _, item := range defaults {
