@@ -93,6 +93,9 @@ func (c *ApiController) ApiMangaGetList(r *ghttp.Request) {
 
 	typeID := r.Get("type").Int()
 	wd := r.Get("wd").String()
+	level := r.Get("level").Int()
+	area := r.Get("area").String()
+	order := r.Get("order").String()
 
 	list := make([]g.Map, 0)
 	total := 0
@@ -108,6 +111,12 @@ func (c *ApiController) ApiMangaGetList(r *ghttp.Request) {
 			if typeID > 0 {
 				model = model.Where("type_id", typeID)
 			}
+			if level > 0 {
+				model = model.Where("manga_level", level)
+			}
+			if area != "" {
+				model = model.Where("manga_area", area)
+			}
 			if wd != "" {
 				model = model.WhereLike("manga_name", "%"+wd+"%")
 			}
@@ -115,7 +124,16 @@ func (c *ApiController) ApiMangaGetList(r *ghttp.Request) {
 			total, _ = model.Count()
 
 			offset := (page - 1) * limit
-			records, err := model.OrderDesc("manga_time").Limit(limit).Offset(offset).All()
+			q := model
+			switch order {
+			case "hits", "hot":
+				q = q.OrderDesc("manga_hits")
+			case "score":
+				q = q.OrderDesc("manga_score")
+			default:
+				q = q.OrderDesc("manga_time")
+			}
+			records, err := q.Limit(limit).Offset(offset).All()
 			if err == nil {
 				for _, record := range records {
 					list = append(list, buildMangaListItem(record))

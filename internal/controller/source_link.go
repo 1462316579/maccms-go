@@ -33,7 +33,8 @@ func normalizeSourceFrom(from string) string {
 //   - raw base64 of an http(s) URL
 //
 // Plain/direct URLs are returned unchanged. If the value is in "name$url"
-// format, the name prefix is preserved.
+// format, the name prefix is preserved. Optional 3rd segment "name$thumb$url"
+// is preserved as chapter thumbnail (thumb first, url last).
 func decodeSourceURL(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -42,11 +43,44 @@ func decodeSourceURL(raw string) string {
 
 	name := ""
 	payload := raw
+	thumb := ""
 	if sep := strings.Index(payload, "$"); sep > 0 {
 		left := strings.TrimSpace(payload[:sep])
 		right := strings.TrimSpace(payload[sep+1:])
+		// Support optional 3rd segment: name$thumb$url (user-specified) or name$url$thumb (compat)
+		if sep2 := strings.Index(right, "$"); sep2 > 0 {
+			a := strings.TrimSpace(right[:sep2])
+			b := strings.TrimSpace(right[sep2+1:])
+			isImg := func(s string) bool {
+				ls := strings.ToLower(s)
+				return strings.Contains(ls, ".jpg") || strings.Contains(ls, ".jpeg") || strings.Contains(ls, ".png") || strings.Contains(ls, ".webp") || strings.Contains(ls, ".gif")
+			}
+			isURLLike := func(s string) bool {
+				return strings.Contains(s, "-base64(") || strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || looksLikeBase64URL(s) || strings.Contains(s, "/")
+			}
+			// name$url$thumb
+			if isURLLike(a) && isImg(b) {
+				name = left
+				payload = a
+				thumb = decodeSourceURLPayload(b)
+			} else if isImg(a) && isURLLike(b) {
+				// name$thumb$url
+				name = left
+				payload = b
+				thumb = decodeSourceURLPayload(a)
+			} else if isURLLike(b) {
+				// default to name$thumb$url per user spec
+				name = left
+				payload = b
+				thumb = decodeSourceURLPayload(a)
+			} else if isURLLike(a) {
+				name = left
+				payload = a
+				thumb = decodeSourceURLPayload(b)
+			}
+		}
 		// "name$url" form: left is chapter/episode name, right is URL or encoded URL.
-		if right != "" && (strings.Contains(right, "-base64(") || strings.HasPrefix(right, "http://") || strings.HasPrefix(right, "https://") || looksLikeBase64URL(right)) {
+		if name == "" && right != "" && (strings.Contains(right, "-base64(") || strings.HasPrefix(right, "http://") || strings.HasPrefix(right, "https://") || looksLikeBase64URL(right)) {
 			name = left
 			payload = right
 		}
@@ -54,6 +88,11 @@ func decodeSourceURL(raw string) string {
 
 	decoded := decodeSourceURLPayload(payload)
 	if name != "" {
+		if thumb != "" {
+			// keep output as name$url$thumb? No: internal normalized form keeps name$url$thumb for app compatibility
+			// but input format is name$thumb$url (per source config). We normalize to name$decodedUrl$thumb.
+			return name + "$" + decoded + "$" + thumb
+		}
 		return name + "$" + decoded
 	}
 	return decoded
@@ -110,10 +149,39 @@ func decodeSourceURLs(raw string) string {
 		return ""
 	}
 	parts := strings.Split(strings.ReplaceAll(raw, "\r", ""), "#")
-	for i, part := range parts {
-		parts[i] = decodeSourceURL(part)
+	out := make([]string, 0, len(parts))
+	isImg := func(s string) bool {
+		ls := strings.ToLower(s)
+		return strings.Contains(ls, ".jpg") || strings.Contains(ls, ".jpeg") || strings.Contains(ls, ".png") || strings.Contains(ls, ".webp") || strings.Contains(ls, ".gif")
 	}
-	return strings.Join(parts, "#")
+	for i := 0; i < len(parts); i++ {
+		part := strings.TrimSpace(parts[i])
+		if part == "" {
+			continue
+		}
+		// 支持格式：标题#封面$地址 （# 分割后：["标题","封面$地址"]）
+		if !strings.Contains(part, "$") && !isImg(part) && i+1 < len(parts) {
+			next := strings.TrimSpace(parts[i+1])
+			if strings.Contains(next, "$") {
+				// 组合为 标题$封面$地址 交给 decodeSourceURL 处理
+				merged := part + "$" + next
+				out = append(out, decodeSourceURL(merged))
+				i++
+				continue
+			}
+		}
+		// 如果是单独图片段（#封面），附加到上一条作为封面
+		if !strings.Contains(part, "$") && isImg(part) && len(out) > 0 {
+			prev := out[len(out)-1]
+			// prev 已 decode 为 name$url 或 name$url$thumb
+			if strings.Count(prev, "$") == 1 {
+				out[len(out)-1] = prev + "$" + decodeSourceURLPayload(part)
+			}
+			continue
+		}
+		out = append(out, decodeSourceURL(part))
+	}
+	return strings.Join(out, "#")
 }
 
 // decodeSourceList normalizes a parsed source list so API consumers always

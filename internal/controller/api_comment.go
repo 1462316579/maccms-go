@@ -103,6 +103,9 @@ func (c *ApiController) ApiCommentSubmit(r *ghttp.Request) {
 
 	userId := r.Session.MustGet("user_id").Int()
 	if userId <= 0 {
+		userId = appUserID(r)
+	}
+	if userId <= 0 {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "请先登录"})
 		return
 	}

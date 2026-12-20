@@ -3478,6 +3478,7 @@ func (c *AppApiController) ensureBooklistTable(db gdb.DB, prefix string) {
 		PRIMARY KEY (id),
 		KEY idx_user_id (user_id)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+	_, _ = db.Exec(context.Background(), `ALTER TABLE `+"`"+table+"`"+` ADD COLUMN cover varchar(500) NOT NULL DEFAULT ''`)
 }
 
 func (c *AppApiController) ApiBooklistCreate(r *ghttp.Request) {
