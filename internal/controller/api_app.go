@@ -3015,21 +3015,45 @@ func appRecordUserDevice(db gdb.DB, prefix string, userID int, token string, r *
 	if deviceName == "" {
 		deviceName = strings.TrimSpace(r.Get("device_name").String())
 	}
+	uaRaw := r.UserAgent()
 	if deviceName == "" {
-		ua := strings.ToLower(r.UserAgent())
+		ua := strings.ToLower(uaRaw)
+		osName := ""
 		switch {
+		case strings.Contains(ua, "iphone"):
+			osName = "iPhone"
+		case strings.Contains(ua, "ipad"):
+			osName = "iPad"
 		case strings.Contains(ua, "android"):
-			deviceName = "Android 设备"
-		case strings.Contains(ua, "iphone"), strings.Contains(ua, "ipad"), strings.Contains(ua, "ios"):
-			deviceName = "iOS 设备"
+			osName = "Android 设备"
 		case strings.Contains(ua, "windows"):
-			deviceName = "Windows 设备"
+			osName = "Windows 设备"
 		case strings.Contains(ua, "mac os"), strings.Contains(ua, "macintosh"):
-			deviceName = "Mac 设备"
+			osName = "Mac 设备"
 		case strings.Contains(ua, "linux"):
-			deviceName = "Linux 设备"
+			osName = "Linux 设备"
 		default:
-			deviceName = "未知设备"
+			osName = "未知设备"
+		}
+		browser := ""
+		switch {
+		case strings.Contains(ua, "micromessenger"):
+			browser = "微信"
+		case strings.Contains(ua, "edg/"):
+			browser = "Edge"
+		case strings.Contains(ua, "chrome/") && !strings.Contains(ua, "edg/"):
+			browser = "Chrome"
+		case strings.Contains(ua, "safari/") && !strings.Contains(ua, "chrome/"):
+			browser = "Safari"
+		case strings.Contains(ua, "firefox/"):
+			browser = "Firefox"
+		}
+		if browser != "" && osName != "未知设备" {
+			deviceName = osName + " · " + browser
+		} else if browser != "" {
+			deviceName = browser + " 浏览器"
+		} else {
+			deviceName = osName
 		}
 	}
 	if len(deviceName) > 120 {
@@ -3039,13 +3063,26 @@ func appRecordUserDevice(db gdb.DB, prefix string, userID int, token string, r *
 	if deviceType == "" {
 		deviceType = "mobile"
 	}
-	ua := r.UserAgent()
+	ua := uaRaw
 	if len(ua) > 250 {
 		ua = ua[:250]
 	}
 	now := time.Now().Unix()
 	hash := appTokenHash(token)
-	_, _ = db.Model(prefix + "user_device").Data(g.Map{
+	// Avoid duplicate record for the same token.
+	table := prefix + "user_device"
+	if existing, err := db.Model(table).Where("user_id", userID).Where("token_hash", hash).One(); err == nil && existing != nil && len(existing) > 0 {
+		_, _ = db.Model(table).Where("user_id", userID).Where("token_hash", hash).Data(g.Map{
+			"device_name":      deviceName,
+			"device_type":      deviceType,
+			"user_agent":       ua,
+			"login_ip":         ipToLong(r.GetClientIp()),
+			"last_active_time": now,
+			"is_revoked":       0,
+		}).Update()
+		return
+	}
+	_, _ = db.Model(table).Data(g.Map{
 		"user_id":          userID,
 		"token_hash":       hash,
 		"device_name":      deviceName,
@@ -4034,8 +4071,16 @@ func (c *AppApiController) ListDevices(r *ghttp.Request) {
 		return
 	}
 	list := make([]g.Map, 0, len(records))
+	seenHash := map[string]bool{}
 	for _, rec := range records {
 		hash := gconv.String(rec["token_hash"])
+		// Defensive dedupe: same token should not appear twice.
+		if hash != "" {
+			if seenHash[hash] {
+				continue
+			}
+			seenHash[hash] = true
+		}
 		list = append(list, g.Map{
 			"id":               gconv.Int64(rec["id"]),
 			"device_name":      gconv.String(rec["device_name"]),
@@ -4093,6 +4138,22 @@ func (c *AppApiController) DeleteDevice(r *ghttp.Request) {
 	if id <= 0 {
 		c.writeAppJSON(r, 0, "参数错误", nil)
 		return
+	}
+	// Prevent removing current device session.
+	token := strings.TrimSpace(r.GetHeader("Authorization"))
+	if len(token) >= 7 && strings.EqualFold(token[:7], "bearer ") {
+		token = strings.TrimSpace(token[7:])
+	}
+	if token == "" {
+		token = strings.TrimSpace(r.GetHeader("X-User-Token"))
+	}
+	if token != "" {
+		currentHash := appTokenHash(token)
+		rec, _ := db.Model(table).Where("id", id).Where("user_id", userID).One()
+		if rec != nil && gconv.String(rec["token_hash"]) == currentHash {
+			c.writeAppJSON(r, 0, "当前设备不可移除", nil)
+			return
+		}
 	}
 	_, err = db.Model(table).Where("id", id).Where("user_id", userID).Data(g.Map{"is_revoked": 1}).Update()
 	if err != nil {
