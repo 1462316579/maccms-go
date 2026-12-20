@@ -603,7 +603,7 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 	}
 
 	buildQ := func() *gdb.Model {
-		q := db.Model(tableName)
+		q := db.Model(tableName).Where("vod_id > 0")
 		if v := strings.TrimSpace(r.Get("type").String()); v != "" { q = q.Where("type_id", v) }
 		if v := strings.TrimSpace(r.Get("level").String()); v != "" { q = q.Where("vod_level", v) }
 		if v := strings.TrimSpace(r.Get("status").String()); v != "" { q = q.Where("vod_status", v) }

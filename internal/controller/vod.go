@@ -798,7 +798,7 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 	}
 	tableName := cfg.Database.Prefix + "vod"
 	buildQ := func() *gdb.Model {
-		q := db.Model(tableName)
+		q := db.Model(tableName).Where("vod_id > 0")
 		if v := strings.TrimSpace(r.Get("type").String()); v != "" {
 			q = q.Where("type_id", v)
 		}

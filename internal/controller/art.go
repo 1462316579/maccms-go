@@ -585,13 +585,21 @@ func (c *ArtController) Batch(r *ghttp.Request) {
 
 	// 批量删除 / 清空小说源
 	if del := r.Get("ck_del").String(); del == "4" || del == "2" {
-		model := artFilterWhere(r, db.Model(tableName), cfg, true)
+		model := artFilterWhere(r, db.Model(tableName), cfg, true).Where("art_id > 0")
 		if del == "2" {
-			_, _ = model.Data(g.Map{"art_chapter_from": "", "art_chapter_url": "", "art_chapter_server": "", "art_chapter_note": "", "art_note": ""}).Update()
+			_, err := model.Data(g.Map{"art_chapter_from": "", "art_chapter_url": "", "art_chapter_server": "", "art_chapter_note": "", "art_note": ""}).Update()
+			if err != nil {
+				c.batchRedirect(r, "清空小说源失败: "+err.Error())
+				return
+			}
 			c.batchRedirect(r, "清空小说源成功")
 			return
 		}
-		_, _ = model.Delete()
+		_, err := model.Delete()
+		if err != nil {
+			c.batchRedirect(r, "删除失败: "+err.Error())
+			return
+		}
 		c.batchRedirect(r, "删除成功")
 		return
 	}

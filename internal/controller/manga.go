@@ -589,13 +589,21 @@ func (c *MangaController) Batch(r *ghttp.Request) {
 
 	// 批量删除 / 清空漫画源
 	if del := r.Get("ck_del").String(); del == "4" || del == "2" {
-		model := mangaFilterWhere(r, db.Model(tableName), true)
+		model := mangaFilterWhere(r, db.Model(tableName), true).Where("manga_id > 0")
 		if del == "2" {
-			_, _ = model.Data(g.Map{"manga_chapter_from": "", "manga_chapter_url": "", "manga_chapter_server": "", "manga_chapter_note": "", "manga_note": ""}).Update()
+			_, err := model.Data(g.Map{"manga_chapter_from": "", "manga_chapter_url": "", "manga_chapter_server": "", "manga_chapter_note": "", "manga_note": ""}).Update()
+			if err != nil {
+				c.batchRedirect(r, "清空漫画源失败: "+err.Error())
+				return
+			}
 			c.batchRedirect(r, "清空漫画源成功")
 			return
 		}
-		_, _ = model.Delete()
+		_, err := model.Delete()
+		if err != nil {
+			c.batchRedirect(r, "删除失败: "+err.Error())
+			return
+		}
 		c.batchRedirect(r, "删除成功")
 		return
 	}
