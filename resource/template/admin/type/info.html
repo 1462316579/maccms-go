@@ -152,6 +152,24 @@
                 <input type="text" class="layui-input" value="{{.info.type_extend.class}}" placeholder="{{lang "multi_separate_tip"}}" name="type_extend[class]">
             </div>
         </div>
+        <div class="layui-form-item drama-list" {{if ne .info.type_mid "13"}} style="display:none" {{end}}>
+            <label class="layui-form-label">扩展设定：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.type_extend.setting}}" placeholder="{{lang "multi_separate_tip"}}" name="type_extend[setting]">
+            </div>
+        </div>
+        <div class="layui-form-item drama-list" {{if ne .info.type_mid "13"}} style="display:none" {{end}}>
+            <label class="layui-form-label">扩展背景：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.type_extend.background}}" placeholder="{{lang "multi_separate_tip"}}" name="type_extend[background]">
+            </div>
+        </div>
+        <div class="layui-form-item drama-list" {{if ne .info.type_mid "13"}} style="display:none" {{end}}>
+            <label class="layui-form-label">扩展受众：</label>
+            <div class="layui-input-block">
+                <input type="text" class="layui-input" value="{{.info.type_extend.audience}}" placeholder="{{lang "multi_separate_tip"}}" name="type_extend[audience]">
+            </div>
+        </div>
         <div class="layui-form-item vod-list" {{if ne .info.type_mid "1"}} style="display:none" {{end}} >
             <label class="layui-form-label">{{lang "extend_area"}}：</label>
             <div class="layui-input-block">
@@ -222,6 +240,11 @@
         }
         else{
             $(".vod-list").show();
+        }
+        if(flag == 13 || flag == '13'){
+            $(".drama-list").show();
+        } else {
+            $(".drama-list").hide();
         }
         var tid = $('input[name="type_id"]').val();
         if(tid =='' || tid =='0'){

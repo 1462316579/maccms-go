@@ -996,7 +996,7 @@ func loadMaccmsConfig() g.Map {
 		return defaultMaccmsConfig()
 	}
 	// Ensure required top-level keys exist as maps
-	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "analytics", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "meilisearch", "push", "trusted_proxies"}
+	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "analytics", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "push", "trusted_proxies"}
 	for _, k := range requiredKeys {
 		if result[k] == nil {
 			result[k] = map[string]interface{}{}
@@ -1022,7 +1022,7 @@ func loadMaccmsConfig() g.Map {
 // 用于配置文件缺失或解析失败时，保证模板链式 index 不会遇到 untyped nil。
 func defaultMaccmsConfig() g.Map {
 	result := g.Map{}
-	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "analytics", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "meilisearch", "push", "trusted_proxies"}
+	requiredKeys := []string{"site", "app", "upload", "interface", "pay", "collect", "api", "connect", "weixin", "view", "path", "rewrite", "email", "play", "sms", "extra", "seo", "analytics", "ai_content", "ai_search", "ai_seo", "ai_cover", "user", "gbook", "comment", "admin_assistant", "theme_ai", "db", "push", "trusted_proxies"}
 	for _, k := range requiredKeys {
 		if result[k] == nil {
 			result[k] = map[string]interface{}{}
@@ -3465,213 +3465,6 @@ func (c *AdminController) ConfigPush(r *ghttp.Request) {
 	})
 }
 
-// ===================== Meilisearch 配置 (对齐 PHP Meilisearch 控制器) =====================
-
-// Meilisearch 全文检索配置（GET 读取 / POST 保存 meilisearch 段）
-func (c *AdminController) Meilisearch(r *ghttp.Request) {
-	if r.Method == "POST" {
-		cfgData := loadMaccmsConfig()
-		if cfgData == nil {
-			cfgData = g.Map{}
-		}
-		meiliCfg := parseFormSection(r, "meilisearch")
-		// api_key 留空保留旧值
-		if meiliCfg["api_key"] == "" {
-			if old, ok := cfgData["meilisearch"].(map[string]interface{}); ok {
-				if v, ok := old["api_key"]; ok {
-					meiliCfg["api_key"] = v
-				}
-			}
-		}
-		cfgData["meilisearch"] = meiliCfg
-		if err := saveMaccmsConfig(cfgData); err != nil {
-			r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败"})
-			return
-		}
-		r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
-		return
-	}
-	cfgData := loadMaccmsConfig()
-	if cfgData == nil {
-		cfgData = g.Map{}
-	}
-	meiliCfg, _ := cfgData["meilisearch"].(map[string]interface{})
-	if meiliCfg == nil {
-		meiliCfg = map[string]interface{}{
-			"enabled":    "0",
-			"host":       "http://127.0.0.1:7700",
-			"index_uid":  "vod",
-			"api_key":    "",
-			"timeout":    "10",
-			"ssl_verify": "1",
-		}
-	}
-	meiliKeySaved := 0
-	meiliKeyTail := ""
-	if k, ok := meiliCfg["api_key"].(string); ok && k != "" {
-		meiliKeySaved = 1
-		if len(k) > 4 {
-			meiliKeyTail = k[len(k)-4:]
-		}
-	}
-	RenderAdminTpl(r, "admin/meilisearch/index.html", g.Map{
-		"cfg":             meiliCfg,
-		"meili_key_saved": meiliKeySaved,
-		"meili_key_tail":  meiliKeyTail,
-		"title":           "Meilisearch 配置",
-	})
-}
-
-// meiliSettings resolves the saved Meilisearch connection settings.
-func meiliSettings() (host, key, uid string, timeout time.Duration) {
-	cfgData := loadMaccmsConfig()
-	meiliCfg, _ := cfgData["meilisearch"].(map[string]interface{})
-	if meiliCfg == nil {
-		meiliCfg = map[string]interface{}{}
-	}
-	host = strings.TrimRight(strings.TrimSpace(gconv.String(meiliCfg["host"])), "/")
-	if host == "" {
-		host = "http://127.0.0.1:7700"
-	}
-	key = strings.TrimSpace(gconv.String(meiliCfg["api_key"]))
-	uid = strings.TrimSpace(gconv.String(meiliCfg["index_uid"]))
-	if uid == "" {
-		uid = "vod"
-	}
-	timeout = time.Duration(gconv.Int(meiliCfg["timeout"])) * time.Second
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
-	return
-}
-
-func meiliRequest(method, url, key string, body []byte, timeout time.Duration) (int, []byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	var reader io.Reader
-	if len(body) > 0 {
-		reader = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, url, reader)
-	if err != nil {
-		return 0, nil, err
-	}
-	if len(body) > 0 {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-		req.Header.Set("X-Meili-API-Key", key)
-	}
-	client := &http.Client{Timeout: timeout}
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	return resp.StatusCode, data, nil
-}
-
-// MeilisearchStatus Meilisearch 健康检查（AJAX）
-func (c *AdminController) MeilisearchStatus(r *ghttp.Request) {
-	host, key, _, timeout := meiliSettings()
-	status, body, err := meiliRequest(http.MethodGet, host+"/health", key, nil, timeout)
-	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "host": host, "status": "unavailable", "msg": err.Error()})
-		return
-	}
-	if status < 200 || status >= 300 {
-		r.Response.WriteJson(g.Map{"code": 0, "host": host, "status": "unavailable", "msg": string(body)})
-		return
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "host": host, "status": "available"})
-}
-
-// MeilisearchSelfcheck Meilisearch 一键自检（AJAX）
-func (c *AdminController) MeilisearchSelfcheck(r *ghttp.Request) {
-	host, key, uid, timeout := meiliSettings()
-	healthCode, healthBody, err := meiliRequest(http.MethodGet, host+"/health", key, nil, timeout)
-	if err != nil || healthCode < 200 || healthCode >= 300 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "Meilisearch 不可用", "health": string(healthBody), "error": errString(err)})
-		return
-	}
-	indexCode, indexBody, err := meiliRequest(http.MethodGet, host+"/indexes/"+url.PathEscape(uid), key, nil, timeout)
-	if err != nil || indexCode < 200 || indexCode >= 300 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "索引不存在或无法访问", "index": string(indexBody), "error": errString(err)})
-		return
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "自检通过", "index": uid})
-}
-
-// MeilisearchSetup 一键初始化索引（AJAX）
-func (c *AdminController) MeilisearchSetup(r *ghttp.Request) {
-	host, key, uid, timeout := meiliSettings()
-	payload, _ := json.Marshal(g.Map{"uid": uid, "primaryKey": "id"})
-	status, body, err := meiliRequest(http.MethodPost, host+"/indexes", key, payload, timeout)
-	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
-		return
-	}
-	if status >= 300 && !strings.Contains(string(body), "already_exists") {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": string(body)})
-		return
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "索引已就绪", "index": uid})
-}
-
-// MeilisearchSync 全量重建索引（AJAX）
-func (c *AdminController) MeilisearchSync(r *ghttp.Request) {
-	host, key, uid, timeout := meiliSettings()
-	db, err := service.GetDB()
-	if err != nil || db == nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": "数据库未就绪"})
-		return
-	}
-	cfg := config.GetInstance()
-	records, err := db.Model(cfg.Database.Prefix+"vod").
-		Fields("vod_id", "vod_name", "vod_sub", "vod_content", "vod_remarks", "vod_year", "vod_area", "vod_class", "vod_pic", "vod_time").
-		Limit(0, 5000).All()
-	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
-		return
-	}
-	docs := make([]g.Map, 0, len(records))
-	for _, rec := range records {
-		docs = append(docs, g.Map{
-			"id":          gconv.Int(rec["vod_id"]),
-			"vod_id":      gconv.Int(rec["vod_id"]),
-			"vod_name":    gconv.String(rec["vod_name"]),
-			"vod_sub":     gconv.String(rec["vod_sub"]),
-			"vod_content": gconv.String(rec["vod_content"]),
-			"vod_remarks": gconv.String(rec["vod_remarks"]),
-			"vod_year":    gconv.String(rec["vod_year"]),
-			"vod_area":    gconv.String(rec["vod_area"]),
-			"vod_class":   gconv.String(rec["vod_class"]),
-			"vod_pic":     gconv.String(rec["vod_pic"]),
-			"vod_time":    gconv.String(rec["vod_time"]),
-		})
-	}
-	payload, _ := json.Marshal(docs)
-	status, body, err := meiliRequest(http.MethodPost, host+"/indexes/"+url.PathEscape(uid)+"/documents", key, payload, timeout)
-	if err != nil {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": err.Error()})
-		return
-	}
-	if status < 200 || status >= 300 {
-		r.Response.WriteJson(g.Map{"code": 0, "msg": string(body)})
-		return
-	}
-	r.Response.WriteJson(g.Map{"code": 1, "msg": "同步完成", "count": len(docs)})
-}
-
-func errString(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
-
 // ===================== 调度任务 (对齐 PHP Timming 控制器) =====================
 
 // loadTimmingStore stores scheduled tasks in maccms_config.json under
@@ -3781,9 +3574,9 @@ func (c *AdminController) Timming(r *ghttp.Request) {
 		}
 	}
 	RenderAdminTpl(r, "admin/timming/index.html", g.Map{
-		"list":        timmingRows(),
-		"title":       "定时任务",
-		"adminPath":   config.GetInstance().GetAdminPath(),
+		"list":      timmingRows(),
+		"title":     "定时任务",
+		"adminPath": config.GetInstance().GetAdminPath(),
 		// 任务执行接口；不要指向后台 timming/index 列表页
 		"timming_api": config.GetInstance().GetAdminPath() + "/timming/run",
 	})

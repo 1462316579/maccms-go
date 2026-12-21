@@ -1,9 +1,9 @@
 package controller
 
 import (
+	"fmt"
 	"math/rand"
 	"net/url"
-	"fmt"
 	"strings"
 	"time"
 
@@ -49,9 +49,9 @@ func (c *DramaController) Index(r *ghttp.Request) {
 	lock := r.Get("lock").String()
 	level := r.Get("level").String()
 	urlFilter := strings.TrimSpace(r.Get("url").String()) // 1=无播放地址；其它为播放器code
-	pointsFilter := r.Get("points").String()               // 1=需积分
-	plotFilter := r.Get("plot").String()                   // 1=有剧情
-	repeatFilter := r.Get("repeat").String()               // 1=重名
+	pointsFilter := r.Get("points").String()              // 1=需积分
+	plotFilter := r.Get("plot").String()                  // 1=有剧情
+	repeatFilter := r.Get("repeat").String()              // 1=重名
 
 	var list []interface{}
 	total := 0
@@ -303,22 +303,32 @@ func (c *DramaController) Info(r *ghttp.Request) {
 		}
 	}
 
-	// Parse play/down lists. maccms stores source codes in *_from and the
-	// aligned episode URLs in *_url; ParseSourceList alone would render empty
-	// player URL fields. ParseSourceListLegacy converts '#' episode separators
-	// to newlines so each episode is one line in the textarea (mac_str_correct).
-	vodPlayList := ParseSourceListLegacy(
-		gconv.String(info["vod_play_from"]),
-		gconv.String(info["vod_play_url"]),
-		gconv.String(info["vod_play_server"]),
-		gconv.String(info["vod_play_note"]),
-	)
-	vodDownList := ParseSourceListLegacy(
-		gconv.String(info["vod_down_from"]),
-		gconv.String(info["vod_down_url"]),
-		gconv.String(info["vod_down_server"]),
-		gconv.String(info["vod_down_note"]),
-	)
+	// Parse play/down lists: support JSON format and legacy $$$-separated format.
+	vodPlayFrom := gconv.String(info["vod_play_from"])
+	var vodPlayList []map[string]string
+	if strings.HasPrefix(strings.TrimSpace(vodPlayFrom), "[") {
+		vodPlayList = ParseSourceList(vodPlayFrom)
+	} else {
+		vodPlayList = ParsePlayDownList(
+			vodPlayFrom,
+			gconv.String(info["vod_play_url"]),
+			gconv.String(info["vod_play_server"]),
+			gconv.String(info["vod_play_note"]),
+		)
+	}
+
+	vodDownFrom := gconv.String(info["vod_down_from"])
+	var vodDownList []map[string]string
+	if strings.HasPrefix(strings.TrimSpace(vodDownFrom), "[") {
+		vodDownList = ParseSourceList(vodDownFrom)
+	} else {
+		vodDownList = ParsePlayDownList(
+			vodDownFrom,
+			gconv.String(info["vod_down_url"]),
+			gconv.String(info["vod_down_server"]),
+			gconv.String(info["vod_down_note"]),
+		)
+	}
 
 	// Load player/downer/server lists from config
 	playerList := LoadConfigList("dramaplayer")
@@ -348,6 +358,19 @@ func (c *DramaController) Save(r *ghttp.Request) {
 	tableName := cfg.Database.Prefix + "drama"
 
 	// Build data map from form
+	playFrom, playURL, playServer, playNote := SerializeSourceFields(
+		r.Get("vod_play_from").Strings(),
+		r.Get("vod_play_url").Strings(),
+		r.Get("vod_play_server").Strings(),
+		r.Get("vod_play_note").Strings(),
+	)
+	downFrom, downURL, downServer, downNote := SerializeSourceFields(
+		r.Get("vod_down_from").Strings(),
+		r.Get("vod_down_url").Strings(),
+		r.Get("vod_down_server").Strings(),
+		r.Get("vod_down_note").Strings(),
+	)
+
 	data := g.Map{
 		"vod_name":           r.Get("vod_name").String(),
 		"vod_sub":            r.Get("vod_sub").String(),
@@ -412,25 +435,21 @@ func (c *DramaController) Save(r *ghttp.Request) {
 		"vod_pwd_down":       r.Get("vod_pwd_down").String(),
 		"vod_pwd_down_url":   r.Get("vod_pwd_down_url").String(),
 		"vod_content":        r.Get("vod_content").String(),
-		"vod_play_from": SerializeSourceList(
-			r.Get("vod_play_from").Strings(),
-			r.Get("vod_play_url").Strings(),
-			r.Get("vod_play_server").Strings(),
-			r.Get("vod_play_note").Strings(),
-		),
-		"vod_down_from": SerializeSourceList(
-			r.Get("vod_down_from").Strings(),
-			r.Get("vod_down_url").Strings(),
-			r.Get("vod_down_server").Strings(),
-			r.Get("vod_down_note").Strings(),
-		),
-		"vod_plot":         r.Get("vod_plot").Int(),
-		"vod_plot_name":    r.Get("vod_plot_name").String(),
-		"vod_plot_detail":  r.Get("vod_plot_detail").String(),
-		"type_id":          r.Get("type_id").Int(),
-		"type_id_1":        r.Get("type_id_1").Int(),
-		"group_id":         r.Get("group_id").Int(),
-		"vod_publish_time": r.Get("vod_publish_time").Int64(),
+		"vod_play_from":      playFrom,
+		"vod_play_url":       playURL,
+		"vod_play_server":    playServer,
+		"vod_play_note":      playNote,
+		"vod_down_from":      downFrom,
+		"vod_down_url":       downURL,
+		"vod_down_server":    downServer,
+		"vod_down_note":      downNote,
+		"vod_plot":           r.Get("vod_plot").Int(),
+		"vod_plot_name":      r.Get("vod_plot_name").String(),
+		"vod_plot_detail":    r.Get("vod_plot_detail").String(),
+		"type_id":            r.Get("type_id").Int(),
+		"type_id_1":          r.Get("type_id_1").Int(),
+		"group_id":           r.Get("group_id").Int(),
+		"vod_publish_time":   r.Get("vod_publish_time").Int64(),
 	}
 	post := r.GetMap()
 	if _, ok := post["vod_status"]; ok {
@@ -604,13 +623,33 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 
 	buildQ := func() *gdb.Model {
 		q := db.Model(tableName).Where("vod_id > 0")
-		if v := strings.TrimSpace(r.Get("type").String()); v != "" { q = q.Where("type_id", v) }
-		if v := strings.TrimSpace(r.Get("level").String()); v != "" { q = q.Where("vod_level", v) }
-		if v := strings.TrimSpace(r.Get("status").String()); v != "" { q = q.Where("vod_status", v) }
-		if v := strings.TrimSpace(r.Get("lock").String()); v != "" { q = q.Where("vod_lock", v) }
-		if v := strings.TrimSpace(r.Get("pic").String()); v == "1" { q = q.Where("vod_pic", "") } else if v == "2" { q = q.WhereLike("vod_pic", "http%") } else if v == "3" { q = q.WhereLike("vod_pic", "%#err%") }
-		if v := strings.TrimSpace(r.Get("wd").String()); v != "" { q = q.WhereLike("vod_name", "%"+v+"%") }
-		if v := strings.TrimSpace(r.Get("player").String()); v == "no" { q = q.Where("vod_play_from", "") } else if v != "" { q = q.Where("FIND_IN_SET(?, REPLACE(vod_play_from, '$$$', ',')) > 0", v) }
+		if v := strings.TrimSpace(r.Get("type").String()); v != "" {
+			q = q.Where("type_id", v)
+		}
+		if v := strings.TrimSpace(r.Get("level").String()); v != "" {
+			q = q.Where("vod_level", v)
+		}
+		if v := strings.TrimSpace(r.Get("status").String()); v != "" {
+			q = q.Where("vod_status", v)
+		}
+		if v := strings.TrimSpace(r.Get("lock").String()); v != "" {
+			q = q.Where("vod_lock", v)
+		}
+		if v := strings.TrimSpace(r.Get("pic").String()); v == "1" {
+			q = q.Where("vod_pic", "")
+		} else if v == "2" {
+			q = q.WhereLike("vod_pic", "http%")
+		} else if v == "3" {
+			q = q.WhereLike("vod_pic", "%#err%")
+		}
+		if v := strings.TrimSpace(r.Get("wd").String()); v != "" {
+			q = q.WhereLike("vod_name", "%"+v+"%")
+		}
+		if v := strings.TrimSpace(r.Get("player").String()); v == "no" {
+			q = q.Where("vod_play_from", "")
+		} else if v != "" {
+			q = q.Where("FIND_IN_SET(?, REPLACE(vod_play_from, '$$$', ',')) > 0", v)
+		}
 		return q
 	}
 
@@ -631,15 +670,33 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 
 	hasAction := false
 	for _, k := range []string{"ck_del", "ck_level", "ck_status", "ck_lock", "ck_hits", "ck_points", "ck_type", "ck_play", "ck_replace"} {
-		if strings.TrimSpace(r.Get(k).String()) != "" { hasAction = true; break }
+		if strings.TrimSpace(r.Get(k).String()) != "" {
+			hasAction = true
+			break
+		}
 	}
-	if !hasAction { r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要执行的批量操作"}); return }
+	if !hasAction {
+		r.Response.WriteJson(g.Map{"code": 0, "msg": "请选择要执行的批量操作"})
+		return
+	}
 
-	page := r.Get("page").Int(); if page < 1 { page = 1 }
-	limit := r.Get("limit").Int(); if limit < 1 { limit = 100 }
-	total := r.Get("total").Int(); pageCount := r.Get("page_count").Int()
-	if total <= 0 { total, _ = buildQ().Count(); pageCount = int((total + limit - 1) / limit) }
-	if pageCount <= 0 { pageCount = 1 }
+	page := r.Get("page").Int()
+	if page < 1 {
+		page = 1
+	}
+	limit := r.Get("limit").Int()
+	if limit < 1 {
+		limit = 100
+	}
+	total := r.Get("total").Int()
+	pageCount := r.Get("page_count").Int()
+	if total <= 0 {
+		total, _ = buildQ().Count()
+		pageCount = int((total + limit - 1) / limit)
+	}
+	if pageCount <= 0 {
+		pageCount = 1
+	}
 
 	r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
 	r.Response.Write("<!DOCTYPE html><html><head><meta charset='utf-8'>")
@@ -650,30 +707,55 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 		r.Response.Write("批量操作完成")
 		writeCollectJumpHTML(r, config.GetInstance().GetAdminPath()+"/drama/batch", collectTimespan())
 		r.Response.Write("</body></html>")
-		r.Response.Flush(); return
+		r.Response.Flush()
+		return
 	}
 	r.Response.Write(fmt.Sprintf("<font color=red>共%d条数据，每页%d条，共%d页，当前第%d页</font><br>", total, limit, pageCount, page))
 	r.Response.Flush()
 
 	records, err := buildQ().OrderDesc("vod_id").Page(page, limit).All()
-	if err != nil { r.Response.Write("<p style='color:red'>查询失败: "+htmlEscape(err.Error())+"</p></body></html>"); r.Response.Flush(); return }
+	if err != nil {
+		r.Response.Write("<p style='color:red'>查询失败: " + htmlEscape(err.Error()) + "</p></body></html>")
+		r.Response.Flush()
+		return
+	}
 
 	for _, rec := range records {
-		id := rec["vod_id"].Int(); name := rec["vod_name"].String()
-		update := g.Map{}; des := fmt.Sprintf("%d,%s", id, name)
-		if r.Get("ck_level").String() == "1" && strings.TrimSpace(r.Get("val_level").String()) != "" { update["vod_level"] = r.Get("val_level").Int(); des += fmt.Sprintf("&nbsp;level：%d；", r.Get("val_level").Int()) }
-		if r.Get("ck_lock").String() == "1" && strings.TrimSpace(r.Get("val_lock").String()) != "" { update["vod_lock"] = r.Get("val_lock").Int(); des += "&nbsp;lock；" }
-		if r.Get("ck_status").String() == "1" && strings.TrimSpace(r.Get("val_status").String()) != "" { update["vod_status"] = r.Get("val_status").Int(); des += fmt.Sprintf("&nbsp;status：[%d]；", r.Get("val_status").Int()) }
+		id := rec["vod_id"].Int()
+		name := rec["vod_name"].String()
+		update := g.Map{}
+		des := fmt.Sprintf("%d,%s", id, name)
+		if r.Get("ck_level").String() == "1" && strings.TrimSpace(r.Get("val_level").String()) != "" {
+			update["vod_level"] = r.Get("val_level").Int()
+			des += fmt.Sprintf("&nbsp;level：%d；", r.Get("val_level").Int())
+		}
+		if r.Get("ck_lock").String() == "1" && strings.TrimSpace(r.Get("val_lock").String()) != "" {
+			update["vod_lock"] = r.Get("val_lock").Int()
+			des += "&nbsp;lock；"
+		}
+		if r.Get("ck_status").String() == "1" && strings.TrimSpace(r.Get("val_status").String()) != "" {
+			update["vod_status"] = r.Get("val_status").Int()
+			des += fmt.Sprintf("&nbsp;status：[%d]；", r.Get("val_status").Int())
+		}
 		if r.Get("ck_hits").String() == "1" {
-			minV := r.Get("val_hits_min").Int(); maxV := r.Get("val_hits_max").Int()
+			minV := r.Get("val_hits_min").Int()
+			maxV := r.Get("val_hits_max").Int()
 			if r.Get("val_hits_min").String() != "" || r.Get("val_hits_max").String() != "" {
-				v := minV; if maxV > minV { v = minV + rand.Intn(maxV-minV+1) }
-				update["vod_hits"] = v; des += fmt.Sprintf("&nbsp;hits：%d；", v)
+				v := minV
+				if maxV > minV {
+					v = minV + rand.Intn(maxV-minV+1)
+				}
+				update["vod_hits"] = v
+				des += fmt.Sprintf("&nbsp;hits：%d；", v)
 			}
 		}
 		if r.Get("ck_points").String() == "1" {
-			if strings.TrimSpace(r.Get("val_points_play").String()) != "" { update["vod_points_play"] = r.Get("val_points_play").Int() }
-			if strings.TrimSpace(r.Get("val_points_down").String()) != "" { update["vod_points_down"] = r.Get("val_points_down").Int() }
+			if strings.TrimSpace(r.Get("val_points_play").String()) != "" {
+				update["vod_points_play"] = r.Get("val_points_play").Int()
+			}
+			if strings.TrimSpace(r.Get("val_points_down").String()) != "" {
+				update["vod_points_down"] = r.Get("val_points_down").Int()
+			}
 			des += "&nbsp;points；"
 		}
 		if r.Get("ck_type").String() == "1" {
@@ -681,36 +763,108 @@ func (c *DramaController) Batch(r *ghttp.Request) {
 			if typeID > 0 {
 				update["type_id"] = typeID
 				typeRecord, _ := db.Model(typeTableByMid(13)).Where("type_id", typeID).One()
-				if typeRecord != nil { update["type_id_1"] = typeRecord["type_pid"].Int() }
+				if typeRecord != nil {
+					update["type_id_1"] = typeRecord["type_pid"].Int()
+				}
 				des += fmt.Sprintf("&nbsp;type：%d；", typeID)
 			}
 		}
 		if r.Get("ck_play").String() == "1" {
 			playFrom := strings.TrimSpace(r.Get("val_play").String())
-			if playFrom == "no" || playFrom == "" { update["vod_play_from"] = ""; update["vod_play_server"] = ""; update["vod_play_note"] = ""; update["vod_play_url"] = ""; des += "&nbsp;play_group：empty；" } else { update["vod_play_from"] = playFrom; des += "&nbsp;play_group："+htmlEscape(playFrom)+"；" }
+			if playFrom == "no" || playFrom == "" {
+				update["vod_play_from"] = ""
+				update["vod_play_server"] = ""
+				update["vod_play_note"] = ""
+				update["vod_play_url"] = ""
+				des += "&nbsp;play_group：empty；"
+			} else {
+				update["vod_play_from"] = playFrom
+				des += "&nbsp;play_group：" + htmlEscape(playFrom) + "；"
+			}
 		}
 		if r.Get("ck_del").String() == "2" {
-			target := strings.TrimSpace(r.Get("player").String()); pre := "vod_play"; fromVal := rec[pre+"_from"].String()
-			if target != "" && target == fromVal { update[pre+"_from"], update[pre+"_server"], update[pre+"_note"], update[pre+"_url"] = "","","",""; des += "&nbsp;play_group：清空；" } else if target != "" {
-				fromArr := strings.Split(fromVal, "$$$"); serverArr := strings.Split(rec[pre+"_server"].String(), "$$$"); noteArr := strings.Split(rec[pre+"_note"].String(), "$$$"); urlArr := strings.Split(rec[pre+"_url"].String(), "$$$")
-				key := -1; for i,v := range fromArr { if v==target { key=i; break } }
-				if key>=0 { removeAt := func(arr []string, idx int) []string { if idx<0 || idx>=len(arr) { return arr }; return append(arr[:idx], arr[idx+1:]...) }; fromArr=removeAt(fromArr,key); if key<len(serverArr){serverArr=removeAt(serverArr,key)}; if key<len(noteArr){noteArr=removeAt(noteArr,key)}; if key<len(urlArr){urlArr=removeAt(urlArr,key)}; update[pre+"_from"]=strings.Join(fromArr,"$$$"); update[pre+"_server"]=strings.Join(serverArr,"$$$"); update[pre+"_note"]=strings.Join(noteArr,"$$$"); update[pre+"_url"]=strings.Join(urlArr,"$$$"); des += "&nbsp;play_group：删除；" } else { des += "&nbsp;play_group：跳过；" }
+			target := strings.TrimSpace(r.Get("player").String())
+			pre := "vod_play"
+			fromVal := rec[pre+"_from"].String()
+			if target != "" && target == fromVal {
+				update[pre+"_from"], update[pre+"_server"], update[pre+"_note"], update[pre+"_url"] = "", "", "", ""
+				des += "&nbsp;play_group：清空；"
+			} else if target != "" {
+				fromArr := strings.Split(fromVal, "$$$")
+				serverArr := strings.Split(rec[pre+"_server"].String(), "$$$")
+				noteArr := strings.Split(rec[pre+"_note"].String(), "$$$")
+				urlArr := strings.Split(rec[pre+"_url"].String(), "$$$")
+				key := -1
+				for i, v := range fromArr {
+					if v == target {
+						key = i
+						break
+					}
+				}
+				if key >= 0 {
+					removeAt := func(arr []string, idx int) []string {
+						if idx < 0 || idx >= len(arr) {
+							return arr
+						}
+						return append(arr[:idx], arr[idx+1:]...)
+					}
+					fromArr = removeAt(fromArr, key)
+					if key < len(serverArr) {
+						serverArr = removeAt(serverArr, key)
+					}
+					if key < len(noteArr) {
+						noteArr = removeAt(noteArr, key)
+					}
+					if key < len(urlArr) {
+						urlArr = removeAt(urlArr, key)
+					}
+					update[pre+"_from"] = strings.Join(fromArr, "$$$")
+					update[pre+"_server"] = strings.Join(serverArr, "$$$")
+					update[pre+"_note"] = strings.Join(noteArr, "$$$")
+					update[pre+"_url"] = strings.Join(urlArr, "$$$")
+					des += "&nbsp;play_group：删除；"
+				} else {
+					des += "&nbsp;play_group：跳过；"
+				}
 			}
 		}
 		if r.Get("ck_replace").String() == "1" {
-			field := strings.TrimSpace(r.Get("replace_field").String()); search := r.Get("replace_search").String(); with := r.Get("replace_with").String()
+			field := strings.TrimSpace(r.Get("replace_field").String())
+			search := r.Get("replace_search").String()
+			with := r.Get("replace_with").String()
 			allowed := map[string]bool{"vod_name": true, "vod_sub": true, "vod_en": true, "vod_actor": true, "vod_director": true, "vod_blurb": true, "vod_remarks": true, "vod_content": true}
-			if field != "" && allowed[field] && search != "" { oldVal := rec[field].String(); newVal := strings.ReplaceAll(oldVal, search, with); if newVal != oldVal { update[field]=newVal; des += "&nbsp;replace："+field+"；" } }
+			if field != "" && allowed[field] && search != "" {
+				oldVal := rec[field].String()
+				newVal := strings.ReplaceAll(oldVal, search, with)
+				if newVal != oldVal {
+					update[field] = newVal
+					des += "&nbsp;replace：" + field + "；"
+				}
+			}
 		}
-		if len(update) > 0 { _, _ = db.Model(tableName).Where("vod_id", id).Data(update).Update() }
-		r.Response.Write(des+"<br>"); r.Response.Flush()
+		if len(update) > 0 {
+			_, _ = db.Model(tableName).Where("vod_id", id).Data(update).Update()
+		}
+		r.Response.Write(des + "<br>")
+		r.Response.Flush()
 	}
 
 	next := page + 1
-	params := r.GetQueryMap(); params["page"] = fmt.Sprintf("%d", next); params["total"] = fmt.Sprintf("%d", total); params["page_count"] = fmt.Sprintf("%d", pageCount); params["limit"] = fmt.Sprintf("%d", limit)
-	for k, v := range r.GetRequestMap() { if _, ok := params[k]; !ok { params[k] = fmt.Sprint(v) } }
-	q := make([]string,0,len(params)); for k,v := range params { q = append(q, url.QueryEscape(k)+"="+url.QueryEscape(fmt.Sprint(v))) }
-	urlNext := config.GetInstance().GetAdminPath()+"/drama/batch?"+strings.Join(q,"&")
+	params := r.GetQueryMap()
+	params["page"] = fmt.Sprintf("%d", next)
+	params["total"] = fmt.Sprintf("%d", total)
+	params["page_count"] = fmt.Sprintf("%d", pageCount)
+	params["limit"] = fmt.Sprintf("%d", limit)
+	for k, v := range r.GetRequestMap() {
+		if _, ok := params[k]; !ok {
+			params[k] = fmt.Sprint(v)
+		}
+	}
+	q := make([]string, 0, len(params))
+	for k, v := range params {
+		q = append(q, url.QueryEscape(k)+"="+url.QueryEscape(fmt.Sprint(v)))
+	}
+	urlNext := config.GetInstance().GetAdminPath() + "/drama/batch?" + strings.Join(q, "&")
 	r.Response.Write("<br>")
 	writeCollectJumpHTML(r, urlNext, collectTimespan())
 	r.Response.Write("</body></html>")

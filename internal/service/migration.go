@@ -33,15 +33,6 @@ var defaultDramaCategories = []struct {
 }{
 	{Name: "剧集", En: "juji", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
 }
-var dramaCategoriesV2Legacy = []struct {
-	Name  string
-	En    string
-	Class string
-}{
-	{Name: "真人剧", En: "zhenrenju", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
-	{Name: "漫剧", En: "manju", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
-	{Name: "AI剧", En: "aiju", Class: "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"},
-}
 
 // legacyDramaSeedEn values were inserted by the first version of
 // migrateDramaCategories. migrateDramaCategoriesV2 converts/removes them.
@@ -51,8 +42,20 @@ var legacyDramaSeedEn = []string{
 	"kehuanqihuan", "qitaduanju",
 }
 
+const (
+	defaultDramaExtendSetting    = "神女,大男主,忠诚男主,天之骄子,热血硬汉,群像,团宠,大叔,美强惨,小人物,反套路主角,市井英雄,商界女王,直爽女王,大女主,常胜,深藏不露,传奇身份,无敌强者,商界精英,业界精英,医生,法医,律师,特工,黑客,厨师,厨娘,拳击手,主播,落魄女王,血脉错位,侠客,剑客,刺客杀手,武林高手,少帅,年代枭雄,书生,女帝,将军,校园焦点,天才,神童,天生灵骨,锦鲤,狼人,萌宠,包租公,逆境少年,外冷内热,高冷克制,嘴硬心软,甜妹,清冷女主,古灵精怪,乖乖女,灰姑娘,心思缜密,毒舌,痴情,高冷,戏精,作精,不羁少年,宠夫,宠妻,年龄差,年上,年下,白月光,欢喜冤家,强强联合,亲缘纠葛"
+	defaultDramaExtendBackground = "未来,架空,现代,古代,乡村,校园,职场,商界,江湖,世家,星光,星际,游戏世界,荒岛,异界,方言"
+	defaultDramaExtendAudience   = "男频,女频"
+)
+
 func dramaTypeExtend(class string) string {
-	return `{"class":"` + class + `"}`
+	b, _ := json.Marshal(map[string]string{
+		"class":      class,
+		"setting":    defaultDramaExtendSetting,
+		"background": defaultDramaExtendBackground,
+		"audience":   defaultDramaExtendAudience,
+	})
+	return string(b)
 }
 
 var migrations = []Migration{
@@ -141,6 +144,16 @@ var migrations = []Migration{
 		ID:   "20261210_000033",
 		Name: "cleanup_drama_categories_only_juji",
 		Up:   migrateDramaCategoriesV6,
+	},
+	{
+		ID:   "20261220_000002",
+		Name: "ensure_drama_category_juji_only",
+		Up:   migrateDramaCategoriesV7,
+	},
+	{
+		ID:   "20261221_000001",
+		Name: "fill_drama_type_extend_setting_background_audience",
+		Up:   migrateDramaTypeExtendDefaults,
 	},
 
 	{
@@ -238,6 +251,11 @@ var migrations = []Migration{
 		ID:   "20261217_000029",
 		Name: "ensure_ulog_progress_sync_columns",
 		Up:   migrateUlogProgressSyncColumns,
+	},
+	{
+		ID:   "20261220_000001",
+		Name: "add_vod_series_season",
+		Up:   migrateVodSeriesSeason,
 	},
 }
 
@@ -804,226 +822,20 @@ func migrateDramaCategories(ctx context.Context, db gdb.DB, prefix string) error
 	return nil
 }
 
-// migrateDramaCategoriesV2 把旧版默认短剧分类转换成“真人剧/漫剧”两类。
+// migrateDramaCategoriesV2 (no-op)
 // 只会处理旧迁移写入的固定 type_en 或目标分类名，不会动用户自建分类。
 func migrateDramaCategoriesV2(ctx context.Context, db gdb.DB, prefix string) error {
-	table := prefix + "type"
-	if !tableExists(ctx, db, table) {
-		table = prefix + "drama_type"
-	}
-	if !tableExists(ctx, db, table) {
-		return nil
-	}
-
-	// 目标分类已经齐全时，只校正扩展分类/排序，保证与当前定义一致。
-	allPresent := true
-	for _, item := range dramaCategoriesV2Legacy {
-		n, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			allPresent = false
-			break
-		}
-	}
-	if allPresent {
-		return syncDefaultDramaCategories(db, table)
-	}
-
-	// 用旧默认分类的行来承载新分类，保留已有短剧数据引用的 type_id。
-	for i, item := range dramaCategoriesV2Legacy {
-		exists, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
-		if err != nil {
-			return err
-		}
-		if exists > 0 {
-			continue
-		}
-		if i < len(legacyDramaSeedEn) {
-			legacyEn := legacyDramaSeedEn[i]
-			legacy, _ := db.Model(table).Where("type_mid", 13).Where("type_en", legacyEn).One()
-			if legacy != nil {
-				_, err = db.Model(table).Where("type_id", legacy["type_id"]).Data(g.Map{
-					"type_name":   item.Name,
-					"type_en":     item.En,
-					"type_sort":   i + 1,
-					"type_pid":    0,
-					"type_status": 1,
-					"type_extend": dramaTypeExtend(item.Class),
-				}).Update()
-				if err != nil {
-					return err
-				}
-				continue
-			}
-		}
-		_, err = db.Model(table).Insert(g.Map{
-			"type_name":   item.Name,
-			"type_en":     item.En,
-			"type_sort":   i + 1,
-			"type_mid":    13,
-			"type_pid":    0,
-			"type_status": 1,
-			"type_extend": dramaTypeExtend(item.Class),
-		})
-		if err != nil {
-			return err
-		}
-	}
-
-	// 剩余旧默认分类：没有数据引用就删除，有引用则仅停用，避免短剧丢失分类。
-	dramaTable := prefix + "drama"
-	targetNames := make(map[string]bool, len(dramaCategoriesV2Legacy))
-	for _, item := range dramaCategoriesV2Legacy {
-		targetNames[item.Name] = true
-	}
-	for _, en := range legacyDramaSeedEn {
-		record, _ := db.Model(table).Where("type_mid", 13).Where("type_en", en).One()
-		if record == nil || targetNames[record["type_name"].String()] {
-			continue
-		}
-		id := record["type_id"].Int()
-		used := 0
-		if tableExists(ctx, db, dramaTable) {
-			used, _ = db.Model(dramaTable).Where("type_id", id).WhereOr("type_id_1", id).Count()
-		}
-		if used == 0 {
-			if _, err := db.Model(table).Where("type_id", id).Delete(); err != nil {
-				return err
-			}
-		} else {
-			if _, err := db.Model(table).Where("type_id", id).Data(g.Map{"type_status": 0}).Update(); err != nil {
-				return err
-			}
-		}
-	}
-	return syncDefaultDramaCategories(db, table)
-}
-
-func syncDefaultDramaCategories(db gdb.DB, table string) error {
-	for i, item := range dramaCategoriesV2Legacy {
-		_, err := db.Model(table).
-			Where("type_mid", 13).
-			Where("type_name", item.Name).
-			Data(g.Map{
-				"type_en":     item.En,
-				"type_sort":   i + 1,
-				"type_pid":    0,
-				"type_status": 1,
-				"type_extend": dramaTypeExtend(item.Class),
-			}).
-			Update()
-		if err != nil {
-			return err
-		}
-	}
+	// no-op: 短剧分类不做强制变更（仅保留安装默认/已有分类）
 	return nil
 }
-
-// migrateDramaCategoriesV3 ensures the canonical drama categories include AI剧 and
-// refreshes class/extend config for existing canonical categories.
 
 func migrateDramaCategoriesV4(ctx context.Context, db gdb.DB, prefix string) error {
-	table := prefix + "type"
-	if !tableExists(ctx, db, table) {
-		table = prefix + "drama_type"
-	}
-	if !tableExists(ctx, db, table) {
-		return nil
-	}
-	count, err := db.Model(table).Where("type_mid", 13).Count()
-	if err != nil {
-		return err
-	}
-	if count == 0 {
-		return nil
-	}
-	// Ensure requested drama categories exist; keep existing rows to avoid breaking data references.
-	for i, item := range defaultDramaCategories {
-		exists, err := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Count()
-		if err != nil {
-			return err
-		}
-		if exists > 0 {
-			_, _ = db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).Data(g.Map{
-				"type_en":     item.En,
-				"type_sort":   i + 1,
-				"type_pid":    0,
-				"type_status": 1,
-				"type_extend": dramaTypeExtend(item.Class),
-			}).Update()
-			continue
-		}
-		_, err = db.Model(table).Insert(g.Map{
-			"type_name":   item.Name,
-			"type_en":     item.En,
-			"type_sort":   i + 1,
-			"type_mid":    13,
-			"type_pid":    0,
-			"type_status": 1,
-			"type_extend": dramaTypeExtend(item.Class),
-		})
-		if err != nil {
-			return err
-		}
-	}
+	// no-op: 短剧分类不做强制变更（仅保留安装默认/已有分类）
 	return nil
 }
+
 func migrateDramaCategoriesV3(ctx context.Context, db gdb.DB, prefix string) error {
-	table := prefix + "type"
-	if !tableExists(ctx, db, table) {
-		table = prefix + "drama_type"
-	}
-	if !tableExists(ctx, db, table) {
-		return nil
-	}
-
-	count, err := db.Model(table).Where("type_mid", 13).Count()
-	if err != nil {
-		return err
-	}
-	if count == 0 {
-		return nil
-	}
-
-	for i, item := range dramaCategoriesV2Legacy {
-		record, _ := db.Model(table).Where("type_mid", 13).Where("type_name", item.Name).One()
-		if record == nil && item.Name == "AI剧" {
-			// best-effort match by legacy/custom en
-			record, _ = db.Model(table).Where("type_mid", 13).Where("type_en", item.En).One()
-		}
-		if record == nil {
-			// only auto-create missing AI剧 for existing drama-type installs; do not force-create others unexpectedly
-			if item.Name != "AI剧" {
-				continue
-			}
-			_, err = db.Model(table).Insert(g.Map{
-				"type_name":   item.Name,
-				"type_en":     item.En,
-				"type_sort":   i + 1,
-				"type_mid":    13,
-				"type_pid":    0,
-				"type_status": 1,
-				"type_extend": dramaTypeExtend(item.Class),
-			})
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		_, err = db.Model(table).Where("type_id", record["type_id"].Int()).Data(g.Map{
-			"type_name":   item.Name,
-			"type_en":     item.En,
-			"type_sort":   i + 1,
-			"type_pid":    0,
-			"type_status": 1,
-			"type_extend": dramaTypeExtend(item.Class),
-		}).Update()
-		if err != nil {
-			return err
-		}
-	}
+	// no-op: 短剧分类不做强制变更（仅保留安装默认/已有分类）
 	return nil
 }
 
@@ -1036,81 +848,34 @@ func migrateDramaCategoriesV5(ctx context.Context, db gdb.DB, prefix string) err
 		return nil
 	}
 	count, err := db.Model(table).Where("type_mid", 13).Count()
-	if err != nil || count == 0 {
-		return err
-	}
-
-	class := "都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"
-	extend := dramaTypeExtend(class)
-
-	// Prefer existing "剧集"; else reuse type_id=1 when it's a drama type; else first drama type.
-	var jujiID int
-	rec, _ := db.Model(table).Where("type_mid", 13).Where("type_name", "剧集").One()
-	if rec != nil {
-		jujiID = rec["type_id"].Int()
-	}
-	if jujiID == 0 {
-		rec1, _ := db.Model(table).Where("type_mid", 13).Where("type_id", 1).One()
-		if rec1 != nil {
-			jujiID = 1
-		}
-	}
-	if jujiID == 0 {
-		first, _ := db.Model(table).Where("type_mid", 13).OrderAsc("type_id").One()
-		if first != nil {
-			jujiID = first["type_id"].Int()
-		}
-	}
-	if jujiID == 0 {
-		res, err := db.Model(table).Insert(g.Map{
-			"type_name": "剧集", "type_en": "juji", "type_sort": 1, "type_mid": 13,
-			"type_pid": 0, "type_status": 1, "type_extend": extend,
-		})
-		if err != nil {
-			return err
-		}
-		id64, _ := res.LastInsertId()
-		jujiID = int(id64)
-	}
-	if jujiID > 0 {
-		if _, err := db.Model(table).Where("type_id", jujiID).Data(g.Map{
-			"type_name": "剧集", "type_en": "juji", "type_sort": 1, "type_pid": 0,
-			"type_status": 1, "type_extend": extend,
-		}).Update(); err != nil {
-			return err
-		}
-	}
-
-	// Disable other drama categories and repoint drama rows to 剧集 to avoid orphaned data.
-	rows, err := db.Model(table).Where("type_mid", 13).WhereNot("type_id", jujiID).All()
 	if err != nil {
 		return err
 	}
-	oldIDs := make([]int, 0, len(rows))
-	for _, row := range rows {
-		id := row["type_id"].Int()
-		if id > 0 {
-			oldIDs = append(oldIDs, id)
-		}
+	// 不修改已存在的分类；仅在没有任何短剧分类时补一个默认“剧集”。
+	if count > 0 {
+		return nil
 	}
-	if len(oldIDs) > 0 {
-		dramaTable := prefix + "drama"
-		if tableExists(ctx, db, dramaTable) {
-			if tableHasColumn(ctx, db, dramaTable, "type_id") {
-				_, _ = db.Model(dramaTable).WhereIn("type_id", oldIDs).Data(g.Map{"type_id": jujiID}).Update()
-			}
-			if tableHasColumn(ctx, db, dramaTable, "type_id_1") {
-				_, _ = db.Model(dramaTable).WhereIn("type_id_1", oldIDs).Data(g.Map{"type_id_1": 0}).Update()
-			}
-		}
-		if _, err := db.Model(table).WhereIn("type_id", oldIDs).Data(g.Map{"type_status": 0}).Update(); err != nil {
-			return err
-		}
-	}
-	return nil
+
+	desired := defaultDramaCategories[0]
+	_, err = db.Model(table).Insert(g.Map{
+		"type_name": desired.Name, "type_en": desired.En, "type_sort": 1, "type_mid": 13,
+		"type_pid": 0, "type_status": 1, "type_extend": dramaTypeExtend(desired.Class),
+	})
+	return err
 }
 
 func migrateDramaCategoriesV6(ctx context.Context, db gdb.DB, prefix string) error {
+	// Keep canonical drama category aligned (剧集 only).
+	return migrateDramaCategoriesV5(ctx, db, prefix)
+}
+
+func migrateDramaCategoriesV7(ctx context.Context, db gdb.DB, prefix string) error {
+	// Ensure fresh/old installs end up with only 剧集.
+	return migrateDramaCategoriesV5(ctx, db, prefix)
+}
+
+func migrateDramaTypeExtendDefaults(ctx context.Context, db gdb.DB, prefix string) error {
+	// 仅补齐短剧分类扩展字段（不改分类名称/状态/结构）
 	table := prefix + "type"
 	if !tableExists(ctx, db, table) {
 		table = prefix + "drama_type"
@@ -1118,42 +883,41 @@ func migrateDramaCategoriesV6(ctx context.Context, db gdb.DB, prefix string) err
 	if !tableExists(ctx, db, table) {
 		return nil
 	}
-	// Ensure 剧集 exists (reuse V5).
-	if err := migrateDramaCategoriesV5(ctx, db, prefix); err != nil {
-		return err
-	}
-	rec, _ := db.Model(table).Where("type_mid", 13).Where("type_name", "剧集").One()
-	if rec == nil {
-		return nil
-	}
-	jujiID := rec["type_id"].Int()
-	if jujiID <= 0 {
-		return nil
-	}
-	rows, err := db.Model(table).Where("type_mid", 13).WhereNot("type_id", jujiID).All()
+	rows, err := db.Model(table).Where("type_mid", 13).All()
 	if err != nil {
 		return err
 	}
-	oldIDs := make([]int, 0, len(rows))
 	for _, row := range rows {
-		if id := row["type_id"].Int(); id > 0 {
-			oldIDs = append(oldIDs, id)
+		extRaw := strings.TrimSpace(row["type_extend"].String())
+		ext := map[string]interface{}{}
+		if extRaw != "" {
+			_ = json.Unmarshal([]byte(extRaw), &ext)
 		}
-	}
-	if len(oldIDs) == 0 {
-		return nil
-	}
-	dramaTable := prefix + "drama"
-	if tableExists(ctx, db, dramaTable) {
-		if tableHasColumn(ctx, db, dramaTable, "type_id") {
-			_, _ = db.Model(dramaTable).WhereIn("type_id", oldIDs).Data(g.Map{"type_id": jujiID}).Update()
+		if ext == nil {
+			ext = map[string]interface{}{}
 		}
-		if tableHasColumn(ctx, db, dramaTable, "type_id_1") {
-			_, _ = db.Model(dramaTable).WhereIn("type_id_1", oldIDs).Data(g.Map{"type_id_1": 0}).Update()
+		changed := false
+		setIfMissing := func(key, def string) {
+			v, ok := ext[key]
+			if !ok || strings.TrimSpace(fmt.Sprint(v)) == "" {
+				ext[key] = def
+				changed = true
+			}
 		}
+		setIfMissing("setting", defaultDramaExtendSetting)
+		setIfMissing("background", defaultDramaExtendBackground)
+		setIfMissing("audience", defaultDramaExtendAudience)
+		if _, ok := ext["class"]; !ok {
+			ext["class"] = ""
+			changed = true
+		}
+		if !changed {
+			continue
+		}
+		b, _ := json.Marshal(ext)
+		_, _ = db.Model(table).Where("type_id", row["type_id"].Int()).Data(g.Map{"type_extend": string(b)}).Update()
 	}
-	_, err = db.Model(table).Where("type_mid", 13).WhereIn("type_id", oldIDs).Delete()
-	return err
+	return nil
 }
 
 func migrateIdsappUpdateColumns(ctx context.Context, db gdb.DB, prefix string) error {

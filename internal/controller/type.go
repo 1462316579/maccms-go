@@ -100,31 +100,31 @@ func adminSelectMid(tab string) string {
 
 // typeParseExtend 解析 type_extend JSON 字段，对齐 PHP json_decode($info['type_extend'])
 func typeParseExtend(raw string) map[string]interface{} {
+	empty := map[string]interface{}{
+		"type":       "",
+		"area":       "",
+		"lang":       "",
+		"year":       "",
+		"star":       "",
+		"director":   "",
+		"state":      "",
+		"version":    "",
+		"class":      "",
+		"setting":    "",
+		"background": "",
+		"audience":   "",
+	}
 	if raw == "" {
-		return map[string]interface{}{
-			"type":     "",
-			"area":     "",
-			"lang":     "",
-			"year":     "",
-			"star":     "",
-			"director": "",
-			"state":    "",
-			"version":  "",
-			"class":    "",
-		}
+		return empty
 	}
 	var result map[string]interface{}
 	if err := json.Unmarshal([]byte(raw), &result); err != nil || result == nil {
-		return map[string]interface{}{
-			"type":     "",
-			"area":     "",
-			"lang":     "",
-			"year":     "",
-			"star":     "",
-			"director": "",
-			"state":    "",
-			"version":  "",
-			"class":    "",
+		return empty
+	}
+	// 保证新增键存在，避免模板/旧数据缺字段
+	for k, v := range empty {
+		if _, ok := result[k]; !ok {
+			result[k] = v
 		}
 	}
 	return result
@@ -133,14 +133,17 @@ func typeParseExtend(raw string) map[string]interface{} {
 // typeBuildExtend 从 POST 参数构建 type_extend JSON 字符串，对齐 PHP json_encode($data['type_extend'])
 func typeBuildExtend(r *ghttp.Request) string {
 	extend := map[string]interface{}{
-		"class":    r.Get("type_extend[class]").String(),
-		"area":     r.Get("type_extend[area]").String(),
-		"lang":     r.Get("type_extend[lang]").String(),
-		"year":     r.Get("type_extend[year]").String(),
-		"star":     r.Get("type_extend[star]").String(),
-		"director": r.Get("type_extend[director]").String(),
-		"state":    r.Get("type_extend[state]").String(),
-		"version":  r.Get("type_extend[version]").String(),
+		"class":      r.Get("type_extend[class]").String(),
+		"area":       r.Get("type_extend[area]").String(),
+		"lang":       r.Get("type_extend[lang]").String(),
+		"year":       r.Get("type_extend[year]").String(),
+		"star":       r.Get("type_extend[star]").String(),
+		"director":   r.Get("type_extend[director]").String(),
+		"state":      r.Get("type_extend[state]").String(),
+		"version":    r.Get("type_extend[version]").String(),
+		"setting":    r.Get("type_extend[setting]").String(),
+		"background": r.Get("type_extend[background]").String(),
+		"audience":   r.Get("type_extend[audience]").String(),
 	}
 	b, _ := json.Marshal(extend)
 	return string(b)

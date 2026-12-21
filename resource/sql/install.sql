@@ -1338,6 +1338,8 @@ CREATE TABLE `{prefix}vod` (
   `type_id_1` smallint(6) unsigned NOT NULL DEFAULT '0' ,
   `group_id` smallint(6) unsigned NOT NULL DEFAULT '0' ,
   `vod_name` varchar(255) NOT NULL DEFAULT '' ,
+  `series_name` varchar(255) NOT NULL DEFAULT '' COMMENT '基础剧名',
+  `season_num` int(10) unsigned NOT NULL DEFAULT '1' COMMENT '季数',
   `vod_sub` varchar(255) NOT NULL DEFAULT '' ,
   `vod_en` varchar(255) NOT NULL DEFAULT '' ,
   `vod_status` tinyint(1) unsigned NOT NULL DEFAULT '0' COMMENT '0待审 1已审 2驳回 3草稿 4定时',
@@ -1424,6 +1426,7 @@ CREATE TABLE `{prefix}vod` (
   `vod_plot_detail` mediumtext,
   `vod_share_count` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '分享次数',
   PRIMARY KEY (`vod_id`),
+  KEY `idx_series_season` (`series_name`,`season_num`) USING BTREE,
   KEY `type_id` (`type_id`) USING BTREE,
   KEY `type_id_1` (`type_id_1`) USING BTREE,
   KEY `vod_level` (`vod_level`) USING BTREE,
@@ -2851,7 +2854,7 @@ INSERT INTO `{prefix}art_type` VALUES ('25', '恐怖', 'cat25', '25', '2', '0', 
 INSERT INTO `{prefix}art_type` VALUES ('26', '动画', 'cat26', '26', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":""}','','','');
 INSERT INTO `{prefix}art_type` VALUES ('27', '战争', 'cat27', '27', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":""}','','','');
 INSERT INTO `{prefix}art_type` VALUES ('28', '灾难', 'cat28', '28', '2', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":""}','','','');
-INSERT INTO `{prefix}drama_type` VALUES ('1', '剧集', 'juji', '1', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争"}','','','');
+INSERT INTO `{prefix}drama_type` VALUES ('1', '剧集', 'juji', '1', '13', '0', '1', 'type.html', 'show.html', 'detail.html', 'play.html', 'down.html', '', '', '', '', '{"class":"都市,复仇,乡村,伦理,正能量,家庭,异能,古装,职场,年代,修仙,言情,爱情,玄幻,神豪,悬疑,高武,民国,奇幻,喜剧,末世,传统文化,娱乐圈,虐恋,灵异,宅斗,宫斗,青春,科幻,诡异,游戏,强者回归,后悔流,古代,仙侠,惊悚,冒险,解说,战争","setting":"神女,大男主,忠诚男主,天之骄子,热血硬汉,群像,团宠,大叔,美强惨,小人物,反套路主角,市井英雄,商界女王,直爽女王,大女主,常胜,深藏不露,传奇身份,无敌强者,商界精英,业界精英,医生,法医,律师,特工,黑客,厨师,厨娘,拳击手,主播,落魄女王,血脉错位,侠客,剑客,刺客杀手,武林高手,少帅,年代枭雄,书生,女帝,将军,校园焦点,天才,神童,天生灵骨,锦鲤,狼人,萌宠,包租公,逆境少年,外冷内热,高冷克制,嘴硬心软,甜妹,清冷女主,古灵精怪,乖乖女,灰姑娘,心思缜密,毒舌,痴情,高冷,戏精,作精,不羁少年,宠夫,宠妻,年龄差,年上,年下,白月光,欢喜冤家,强强联合,亲缘纠葛","background":"未来,架空,现代,古代,乡村,校园,职场,商界,江湖,世家,星光,星际,游戏世界,荒岛,异界,方言","audience":"男频,女频"}','','','');
 
 DROP TABLE IF EXISTS `{prefix}config`;
 CREATE TABLE `{prefix}config` (

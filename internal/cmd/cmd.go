@@ -23,6 +23,7 @@ import (
 	"maccms-go/internal/controller"
 	"maccms-go/internal/i18n"
 	"maccms-go/internal/middleware"
+	"maccms-go/internal/search"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
 )
@@ -114,6 +115,9 @@ var (
 			} else {
 				g.Log().Warning(ctx, "[Migration] skipped: no config.yaml or install.lock found; run installer first")
 			}
+
+			// 内置 Bleve 搜索：启动本地索引并异步同步，失败时搜索接口自动回退 MySQL。
+			search.Init(ctx)
 
 			s := g.Server()
 
@@ -494,28 +498,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl.ConfigAiSearch(r)
 						})
 
-						// Meilisearch 配置
-						adminGroup.ALL("/meilisearch/index", func(r *ghttp.Request) {
-							ctrl := controller.NewAdminController()
-							ctrl.Meilisearch(r)
-						})
-						adminGroup.ALL("/meilisearch/status", func(r *ghttp.Request) {
-							ctrl := controller.NewAdminController()
-							ctrl.MeilisearchStatus(r)
-						})
-						adminGroup.ALL("/meilisearch/selfcheck", func(r *ghttp.Request) {
-							ctrl := controller.NewAdminController()
-							ctrl.MeilisearchSelfcheck(r)
-						})
-						adminGroup.ALL("/meilisearch/setup", func(r *ghttp.Request) {
-							ctrl := controller.NewAdminController()
-							ctrl.MeilisearchSetup(r)
-						})
-						adminGroup.ALL("/meilisearch/sync", func(r *ghttp.Request) {
-							ctrl := controller.NewAdminController()
-							ctrl.MeilisearchSync(r)
-						})
-
 						// 后台助手配置
 						adminGroup.ALL("/system/configassistant", func(r *ghttp.Request) {
 							ctrl := controller.NewAdminController()
@@ -766,8 +748,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl.Batch(r)
 						})
 
-
-
 						adminGroup.ALL("/art/data", func(r *ghttp.Request) {
 							ctrl := controller.NewArtController()
 							ctrl.Index(r)
@@ -927,7 +907,6 @@ MENU_ITEM:{{$k}}={{index $v "name"}}
 							ctrl := controller.NewTypeController()
 							ctrl.Extend(r)
 						})
-
 
 						// ===== 基础模块 =====
 						// 专题管理

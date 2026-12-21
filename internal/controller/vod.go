@@ -1,12 +1,13 @@
 package controller
 
 import (
-	"math/rand"
-	"net/url"
 	"encoding/json"
 	"fmt"
 	"html"
+	"math/rand"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
+	"maccms-go/internal/search"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
 )
@@ -422,19 +424,20 @@ func SerializeSourceList(froms, urls, servers, notes []string) string {
 		if i < len(froms) {
 			g.From = strings.TrimSpace(froms[i])
 		}
-		if isPlaceholderPlayCode(g.From) {
-			continue
-		}
+		url := ""
 		if i < len(urls) {
-			// Convert newlines to # for storage, remove \r
-			g.URL = strings.ReplaceAll(urls[i], "\r", "")
-			g.URL = strings.ReplaceAll(g.URL, "\n", "#")
+			url = strings.ReplaceAll(urls[i], "\r", "")
+			url = strings.ReplaceAll(url, "\n", "#")
 		}
+		g.URL = url
 		if i < len(servers) {
 			g.Server = servers[i]
 		}
 		if i < len(notes) {
 			g.Note = notes[i]
+		}
+		if isPlaceholderPlayCode(g.From) && strings.TrimSpace(strings.ReplaceAll(g.URL, "#", "")) == "" && strings.TrimSpace(g.Note) == "" {
+			continue
 		}
 		groups = append(groups, g)
 	}
@@ -468,9 +471,6 @@ func SerializeSourceFields(froms, urls, servers, notes []string) (string, string
 		if i < len(froms) {
 			from = strings.TrimSpace(froms[i])
 		}
-		if isPlaceholderPlayCode(from) {
-			continue
-		}
 		url := ""
 		if i < len(urls) {
 			url = strings.ReplaceAll(urls[i], "\r", "")
@@ -480,12 +480,23 @@ func SerializeSourceFields(froms, urls, servers, notes []string) (string, string
 		if i < len(servers) {
 			server = strings.TrimSpace(servers[i])
 		}
-		if server == "" {
-			server = "no"
-		}
 		note := ""
 		if i < len(notes) {
 			note = notes[i]
+		}
+		// Skip fully empty placeholder rows, but keep rows that still have URL
+		// content to avoid data loss when a player code is missing from config.
+		if isPlaceholderPlayCode(from) && strings.TrimSpace(strings.ReplaceAll(url, "#", "")) == "" && strings.TrimSpace(note) == "" {
+			continue
+		}
+		if isPlaceholderPlayCode(from) {
+			// Preserve content but mark as unresolved instead of dropping it.
+			if from == "" || from == "no" {
+				// keep "no" as-is; template/config mismatch should not erase URLs
+			}
+		}
+		if server == "" {
+			server = "no"
 		}
 		keptFroms = append(keptFroms, from)
 		keptURLs = append(keptURLs, url)
@@ -672,18 +683,27 @@ func (c *VodController) Save(r *ghttp.Request) {
 		}
 	}
 
+	var savedID int64
 	if id > 0 {
+		savedID = int64(id)
 		data["vod_time"] = time.Now().Unix()
 		_, err = db.Model(tableName).Where("vod_id", id).Data(data).Update()
 	} else {
 		data["vod_time"] = time.Now().Unix()
 		data["vod_time_add"] = time.Now().Unix()
-		_, err = db.Model(tableName).Data(data).Insert()
+		result, insertErr := db.Model(tableName).Data(data).Insert()
+		err = insertErr
+		if err == nil && result != nil {
+			savedID, _ = result.LastInsertId()
+		}
 	}
 
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "保存失败: " + err.Error()})
 		return
+	}
+	if savedID > 0 {
+		search.SyncOne(savedID)
 	}
 
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "保存成功"})
@@ -715,6 +735,9 @@ func (c *VodController) Del(r *ghttp.Request) {
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "删除失败: " + err.Error()})
 		return
+	}
+	for _, id := range ids {
+		search.Delete(int64(id))
 	}
 
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "删除成功"})
@@ -775,6 +798,11 @@ func (c *VodController) Field(r *ghttp.Request) {
 	if err != nil {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "更新失败: " + err.Error()})
 		return
+	}
+	for _, idStr := range idList {
+		if id, convErr := strconv.ParseInt(strings.TrimSpace(idStr), 10, 64); convErr == nil {
+			search.SyncOne(id)
+		}
 	}
 
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "更新成功"})
@@ -851,11 +879,15 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 
 	// 删除（一次性执行）
 	if del := r.Get("ck_del").String(); del == "4" {
+		idRecords, _ := buildQ().Fields("vod_id").All()
 		res, err := buildQ().Delete()
 		if err != nil {
 			r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
 			r.Response.Write("<p style='color:red'>删除失败: " + htmlEscape(err.Error()) + "</p>")
 			return
+		}
+		for _, rec := range idRecords {
+			search.Delete(rec["vod_id"].Int64())
 		}
 		n, _ := res.RowsAffected()
 		r.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1041,9 +1073,15 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 						return append(arr[:idx], arr[idx+1:]...)
 					}
 					fromArr = removeAt(fromArr, key)
-					if key < len(serverArr) { serverArr = removeAt(serverArr, key) }
-					if key < len(noteArr) { noteArr = removeAt(noteArr, key) }
-					if key < len(urlArr) { urlArr = removeAt(urlArr, key) }
+					if key < len(serverArr) {
+						serverArr = removeAt(serverArr, key)
+					}
+					if key < len(noteArr) {
+						noteArr = removeAt(noteArr, key)
+					}
+					if key < len(urlArr) {
+						urlArr = removeAt(urlArr, key)
+					}
 					update[pre+"_from"] = strings.Join(fromArr, "$$$")
 					update[pre+"_server"] = strings.Join(serverArr, "$$$")
 					update[pre+"_note"] = strings.Join(noteArr, "$$$")
@@ -1058,12 +1096,12 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 		// replace：逐条替换（原版语义）
 		if r.Get("ck_replace").String() == "1" {
 			field := strings.TrimSpace(r.Get("replace_field").String())
-			search := r.Get("replace_search").String()
+			searchWord := r.Get("replace_search").String()
 			with := r.Get("replace_with").String()
 			allowed := map[string]bool{"vod_name": true, "vod_sub": true, "vod_en": true, "vod_actor": true, "vod_director": true, "vod_blurb": true, "vod_remarks": true, "vod_content": true}
-			if field != "" && allowed[field] && search != "" {
+			if field != "" && allowed[field] && searchWord != "" {
 				oldVal := rec[field].String()
-				newVal := strings.ReplaceAll(oldVal, search, with)
+				newVal := strings.ReplaceAll(oldVal, searchWord, with)
 				if newVal != oldVal {
 					update[field] = newVal
 					des += "&nbsp;replace：" + field + "；"
@@ -1073,6 +1111,7 @@ func (c *VodController) batchFilterApply(r *ghttp.Request) {
 
 		if len(update) > 0 {
 			_, _ = db.Model(tableName).Where("vod_id", id).Data(update).Update()
+			search.SyncOne(int64(id))
 		}
 		r.Response.Write(des + "<br>")
 		r.Response.Flush()
@@ -1184,6 +1223,13 @@ func (c *VodController) Batch(r *ghttp.Request) {
 		r.Response.WriteJson(g.Map{"code": 0, "msg": "批量操作失败: " + err.Error()})
 		return
 	}
+	searchIDList := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if parsed, convErr := strconv.ParseInt(strings.TrimSpace(id), 10, 64); convErr == nil {
+			searchIDList = append(searchIDList, parsed)
+		}
+	}
+	search.SyncMany(searchIDList)
 
 	r.Response.WriteJson(g.Map{"code": 1, "msg": "批量操作成功"})
 }

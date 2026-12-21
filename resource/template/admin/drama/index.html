@@ -17,6 +17,20 @@
                     </select>
                 </div>
                 <div class="layui-input-inline w150">
+                    <select name="status">
+                        <option value="">{{lang "select_status"}}</option>
+                        <option value="0" {{if eq (index .param "status") "0"}}selected {{end}}>{{lang "reviewed_not"}}</option>
+                        <option value="1" {{if eq (index .param "status") "1"}}selected {{end}}>{{lang "reviewed"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
+                    <select name="lock">
+                        <option value="">{{lang "select_lock"}}</option>
+                        <option value="0" {{if eq (index .param "lock") "0"}}selected {{end}}>{{lang "unlock"}}</option>
+                        <option value="1" {{if eq (index .param "lock") "1"}}selected {{end}}>{{lang "lock"}}</option>
+                    </select>
+                </div>
+                <div class="layui-input-inline w150">
                     <select name="level">
                         <option value="">{{lang "select_level"}}</option>
                         <option value="9" {{if eq (index .param "level") "9"}}selected {{end}}>{{lang "level"}}9-{{lang "slide"}}</option>
@@ -47,16 +61,14 @@
                     </select>
                 </div>
                 <div class="layui-input-inline w150">
-                    <select name="plot">
-                        <option value="">{{lang "admin/vod/select_plot"}}</option>
-                        <option value="0" {{if eq (index .param "plot") "0"}}selected {{end}}>{{lang "admin/vod/no"}}</option>
-                        <option value="1" {{if eq (index .param "plot") "1"}}selected {{end}}>{{lang "admin/vod/have"}}</option>
+                    <select name="repeat">
+                        <option value="">是否重复</option>
+                        <option value="1" {{if eq (index .param "repeat") "1"}}selected {{end}}>重复数据</option>
                     </select>
                 </div>
                 <div class="layui-input-inline">
                     <input type="text" autocomplete="off" placeholder="{{lang "wd"}}" class="layui-input" name="wd" value="{{.param.wd}}">
                 </div>
-                <input type="hidden" name="repeat" value="{{index .param "repeat"}}">
                 <button class="layui-btn mgl-20 j-search">{{lang "btn_search"}}</button>
             </form>
         </div>

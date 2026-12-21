@@ -5,8 +5,10 @@ import (
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	"maccms-go/internal/config"
+	"maccms-go/internal/search"
 	"maccms-go/internal/service"
 	"maccms-go/internal/utils"
 )
@@ -56,33 +58,60 @@ func (c *ApiController) ApiSearchIndex(r *ghttp.Request) {
 			cfg := config.GetInstance()
 
 			if module == "all" || module == "vod" {
-				vodTable := cfg.Database.Prefix + "vod"
-				vodCount, _ := db.Model(vodTable).
-					Where("vod_status", 1).
-					WhereLike("vod_name", "%"+wd+"%").
-					Count()
-				vodRecords, _ := db.Model(vodTable).
-					Where("vod_status", 1).
-					WhereLike("vod_name", "%"+wd+"%").
-					OrderDesc("vod_hits").
-					Limit(limit).
-					Offset(offset).
-					All()
-				vodList := make([]g.Map, 0, len(vodRecords))
-				for _, record := range vodRecords {
-					vodList = append(vodList, g.Map{
-						"vod_id":      record["vod_id"],
-						"vod_name":    record["vod_name"],
-						"vod_sub":     record["vod_sub"],
-						"vod_pic":     record["vod_pic"],
-						"vod_remarks": record["vod_remarks"],
-						"vod_hits":    record["vod_hits"],
-						"vod_score":   record["vod_score"],
-						"type_id":     record["type_id"],
-						"vod_time":    utils.FormatTime(record["vod_time"].Int64()),
-					})
+				if search.Ready() {
+					if result, err := search.VodSearch(wd, page, limit); err == nil {
+						vodList := make([]g.Map, 0, len(result.List))
+						for _, item := range result.List {
+							vodList = append(vodList, g.Map{
+								"vod_id":      item["vod_id"],
+								"vod_name":    item["vod_name"],
+								"vod_sub":     item["vod_sub"],
+								"vod_pic":     item["vod_pic"],
+								"vod_remarks": item["vod_remarks"],
+								"vod_hits":    item["vod_hits"],
+								"vod_score":   item["vod_score"],
+								"type_id":     item["type_id"],
+								"series_name": item["series_name"],
+								"season_num":  item["season_num"],
+								"vod_time":    utils.FormatTime(gconv.Int64(item["vod_time"])),
+							})
+						}
+						info["vod"] = g.Map{"total": result.Total, "list": vodList}
+					}
+				} else {
+					vodTable := cfg.Database.Prefix + "vod"
+					vodCount, _ := db.Model(vodTable).
+						Where("vod_status", 1).
+						WhereLike("vod_name", "%"+wd+"%").
+						Count()
+					vodRecords, _ := db.Model(vodTable).
+						Where("vod_status", 1).
+						WhereLike("vod_name", "%"+wd+"%").
+						OrderAsc("series_name").
+						OrderAsc("season_num").
+						OrderDesc("vod_hits").
+						OrderAsc("vod_id").
+						Limit(limit).
+						Offset(offset).
+						All()
+					vodList := make([]g.Map, 0, len(vodRecords))
+					for _, record := range vodRecords {
+						vodList = append(vodList, g.Map{
+							"vod_id":      record["vod_id"],
+							"vod_name":    record["vod_name"],
+							"vod_sub":     record["vod_sub"],
+							"vod_pic":     record["vod_pic"],
+							"vod_remarks": record["vod_remarks"],
+							"vod_hits":    record["vod_hits"],
+							"vod_score":   record["vod_score"],
+							"type_id":     record["type_id"],
+							"series_name": record["series_name"],
+							"season_num":  record["season_num"],
+							"vod_time":    utils.FormatTime(record["vod_time"].Int64()),
+						})
+					}
+					info["vod"] = g.Map{"total": vodCount, "list": vodList}
 				}
-				info["vod"] = g.Map{"total": vodCount, "list": vodList}
 			}
 
 			if module == "all" || module == "art" {
